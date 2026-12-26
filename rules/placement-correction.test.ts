@@ -71,3 +71,15 @@ test('a board wall uses the named side and keeps its outside face when thickened
   assert.equal(thick.size[2], 7)
   assert.equal(thick.pos[2] + thick.size[2] / 2, thin.pos[2] + thin.size[2] / 2)
 })
+
+test('wide thin almond stripes lie flush across a chocolate roof', () => {
+  const house = openHouse()
+  add(house, { op: 'add', id: 'wall', part: 'plain wall', on: 'board', at: [0, -9], size: [24, 16, 1] })
+  const roof = add(house, { op: 'add', id: 'roof', part: 'chocolate squares', on: 'wall' })
+  const stripe = add(house, {
+    op: 'add', id: 'stripe', part: 'almond slices', on: 'roof', face: 'top', at: [0, 4], size: [20, 2, 1],
+  })
+  assert.deepEqual(stripe.quat, roof.quat)
+  assert.deepEqual(stripe.size, [20, 2, 1])
+  assert.equal(stripe.on, roof.id)
+})

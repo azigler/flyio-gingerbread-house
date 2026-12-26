@@ -21,12 +21,15 @@ export const CORRECTIONS = {
   rule: 13,
   stripParts: ['fairy lights', 'long drips', 'piped shells', 'red icing'] as readonly string[],
   thickWall: 3,
+  claddingRise: 0.5,
+  claddingDepth: 1,
   boardSearchSteps: 24,
   boardFitParts: ['snowy tree', 'pine tree'] as readonly string[],
   wallEdgeParts: ['trim', 'light', 'drip', 'sweet'] as readonly string[],
   roofEndInset: [0.25, 0.5, 1, 1.5, 2, 2.5, 3],
   edgeDrop: [0.25, 0.5, 1, 1.5, 2, 2.5, 3, 4],
   ridgeDrop: [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4],
+  occupiedCornerSnap: 3,
 } as const
 
 export type Placement = Required<Pick<Fields, 'part' | 'on'>> &
@@ -36,6 +39,7 @@ export type Placement = Required<Pick<Fields, 'part' | 'on'>> &
     preserveHeight?: boolean
     keepWallFront?: boolean
     fitOpening?: boolean
+    cladStripe?: boolean
     defaultRowFace?: boolean
     seatSlope?: boolean
     slopeMate?: string
@@ -192,21 +196,31 @@ function pieceDimensions(part: Part, size: Fields['size']): Vec3 {
   return mul(part.size, factor)
 }
 
-function planWall(order: Placement, size: Vec3, pieces: ReadonlyMap<string, Piece>, snap: boolean): Piece {
+function planWall(
+  order: Placement, size: Vec3, pieces: ReadonlyMap<string, Piece>, snap: boolean, avoidOtherRuns: boolean,
+): Piece {
   const [x, back] = order.at ?? [0, 0]
   let pos: Vec3 = [x, 0, -back]
   const turn = order.turn ?? 0
   const sideHint = order.face !== undefined && order.face !== 'top' && Math.abs(normTurn(turn)) <= 15
     ? wallSideTurn[order.face] : turn
   let heading = snap ? Math.round(sideHint / cardinal) * cardinal : turn
+  const walls = snap ? [...pieces.values()].filter(candidate =>
+    candidate.id !== order.id && isPlanarWall(candidate)) : []
   if (snap) {
     const [along, , out] = axes(axisAngle(UP, -heading))
-    for (const candidate of pieces.values()) {
-      if (candidate.id === order.id || candidate.on !== 'board' || !isPlanarWall(candidate)) continue
+    for (const candidate of walls) {
+      if (candidate.on !== 'board') continue
       if (dot(out, axes(candidate.quat)[2]) < 0.98) continue
       const offset = sub(candidate.pos, pos)
       const ahead = dot(offset, out)
       if (ahead >= 4 && ahead <= 42 && Math.abs(dot(offset, along)) <= 7) {
+        if (avoidOtherRuns && walls.some(other => {
+          if (other.on !== 'board' || dot(out, axes(other.quat)[2]) > -0.98) return false
+          const relative = sub(other.pos, pos)
+          const between = dot(relative, out)
+          return between > EPS && between < ahead - EPS && Math.abs(dot(relative, along)) <= other.size[0] / 2
+        })) continue
         heading += 180
         break
       }
@@ -224,8 +238,8 @@ function planWall(order: Placement, size: Vec3, pieces: ReadonlyMap<string, Piec
   const joins: { candidate: Piece; end: number; normal: number; along: number; error: number }[] = []
   let parallel: Piece | undefined
   let parallelDistance = Infinity
-  for (const candidate of pieces.values()) {
-    if (!isPlanarWall(candidate) || candidate.id === order.id || Math.abs(candidate.pos[1]) > EPS) continue
+  for (const candidate of walls) {
+    if (Math.abs(candidate.pos[1]) > EPS) continue
     const [candidateAcross, , candidateNormal] = axes(candidate.quat)
     const alignment = dot(normal, candidateNormal)
     if (alignment < -0.98) {
@@ -243,6 +257,9 @@ function planWall(order: Placement, size: Vec3, pieces: ReadonlyMap<string, Piec
         const corner = add(candidate.pos, mul(candidateAcross, otherEnd * candidate.size[0] / 2))
         const error = length(sub(corner, wanted))
         if (error <= joinSearch) {
+          if (avoidOtherRuns && error > CORRECTIONS.occupiedCornerSnap && walls.some(other =>
+            other.on === 'board' && Math.abs(dot(candidateNormal, axes(other.quat)[2])) <= 0.1
+            && corners(other).some(end => length(sub(end, corner)) <= RULES[9].seam + 0.1 + EPS))) continue
           joins.push({ candidate, end, normal: dot(corner, normal), along: dot(corner, across), error })
         }
       }
@@ -601,8 +618,10 @@ function plan(order: Placement, pieces: ReadonlyMap<string, Piece>, disabledRule
     // Older prompt examples encoded a roof as [ridge, thickness, slope].
     if (part.kind === 'roof' && size[1] <= 4 && size[2] > 4) size = [size[0], size[2], size[1]]
     if (parent && roofKinds.has(partOf(parent)?.kind ?? 'yard')) {
-      if (part.kind !== 'roof' || !isSlope(parent) || !Array.isArray(order.size) || size[2] > 1
-          || size[0] >= parent.size[0] / 2) return { why: 'wrong_roof', by: parent.id }
+      const wide = size[0] >= parent.size[0] / 2
+      const stripe = order.cladStripe && size[1] <= parent.size[1] * CORRECTIONS.claddingRise
+      if (part.kind !== 'roof' || !isSlope(parent) || !Array.isArray(order.size)
+          || size[2] > CORRECTIONS.claddingDepth || (wide && !stripe)) return { why: 'wrong_roof', by: parent.id }
       piece = planCladding(order, parent, size)
     } else {
       parent = supportingWall(order, parent, pieces)
@@ -618,7 +637,7 @@ function plan(order: Placement, pieces: ReadonlyMap<string, Piece>, disabledRule
     }
   } else if (!parent && isPlanarWallPart(part)) {
     if (disabledRule !== 9 && !order.keepWallFront && size[2] > CORRECTIONS.thickWall) size[2] = part.size[2]
-    piece = planWall(order, size, pieces, disabledRule !== 9)
+    piece = planWall(order, size, pieces, disabledRule !== 9, disabledRule !== CORRECTIONS.rule)
   } else if (!parent && part.kind === 'tower') {
     const diameter = (size[0] + size[2]) / 2
     piece = genericPlacement({ ...order, face: 'top' }, part, undefined, [diameter, size[1], diameter], disabledRule)
@@ -1125,8 +1144,6 @@ function fitSize(part: Part, order: Placement): Vec3 {
     clamp(value, part.size[axis]! * minimum, part.size[axis]! * maximum)) as Vec3
 }
 
-type Line = [a: number, b: number, c: number]
-
 function openingPositions(
   order: Placement, parent: Piece, face: Face, part: Part, size: Vec3, pieces: ReadonlyMap<string, Piece>,
 ): Vec2[] {
@@ -1136,17 +1153,26 @@ function openingPositions(
   const low = part.kind === 'door' ? 0 : edge
   const high = part.kind === 'door' ? 0 : frame.length - edge - size[1]
   if (half < -EPS || high < low - EPS) return []
-  const bounds: Line[] = [[1, 0, half], [-1, 0, half], [0, 1, high], [0, -1, -low]]
   const eave = eaveHeight(parent)
-  if (partOf(parent)?.kind === 'gable' && frame.length > eave) {
-    const slope = frame.width / (2 * (frame.length - eave))
-    const inset = slope * (frame.length - size[1]) - edge - size[0] / 2
-    bounds.push([1, slope, inset], [-1, slope, inset])
+  const rise = partOf(parent)?.kind === 'gable' ? frame.length - eave : 0
+  const slope = rise > EPS ? frame.width / (2 * rise) : 0
+  const intercept = slope * (frame.length - size[1]) - edge - size[0] / 2
+  const [wantedX, wantedY] = order.at ?? [0, 0]
+  // A closest point lies on a horizontal border, a vertical obstacle border,
+  // or a gable edge. Include the projections and intersections on those edges.
+  const levels = new Set([low, high, clamp(wantedY, low, high)])
+  const addLevel = (height: number) => {
+    if (!beyond(height, low, high)) levels.add(height)
   }
-  const bordersByKey = new Map<string, Line>()
-  const addBorder = (line: Line) => bordersByKey.set(line.join(','), line)
-  for (const line of bounds) addBorder(line)
-  const blocked: [number, number, number, number][] = []
+  if (slope) {
+    addLevel((intercept - half) / slope)
+    addLevel(intercept / slope)
+    for (const sign of [-1, 1]) {
+      const offset = (sign * wantedX + slope * wantedY - intercept) / (1 + slope * slope)
+      addLevel(wantedY - slope * offset)
+    }
+  }
+  const blocked: [left: number, right: number, bottom: number, top: number][] = []
   for (const other of pieces.values()) {
     if (other.id === order.id || other.on !== parent.id || other.face !== face || partOf(other)?.family !== 'opening') continue
     const box = boxOf(other)
@@ -1156,34 +1182,34 @@ function openingPositions(
     const dx = radiusOn(box, frame.across) + size[0] / 2 + spacing
     const dy = radiusOn(box, frame.up) + size[1] / 2 + spacing
     blocked.push([x - dx, x + dx, y - dy, y + dy])
-    for (const line of [[1, 0, x - dx], [1, 0, x + dx], [0, 1, y - dy], [0, 1, y + dy]] satisfies Line[]) addBorder(line)
-  }
-  const origin = order.at ?? [0, 0]
-  const borders = [...bordersByKey.values()]
-  const points: Vec2[] = []
-  const seen = new Set<string>()
-  const consider = (x: number, y: number) => {
-    const key = `${x},${y}`
-    if (seen.has(key)) return
-    seen.add(key)
-    if (bounds.some(([a, b, c]) => a * x + b * y > c + EPS)) return
-    if (blocked.some(([left, right, bottom, top]) =>
-      x > left + EPS && x < right - EPS && y > bottom + EPS && y < top - EPS)) return
-    points.push([x, y])
-  }
-  consider(...origin)
-  for (let i = 0; i < borders.length; i++) {
-    const [a, b, c] = borders[i]!
-    const offset = (a * origin[0] + b * origin[1] - c) / (a * a + b * b)
-    consider(origin[0] - a * offset, origin[1] - b * offset)
-    for (let j = 0; j < i; j++) {
-      const [d, e, f] = borders[j]!
-      const det = a * e - b * d
-      if (Math.abs(det) > EPS) consider((c * e - b * f) / det, (a * f - c * d) / det)
+    addLevel(y - dy)
+    addLevel(y + dy)
+    if (slope) {
+      addLevel((intercept - Math.abs(x - dx)) / slope)
+      addLevel((intercept - Math.abs(x + dx)) / slope)
     }
   }
-  const distance = ([x, y]: Vec2) => Math.hypot(x - origin[0], y - origin[1])
-  return points.sort((a, b) => distance(a) - distance(b))
+  blocked.sort((a, b) => a[0] - b[0])
+  const points: { at: Vec2; distance: number }[] = []
+  for (const y of levels) {
+    const edgeX = slope ? Math.min(half, intercept - slope * y) : half
+    if (edgeX < -EPS) continue
+    const offer = (left: number, right: number) => {
+      if (right < left - EPS) return
+      for (const x of new Set([clamp(wantedX, left, right), left, right])) {
+        points.push({ at: [x, y], distance: Math.hypot(x - wantedX, y - wantedY) })
+      }
+    }
+    let next = -edgeX
+    for (const [left, right, bottom, top] of blocked) {
+      if (left > edgeX + EPS) break
+      if (y <= bottom + EPS || y >= top - EPS || right <= next) continue
+      if (left >= next - EPS) offer(next, left)
+      next = right
+    }
+    offer(next, edgeX)
+  }
+  return points.sort((a, b) => a.distance - b.distance).map(candidate => candidate.at)
 }
 
 function moveToBoard(order: Placement, part: Part, pieces: ReadonlyMap<string, Piece>, disabledRule?: number): Placement {
@@ -1260,6 +1286,10 @@ export function correctPlacement(order: Placement, pieces: ReadonlyMap<string, P
   }
   const exact = tryExact(order)
   if (!('why' in exact)) return exact
+  if (exact.why === 'wrong_roof' && parent && isSlope(parent) && part.kind === 'roof'
+      && (order.face === undefined || order.face === 'top') && Array.isArray(order.size)) {
+    return tryExact({ ...order, cladStripe: true })
+  }
   if (exact.why !== 'too_big' && exact.why !== 'floating' && exact.why !== 'through' && exact.why !== 'off_board') return exact
   const shape = fitSize(part, order)
   const checksSize = !(roofKinds.has(part.kind) || (wallKinds.has(part.kind) && order.on === 'board'))

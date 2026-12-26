@@ -140,3 +140,28 @@ test('a partial legacy row survives loading, a corrected edit, and undo', () => 
   reopened.undo()
   assert.deepEqual(reopened.state().pieces, cottage().state().pieces)
 })
+
+test('two cottages keep separate walls and four supported roofs', () => {
+  const house = openHouse()
+  for (const [name, x, sidePart] of [['almond', -10, 'plain wall'], ['chocolate', 10, 'pretzel logs']] as const) {
+    const walls = [
+      { id: `${name}-front`, part: 'gable wall', at: [x, -6], turn: 0, size: [14, 16, 1] },
+      { id: `${name}-back`, part: 'gable wall', at: [x, 6], turn: 180, size: [14, 16, 1] },
+      { id: `${name}-left`, part: sidePart, at: [x - 7, 0], turn: 90, size: [12, 9, 1] },
+      { id: `${name}-right`, part: sidePart, at: [x + 7, 0], turn: 270, size: [12, 9, 1] },
+    ]
+    const answers = house.apply(walls.map(wall => ({ ...wall, op: 'add', on: 'board' })), 1)
+    const pieces = answers.flatMap(placed)
+    assert.deepEqual(pieces.map(piece => piece.pos[0]), [x, x, x - 7, x + 7])
+    assert.deepEqual(pieces.map(piece => piece.side), ['front', 'back', 'left', 'right'])
+  }
+  for (const [name, part] of [['almond', 'almond slices'], ['chocolate', 'chocolate squares']]) {
+    for (const [side, turn] of [['left', 90], ['right', 270]]) {
+      const on = `${name}-${side}`
+      const [roof] = placed(house.apply([
+        { op: 'add', id: `${on}-roof`, part, on, face: 'top', at: [0, 9], turn, size: [14, 10.9, 1] },
+      ], 1)[0])
+      assert.equal(roof?.on, on)
+    }
+  }
+})

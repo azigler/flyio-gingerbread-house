@@ -334,6 +334,7 @@ class RulesHouse implements House {
       delete entry.slopeMate
       delete entry.hangFromEdge
       delete entry.fitOpening
+      delete entry.cladStripe
       delete entry.defaultRowFace
     }
     const geometryEdited = delta.on !== undefined || delta.face !== undefined || delta.at !== undefined
