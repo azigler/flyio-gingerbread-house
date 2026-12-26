@@ -27,10 +27,14 @@ function napkin() {
   for (let y = 0; y < 256; y++) {
     for (let x = 0; x < 256; x++) {
       const stripe = Number(x >= 128) + Number(y >= 128)
-      const [r, g, b] = shades[stripe]!
+      const shade = shades[stripe]!
       const thread = (x % 4 < 2 ? 4 : -4) + (y % 4 < 2 ? 5 : -5)
       const noise = 13 * (rng() - .5) + thread
-      pixels.data.set([r! + noise, g! + noise, b! + noise, 255], (y * 256 + x) * 4)
+      const i = (y * 256 + x) * 4
+      pixels.data[i] = shade[0]! + noise
+      pixels.data[i + 1] = shade[1]! + noise
+      pixels.data[i + 2] = shade[2]! + noise
+      pixels.data[i + 3] = 255
     }
   }
   ctx.putImageData(pixels, 0, 0)
@@ -48,7 +52,11 @@ function wood(sugar: boolean) {
     for (let x = 0; x < 512; x++) {
       const wave = y + 2.4 * Math.sin(x * .019 + y * .024) + 1.4 * Math.sin(x * .063 - y * .046)
       const grain = Math.sin(wave * .7) * 6 + Math.cos(wave * 2.5) * 4 + Math.sin(wave * .095) * 12 + 9 * (rng() - .5)
-      data.data.set([130 + grain, 78 + .81 * grain, 48 + .56 * grain, 255], (y * 512 + x) * 4)
+      const i = (y * 512 + x) * 4
+      data.data[i] = 130 + grain
+      data.data[i + 1] = 78 + .81 * grain
+      data.data[i + 2] = 48 + .56 * grain
+      data.data[i + 3] = 255
     }
   }
   ctx.putImageData(data, 0, 0)

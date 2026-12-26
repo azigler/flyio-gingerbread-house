@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import type { Answer, Piece, Side, State } from '../rules/types.ts'
+import type { Answer, Piece, Refusal, Side, State } from '../rules/types.ts'
 import type { Scene } from './types.ts'
 import { createCocoa } from './cocoa.ts'
 import { CONTACT_LAYER, createContact } from './contact.ts'
@@ -280,22 +280,27 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     if (p === 1) bump = undefined
   }
 
-  function play(answer: Answer) {
+  function refuse(answer: Refusal) {
     const at = Math.max(nextSlot, clock)
+    const blocker = answer.by ? desired.get(answer.by) : undefined
+    queue.push({ at, run(when) {
+      const where = blocker ? new THREE.Vector3().fromArray(blocker.pos) : new THREE.Vector3(0, 0, 16)
+      if (blocker) {
+        where.y += Math.min(blocker.size[1] * .43, 8)
+        where.z += 1.2
+        turn(blocker.side, when)
+      }
+      bump = { where, at: when, puffed: false }
+    } })
+    nextSlot = at + slotSeconds
+  }
+
+  function play(answer: Answer) {
     if (answer.status === 'refused') {
-      const blocker = answer.by ? desired.get(answer.by) : undefined
-      queue.push({ at, run(when) {
-        const where = blocker ? new THREE.Vector3().fromArray(blocker.pos) : new THREE.Vector3(0, 0, 16)
-        if (blocker) {
-          where.y += Math.min(blocker.size[1] * .43, 8)
-          where.z += 1.2
-          turn(blocker.side, when)
-        }
-        bump = { where, at: when, puffed: false }
-      } })
-      nextSlot = at + slotSeconds
+      refuse(answer)
       return
     }
+    const at = Math.max(nextSlot, clock)
     for (const id of answer.gone) desired.delete(id)
     for (const piece of [...answer.moved, ...answer.pieces]) desired.set(piece.id, piece)
     const showPart = answer.id && answer.op === 'show' ? desired.get(answer.id) : undefined
@@ -312,6 +317,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
       run(when) { start(piece, when, 'drop') },
     }))
     nextSlot = at + Math.max(1, answer.pieces.length) * slotSeconds
+    for (const refusal of answer.refused ?? []) refuse(refusal)
   }
 
   function stop() {
