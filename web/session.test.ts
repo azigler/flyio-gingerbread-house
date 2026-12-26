@@ -33,6 +33,8 @@ function table() {
         log.push(`play ${answer.op}`)
         for (const id of answer.gone) there.delete(id)
         for (const p of answer.pieces) {
+          // A piece that stands already, loaded or fallen, must not fall again.
+          if (there.has(p.id) && (answer.op === 'add' || answer.op === 'row')) fell.set(p.id, 9)
           there.add(p.id)
           if (answer.op !== 'change') fell.set(p.id, (fell.get(p.id) ?? 0) + 1)
         }
@@ -185,11 +187,31 @@ test('Santa says no before the first line: his words are shown and typed words c
   assert.notEqual(p.open.at(-1), false)
 })
 
-test('the flour is gone: building closes', async () => {
-  const p = page(async () => Response.json({ error: 'closed', line: SANTA.flour }, { status: 503 }))
+test('the flour is gone: building closes, but a server that only restarts closes nothing', async () => {
+  const fake = createFake()
+  let flour = false
+  const p = page(async (req) => {
+    if (req.url.endsWith('/say')) return Response.json({ error: 'closed', line: flour ? SANTA.flour : SANTA.broke }, { status: 503 })
+    const res = await fake(req)
+    return Response.json({ ...(await res.json()), open: !flour })
+  })
+  await p.session.say('a cottage')
+  assert.equal(p.open.at(-1), true)
+  assert.deepEqual(p.said[0]?.added, [SANTA.broke])
+  flour = true
   await p.session.say('a cottage')
   assert.equal(p.open.at(-1), false)
-  assert.deepEqual(p.said[0]?.added, [SANTA.flour])
+  assert.deepEqual(p.said[1]?.added, [SANTA.flour])
+})
+
+test('a show that counts as a change turns the board and loads nothing', async () => {
+  let up = 0
+  const p = page(broken((line) => (up || (line.t === 'part' && line.order.op === 'show') ? ((up = 1), { ...line, rev: line.rev + 1 }) : line)))
+  await p.session.say('a cottage')
+  const loads = p.t.log.filter((l) => l === 'load').length
+  await p.session.say('show me the back')
+  assert.equal(p.t.log.at(-1), 'show {"id":"back"}')
+  assert.equal(p.t.log.filter((l) => l === 'load').length, loads)
 })
 
 test('a server that goes silent is a broken stream', async () => {

@@ -142,9 +142,20 @@ for (const [name, [width, height, touch]] of Object.entries(sizes)) {
   }
   } else {
   await page.click('#tour .link')
+  await page.evaluate(() => {
+    const read: string[] = []
+    Object.assign(window, { read })
+    new MutationObserver(() => {
+      const text = document.querySelector('#announce')?.textContent
+      if (text) read.push(text)
+    }).observe(document.querySelector('#announce')!, { childList: true })
+  })
   await page.fill('#words', 'I want a crooked cottage for two mice')
   await page.press('#words', 'Enter')
   await rest()
+  await page.waitForTimeout(100)
+  const read = (await page.evaluate(() => (window as unknown as { read: string[] }).read)) as string[]
+  assert.equal(read.filter((t) => t.includes('crooked cottage for two mice')).length, 1, `Santa's words are read out once: ${JSON.stringify(read)}`)
   await page.click('#cover')
   await page.waitForTimeout(700)
   await page.click('.part >> text=long drips')

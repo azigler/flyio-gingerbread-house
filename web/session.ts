@@ -155,7 +155,7 @@ export class Session {
     this.tools.store.setItem(KEYS.house, reply.id)
     this.tools.kitchen.load(this.state())
     this.tools.leaf.count(this.pieces.size)
-    this.setOpen(reply.open)
+    this.setOpen(reply.open, reply.line)
   }
 
   private setOpen(open: boolean, line?: string): void {
@@ -258,9 +258,9 @@ export class Session {
       if (stopper.signal.aborted && stopper.signal.reason === 'another house') return
       if (error instanceof Sorry) {
         note.adds(error.body.line)
-        if (error.body.error === 'closed') this.setOpen(false, error.body.line)
         if (typeof what === 'string') this.tools.leaf.giveBack(what)
-        if (error.status === 404) await this.fetchHouse().catch(() => {})
+        // "closed" is also the answer of a server that restarts. The house itself says if the flour is gone.
+        if (error.status === 404 || error.body.error === 'closed') await this.fetchHouse().catch(() => {})
         return
       }
     } finally {
@@ -300,6 +300,8 @@ export class Session {
   private async part(rev: number, order: Order, answer: Answer): Promise<void> {
     const { kitchen, leaf } = this.tools
     if (answer.status === 'refused' || answer.op === 'show') {
+      // A show may count as a change: the server keeps the side that the person sees.
+      if (answer.status === 'placed' && rev === this.rev + 1) this.rev = rev
       if (rev > this.rev) await this.fetchHouse()
       if (answer.status === 'refused') kitchen.play(answer)
       else if (order.op === 'show') kitchen.show({ id: order.id })

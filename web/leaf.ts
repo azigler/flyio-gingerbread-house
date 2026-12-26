@@ -197,7 +197,10 @@ export class LeafView implements Leaf {
     this.down()
   }
 
-  open(on: boolean): void {
+  private wasOpen = true
+  open(on: boolean, line?: string): void {
+    if (!on && this.wasOpen && line && !this.busy) this.tell(line)
+    this.wasOpen = on
     this.onOpen(on)
   }
 
