@@ -4,6 +4,7 @@ import type { Answer, Piece, Refusal, Side, State } from '../rules/types.ts'
 import { createCocoa } from './cocoa.ts'
 import { createContact } from './contact.ts'
 import { type CameraPose, fitHouse, frontAngle, houseBounds } from './framing.ts'
+import { createPiping } from './icing.ts'
 import { finishPastry } from './materials.ts'
 import { createPartBatches } from './parts/batches.ts'
 import { createParts } from './parts.ts'
@@ -64,6 +65,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' })
   const stage = createStage()
   const parts = finishPastry(createParts())
+  const piping = createPiping(stage.board, parts.royalIcing, name => parts.prototype(name, false)[0]?.geometry)
   const cocoa = createCocoa(CLOTH_Y, CLOTH_SINK)
   const snow = createSnow(stage.board)
   const contact = createContact(stage.board, snow.geometry)
@@ -142,15 +144,16 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     shown = to
   }
 
-  function definitionFor(piece: Piece) {
+  function definitionFor(piece: Piece, preview = false) {
+    const kind = getPart(piece.part)?.kind
     const parent = landed.get(piece.on) ?? desired.get(piece.on)
-    const roofing = getPart(piece.part)?.kind === 'roof'
-    return parts.prototype(piece.part, !(roofing && parent && getPart(parent.part)?.kind === 'roof'))
+    const pipe = kind === 'cone' || (preview && kind === 'roof' && (!parent || getPart(parent.part)?.kind !== 'roof'))
+    return parts.prototype(piece.part, pipe)
   }
 
   function modelFor(piece: Piece, ghost = false) {
     const group = new THREE.Group()
-    for (const { geometry, material } of definitionFor(piece)) {
+    for (const { geometry, material } of definitionFor(piece, true)) {
       const surface = ghost ? ghostMaterial.clone() : material.clone()
       if (!ghost && surface instanceof THREE.MeshStandardMaterial) surface.color.multiply(tint.set(materialTint(piece.material)))
       surface.transparent = true
@@ -486,6 +489,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     if (sliding !== wasSliding || dense !== wasDense) contactDirty = true
     if (contactDirty) {
       batches.update(landed.values(), sliding, dense)
+      piping.refresh(landed)
       snow.refresh(landed.values())
     }
     if (sliding || wasSliding) slides.update(moving, sliding, dense)
@@ -674,6 +678,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
       for (const id of airborne.keys()) finish(id)
       batches.dispose()
       slides.dispose()
+      piping.dispose()
       nudge.geometry.dispose()
       ghostTint.dispose()
       ghostMaterial.dispose()

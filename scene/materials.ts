@@ -197,6 +197,7 @@ export function finishPastry(base: ReturnType<typeof createParts>) {
 
   return {
     keys: base.keys,
+    royalIcing: whiteIcing,
     update: base.update,
     prototype(name: string, pipe = true) {
       const canonical = getPart(name)?.name ?? name

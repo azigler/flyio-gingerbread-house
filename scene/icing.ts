@@ -1,12 +1,24 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import type { Part } from '../rules/parts.ts'
+import { getPart, type Part } from '../rules/parts.ts'
+import type { Piece } from '../rules/types.ts'
 
 type Point = [number, number, number]
 
 function piped(points: Point[], radius: number, rings: number, seed: number, closed = false) {
-  const curve = new THREE.CatmullRomCurve3(points.map(point => new THREE.Vector3(...point)), closed)
-  const sides = 7
+  const sides = 8
+  const path = points.map(point => new THREE.Vector3(...point))
+  // Keep the caps short in centimetres even on a long eave.
+  const curve = new class extends THREE.CatmullRomCurve3 {
+    override getUtoTmapping(u: number, distance?: number) {
+      if (closed || distance !== undefined) return super.getUtoTmapping(u, distance)
+      const cap = Math.min(.20, radius * .7 / this.getLength())
+      const ring = u * rings
+      if (ring < 1) return super.getUtoTmapping(ring * cap)
+      if (ring > rings - 1) return super.getUtoTmapping(1 - (rings - ring) * cap)
+      return super.getUtoTmapping(cap + (1 - 2 * cap) * (ring - 1) / (rings - 2))
+    }
+  }(path, closed)
   const geometry = new THREE.TubeGeometry(curve, rings, radius, sides, closed)
   const vertices = geometry.getAttribute('position')
   const colors = new Float32Array(vertices.count * 3)
@@ -17,8 +29,8 @@ function piped(points: Point[], radius: number, rings: number, seed: number, clo
   for (let ring = 0; ring <= rings; ring++) {
     const t = ring / rings
     curve.getPointAt(t, center)
-    const piping = 1 + .105 * Math.sin(t * 2 * Math.PI * 5 + seed) + .055 * Math.sin(t * 2 * Math.PI * 8 + seed)
-    const cap = closed ? 1 : Math.sin(Math.PI * Math.min(1, Math.min(ring, rings - ring) * .5) * .5)
+    const piping = 1 + .09 * Math.sin(t * 2 * Math.PI * 4 + seed) + .045 * Math.sin(t * 2 * Math.PI * 7 + seed)
+    const cap = closed ? 1 : Math.min(1, ring, rings - ring)
     const swell = closed ? 1 : 1 + .21 * Math.exp(-32 * t) - .11 * Math.exp(20 * (t - 1))
     for (let side = 0; side <= sides; side++) {
       const i = ring * (sides + 1) + side
@@ -46,49 +58,72 @@ function rail(start: Point, end: Point, seed: number): Point[] {
   })
 }
 
-function roofPipes({ min, max }: THREE.Box3) {
-  const pipes: THREE.BufferGeometry[] = []
-  const top = max.z - .13
-  pipes.push(
-    piped(rail([min.x - .30, min.y - .04, top], [max.x + .30, min.y - .04, top], 3), .46, 14, 3),
-    piped(rail([min.x - .32, max.y, top], [max.x + .32, max.y, top], 7), .57, 14, 7),
-  )
-  for (const x of [min.x, max.x]) {
-    pipes.push(piped(rail([x, min.y - .25, top], [x, max.y + .25, top], 12 + x), .45, 13, x))
-    const y = THREE.MathUtils.lerp(min.y, max.y, x < 0 ? .43 : .64)
-    const out = Math.sign(x)
-    pipes.push(piped([
-      [x, y, top + .03], [x + out * .10, y - .16, top - .24], [x + out * .06, y - .32, top - .61],
-    ], .25, 6, x + 4))
-  }
+function roofPipes({ min, max }: THREE.Box3, compactRings?: number) {
+  const top = max.z * .55
+  const apron = min.y + .07
+  const crest = max.y - .07
+  const left = min.x + .07
+  const right = max.x - .07
+  const pipes = [
+    piped(rail([left - .22, apron, top], [right + .22, apron, top], 3), .44, compactRings ?? 16, 3),
+    piped(rail([left - .25, crest, top], [right + .25, crest, top], 7), .53, compactRings ?? 16, 7),
+    ...[left, right].map(x => piped(rail([x, apron - .25, top], [x, crest + .25, top], 12 + x),
+      .43, compactRings ?? 14, x)),
+  ]
+  if (compactRings !== undefined) return pipes
   for (const [i, f] of [.13, .36, .64, .83].entries()) {
-    const x = THREE.MathUtils.lerp(min.x, max.x, f)
+    const x = THREE.MathUtils.lerp(left, right, f)
     const drop = [.69, 1.15, .57, .88][i]!
     pipes.push(piped([
-      [x, min.y, top + .02],
-      [x + .05, min.y - .36 * drop, top - .34 * drop],
-      [x - .12, min.y - .83 * drop, top - .77 * drop],
-    ], .27 + .04 * (i % 2), 7, i + 4))
+      [x, apron + .04, top + .02],
+      [x + .05, apron - .36 * drop, top - .34 * drop],
+      [x - .12, apron - .83 * drop, top - .77 * drop],
+    ], .24 + .04 * (i % 2), 6, i + 4))
   }
   return pipes
 }
 
-function cornerPipes(geometry: THREE.BufferGeometry, bounds: THREE.Box3, part: Part) {
-  const [width, height] = part.size
-  const { min, max } = bounds
-  const positions = geometry.getAttribute('position')
-  return [min.x, max.x].map(edge => {
-    // The top of the outer edge is the corner shoulder on a gable or stepped wall.
-    let shoulder = min.y
-    for (let i = 0; i < positions.count; i++) {
-      if (Math.abs(positions.getX(i) * width - edge) < .025 * width) {
-        shoulder = Math.max(shoulder, positions.getY(i) * height)
-      }
-    }
-    const x = edge - .12 * Math.sign(edge)
-    const z = max.z - .12
-    return piped(rail([x, min.y + .05, z], [x, shoulder + .13, z], edge), .36, 15, edge + 5)
+type WallEnd = {
+  foot: THREE.Vector3
+  outside: THREE.Vector3
+  edge: THREE.Vector3
+  halfDepth: number
+  top: number
+}
+
+function wallEnds(piece: Piece, kind: 'gable' | 'wall'): WallEnd[] {
+  const rotation = new THREE.Quaternion().fromArray(piece.quat)
+  const foot = new THREE.Vector3().fromArray(piece.pos)
+  const outside = new THREE.Vector3(0, 0, 1).applyQuaternion(rotation)
+  const top = foot.y + piece.size[1] * (kind === 'gable' ? 4 / 7 : 1)
+  return [-1, 1].map(side => {
+    const edge = new THREE.Vector3(side, 0, 0).applyQuaternion(rotation)
+    return { foot: foot.clone().addScaledVector(edge, piece.size[0] / 2), outside, edge, top, halfDepth: piece.size[2] / 2 }
   })
+}
+
+function wallCorners(ends: WallEnd[], rings: number) {
+  const corners: THREE.BufferGeometry[] = []
+  for (let i = 0; i < ends.length; i++) {
+    const a = ends[i]!
+    const neighbour = ends.findIndex((b, index) => index > i
+      && a.foot.distanceToSquared(b.foot) < .65 ** 2
+      && a.edge.dot(b.outside) > .9 && b.edge.dot(a.outside) > .9)
+    if (neighbour < 0) continue
+    const [b] = ends.splice(neighbour, 1)
+    if (!b) continue
+    // Sink one bead into the two biscuit ends. A pair of separate strips
+    // would stand apart as soon as a wide gable meets a narrow side wall.
+    const foot = a.foot.clone().lerp(b.foot, .5)
+      .addScaledVector(a.outside, a.halfDepth * .45)
+      .addScaledVector(b.outside, b.halfDepth * .45)
+    const radius = THREE.MathUtils.clamp(.22 + .65 * Math.max(a.halfDepth, b.halfDepth), .54, .95)
+    const top = Math.min(a.top, b.top) + .22
+    const seed = foot.x * 3.13 + foot.z * 4.71
+    corners.push(piped(rail([foot.x, foot.y - .30, foot.z], [foot.x, top, foot.z], seed),
+      radius, rings, seed))
+  }
+  return corners
 }
 
 function conePipes({ min, max }: THREE.Box3) {
@@ -103,19 +138,83 @@ function conePipes({ min, max }: THREE.Box3) {
   return [piped(ring, .38, 28, 4, true)]
 }
 
-/** Pipe in centimetres at the catalogue size, then let the rules' instance transform carry the finish. */
-export function icingGeometry(part: Part, geometry: THREE.BufferGeometry) {
-  const { kind, size } = part
-  if (kind !== 'roof' && kind !== 'wall' && kind !== 'gable' && kind !== 'cone') return undefined
+function boundsInCm(geometry: THREE.BufferGeometry, dimensions: Piece['size']) {
   geometry.computeBoundingBox()
   const bounds = geometry.boundingBox!.clone()
-  const scale = new THREE.Vector3(...size)
+  const scale = new THREE.Vector3(...dimensions)
   bounds.min.multiply(scale)
   bounds.max.multiply(scale)
-  const pipes = kind === 'roof' ? roofPipes(bounds)
-    : kind === 'cone' ? conePipes(bounds)
-    : cornerPipes(geometry, bounds, part)
-  const piping = mergeGeometries(pipes)
+  return bounds
+}
+
+function joinPipes(pipes: THREE.BufferGeometry[]) {
+  const geometry = mergeGeometries(pipes)
   for (const pipe of pipes) pipe.dispose()
-  return piping.scale(1 / size[0], 1 / size[1], 1 / size[2])
+  return geometry
+}
+
+/** Preview trim follows a falling roof or cone. Finished seams use the landed walls. */
+export function icingGeometry(part: Part, geometry: THREE.BufferGeometry) {
+  if (part.kind !== 'roof' && part.kind !== 'cone') return undefined
+  const bounds = boundsInCm(geometry, part.size)
+  const pipes = part.kind === 'roof' ? roofPipes(bounds) : conePipes(bounds)
+  return joinPipes(pipes).scale(1 / part.size[0], 1 / part.size[1], 1 / part.size[2])
+}
+
+/** Board-local piping keeps its round section regardless of each part's width and pitch. */
+export function createPiping(
+  board: THREE.Group, material: THREE.Material, roofBody: (name: string) => THREE.BufferGeometry | undefined,
+) {
+  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material)
+  mesh.receiveShadow = true
+  mesh.visible = false
+  board.add(mesh)
+  let structure: Piece[] = []
+
+  return {
+    refresh(pieces: ReadonlyMap<string, Piece>) {
+      const nextStructure = [...pieces.values()].filter(piece => {
+        const kind = getPart(piece.part)?.kind
+        return kind === 'roof' || kind === 'wall' || kind === 'gable'
+      })
+      if (nextStructure.length === structure.length && nextStructure.every((piece, i) => piece === structure[i])) return
+      structure = nextStructure
+      const ends: WallEnd[] = []
+      const roofs: Piece[] = []
+      for (const piece of structure) {
+        const kind = getPart(piece.part)?.kind
+        if (kind === 'wall' || kind === 'gable') {
+          if (piece.on === 'board') ends.push(...wallEnds(piece, kind))
+        }
+        if (kind === 'roof') {
+          const parent = pieces.get(piece.on)
+          if (!parent || getPart(parent.part)?.kind !== 'roof') roofs.push(piece)
+        }
+      }
+
+      // Each ring interval is sixteen triangles. Simplify piping in a very
+      // large build before doubling geometry through another shadow pass.
+      const rails = roofs.length * 4 + ends.length / 2
+      const compactRings = roofs.length > 6 || ends.length > 32
+        ? THREE.MathUtils.clamp(Math.floor(9000 / (16 * rails)), 3, 10) : undefined
+      const pipes = wallCorners(ends, compactRings ?? 14)
+      for (const piece of roofs) {
+        const body = roofBody(piece.part)
+        if (!body) continue
+        const rotation = new THREE.Quaternion().fromArray(piece.quat)
+        const pose = new THREE.Matrix4().compose(
+          new THREE.Vector3().fromArray(piece.pos), rotation, new THREE.Vector3(1, 1, 1))
+        for (const pipe of roofPipes(boundsInCm(body, piece.size), compactRings)) {
+          pipes.push(pipe.applyMatrix4(pose))
+        }
+      }
+      mesh.visible = pipes.length > 0
+      mesh.geometry.dispose()
+      mesh.geometry = mesh.visible ? joinPipes(pipes) : new THREE.BufferGeometry()
+    },
+    dispose() {
+      mesh.removeFromParent()
+      mesh.geometry.dispose()
+    },
+  }
 }
