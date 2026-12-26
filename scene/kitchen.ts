@@ -10,11 +10,13 @@ import { finishPastry } from './materials.ts'
 import { createPowder } from './powder.ts'
 import { CLOTH_SINK, CLOTH_Y, createStage } from './stage.ts'
 import { createSnow } from './snow.ts'
+import { fitHouse, houseBounds, type CameraPose } from './framing.ts'
 
 const sides: Side[] = ['front', 'right', 'back', 'left']
 const frontAngle = -.31
 const slotSeconds = .35
 const ghostSeconds = .15
+const cameraSeconds = 1.2
 const empty: State = { v: 1, wishes: [], pieces: [], sees: 'front' }
 const structural = new Set(['wall', 'plain wall', 'gable wall', 'roof slope', 'ginger shingles', 'almond slices', 'chocolate squares', 'wheat thatch', 'candy button tiles'])
 const clamp = (x: number) => THREE.MathUtils.clamp(x, 0, 1)
@@ -102,6 +104,13 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   let disposed = false
   let contextLost = false
   let contactDirty = true
+  let frameBoundsDirty = true
+  let snapCamera = true
+  let aspect = 1
+  let emptyPose = stage.layout(1, 1).empty
+  let home = { from: emptyPose, to: emptyPose, at: 0 }
+  let landedFit: ReturnType<typeof fitHouse> | undefined
+  let framed: CameraPose | undefined
   let wasSliding = false
   let wasDense: boolean | undefined
   let calls = 0
@@ -175,6 +184,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     releaseModel(flight.model)
     releaseModel(flight.ghost)
     airborne.delete(id)
+    frameBoundsDirty = true
   }
 
   function start(piece: Piece, at: number, kind: Flight['kind']) {
@@ -185,6 +195,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     const fromTurn = previous?.quaternion.clone() ?? new THREE.Quaternion().fromArray(older?.quat ?? piece.quat)
     finish(piece.id)
     if (landed.delete(piece.id)) contactDirty = true
+    frameBoundsDirty = true
     const heavy = structural.has(piece.part)
     const impact = at + (heavy ? .95 : .70)
     const end = at + (kind === 'slide' ? .32 : heavy ? 1.20 : .90)
@@ -213,7 +224,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
       if (time >= end) {
         finish(id)
         landed.set(id, piece)
-        contactDirty = true
+        contactDirty = frameBoundsDirty = true
         continue
       }
       if (flight.kind === 'slide') {
@@ -281,7 +292,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     queue.push({ at, run(when) {
       for (const id of answer.gone) {
         finish(id)
-        if (landed.delete(id)) contactDirty = true
+        if (landed.delete(id)) contactDirty = frameBoundsDirty = true
       }
       for (const piece of answer.moved) start(piece, when, 'slide')
       if (showPart) turn(showPart.side, when)
@@ -304,7 +315,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     bump = undefined
     landed.clear()
     for (const [id, piece] of desired) landed.set(id, piece)
-    contactDirty = true
+    contactDirty = frameBoundsDirty = true
     stage.key.shadow.needsUpdate = true
   }
 
@@ -312,6 +323,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     desired.clear()
     for (const piece of state.pieces) desired.set(piece.id, piece)
     stop()
+    snapCamera = true
     shown = state.sees
     const angle = frontAngle - sides.indexOf(shown) * Math.PI / 2
     rotation = { from: angle, to: angle, at: clock, duration: .48 }
@@ -323,6 +335,39 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     if (side) turn(side, clock)
   }
 
+  function homeAt(time: number): CameraPose {
+    const progress = ease((time - home.at) / cameraSeconds)
+    return {
+      aim: THREE.MathUtils.lerp(home.from.aim, home.to.aim, progress),
+      distance: THREE.MathUtils.lerp(home.from.distance, home.to.distance, progress),
+    }
+  }
+
+  function frameCamera(time: number) {
+    const tangent = stage.halfFovTangent
+    if (frameBoundsDirty) {
+      frameBoundsDirty = false
+      landedFit = fitHouse(houseBounds(landed.values(), definitionFor), aspect, tangent, emptyPose)
+      // Start moving for a drop's destination while the piece is still in the air.
+      const pending = [...airborne.values()].map(({ piece }) => piece)
+      const target = pending.length
+        ? fitHouse(houseBounds([...landed.values(), ...pending], definitionFor), aspect, tangent, emptyPose).home
+        : landedFit.home
+      const change = Math.max(Math.abs(target.distance / home.to.distance - 1),
+        Math.abs(target.aim - home.to.aim) / (2 * tangent * home.to.distance))
+      if (snapCamera) home = { from: target, to: target, at: time }
+      else if (change > .08) home = { from: homeAt(time), to: target, at: time }
+      snapCamera = false
+    }
+    const pose = homeAt(time)
+    // A rapid series of drops can outrun the ease. Keep the settled geometry
+    // inside the frame even before the camera reaches its new resting pose.
+    pose.distance = Math.max(pose.distance, landedFit?.safeDistance(pose.aim) ?? 0)
+    if (framed && Math.abs(pose.aim - framed.aim) < 1e-5 && Math.abs(pose.distance - framed.distance) < 1e-5) return
+    framed = pose
+    stage.frame(pose, aspect, canvas.height)
+  }
+
   function resize() {
     const w = Math.max(1, canvas.clientWidth)
     const h = Math.max(1, canvas.clientHeight)
@@ -331,9 +376,15 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     ratio = Math.min(ratio, cap)
     renderer.setPixelRatio(ratio)
     renderer.setSize(w, h, false)
-    const desk = stage.resize(w, h, canvas.height)
+    const layout = stage.layout(w, h)
+    if (aspect !== w / h || emptyPose.distance !== layout.empty.distance || emptyPose.aim !== layout.empty.aim) {
+      aspect = w / h
+      emptyPose = layout.empty
+      frameBoundsDirty = snapCamera = true
+    }
+    framed = undefined
     const landscape = window.matchMedia('(orientation: landscape)').matches
-    cocoa.arrange(desk, landscape)
+    cocoa.arrange(layout.desk, landscape)
     powder.resize(canvas.height)
   }
 
@@ -415,6 +466,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     wasSliding = sliding
     wasDense = dense
     if (keyMoves || contactDirty) stage.key.shadow.needsUpdate = true
+    frameCamera(time)
     parts.update(time)
     stage.update(time)
     cocoa.update(time)

@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { BOARD_RADIUS_CM } from '../rules/parts.ts'
 import { createRoom, randomStream } from './room.ts'
 import { createClothMaterial } from './cloth.ts'
+import { cameraElevation, type CameraPose } from './framing.ts'
 
 export const BOARD_RADIUS = BOARD_RADIUS_CM
 export const BOARD_TOP_RADIUS = BOARD_RADIUS_CM - .37
@@ -111,9 +112,11 @@ export function createStage() {
   fire.position.set(-35, 14, 7)
   world.add(key, windowLight, roomFill, fire)
 
+  const backEdge = new THREE.Vector3()
+  const halfFovTangent = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
   return {
-    world, camera, board, key,
-    resize(w: number, h: number, physicalHeight: number) {
+    world, camera, board, key, halfFovTangent,
+    layout(w: number, h: number) {
       const aspect = w / h
       const desk = THREE.MathUtils.smoothstep(w, 530, 1016)
       // A short canvas includes the portrait web pane above the leaf.
@@ -121,17 +124,22 @@ export function createStage() {
       const tallPane = THREE.MathUtils.smoothstep(h / w, .85, 1.46)
       const shortPane = 1 - THREE.MathUtils.smoothstep(h, 255, 390)
       const span = Math.max(THREE.MathUtils.lerp(68, 111, desk), aspect * (58 + 12 * shortPane))
-      const distance = span / (2 * aspect * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)))
+      const distance = span / (2 * aspect * halfFovTangent)
       const aim = THREE.MathUtils.lerp(16.5, 23, tallPane) - 2.5 * desk - 2.8 * shortPane
-      camera.position.set(0, aim + distance * .32, distance * .948)
-      camera.aspect = aspect
-      camera.far = Math.max(250, distance + 250)
+      return { desk, empty: { aim, distance } }
+    },
+    frame({ aim, distance }: CameraPose, aspect: number, physicalHeight: number) {
+      camera.position.set(0, aim + distance * cameraElevation.sine, distance * cameraElevation.cosine)
+      const far = Math.max(250, distance + 250)
+      if (camera.aspect !== aspect || camera.far !== far) {
+        camera.aspect = aspect
+        camera.far = far
+        camera.updateProjectionMatrix()
+      }
       camera.lookAt(0, aim, 0)
-      camera.updateProjectionMatrix()
       camera.updateMatrixWorld()
-      const backEdge = new THREE.Vector3(0, CLOTH_Y, -51.5).project(camera)
+      backEdge.set(0, CLOTH_Y, -51.5).project(camera)
       room.resize((1 - backEdge.y) / 2, physicalHeight, aspect)
-      return desk
     },
     update(time: number) {
       room.update(time)
