@@ -1,16 +1,16 @@
 import * as THREE from 'three'
+import { getPart } from '../rules/parts.ts'
 import type { Answer, Piece, Refusal, Side, State } from '../rules/types.ts'
-import type { Scene } from './types.ts'
 import { createCocoa } from './cocoa.ts'
 import { createContact } from './contact.ts'
-import { createParts } from './parts.ts'
-import { createPartBatches } from './parts/batches.ts'
-import { getPart } from '../rules/parts.ts'
+import { type CameraPose, fitHouse, frontAngle, houseBounds } from './framing.ts'
 import { finishPastry } from './materials.ts'
+import { createPartBatches } from './parts/batches.ts'
+import { createParts } from './parts.ts'
 import { createPowder } from './powder.ts'
-import { CLOTH_SINK, CLOTH_Y, createStage } from './stage.ts'
 import { createSnow } from './snow.ts'
-import { fitHouse, frontAngle, houseBounds, type CameraPose } from './framing.ts'
+import { CLOTH_SINK, CLOTH_Y, createStage } from './stage.ts'
+import type { Scene } from './types.ts'
 
 const sides: Side[] = ['front', 'right', 'back', 'left']
 const slotSeconds = .35
@@ -100,7 +100,8 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   let nextSlot = 0
   let clock = 0
   let stamp = 0
-  let frame = 0
+  let frame: number | undefined
+  let warmed = false
   let disposed = false
   let contextLost = false
   let contactDirty = true
@@ -451,6 +452,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   }
 
   function paint(time: number, dt: number) {
+    if (disposed || contextLost || document.hidden) return { t: clock, js: 0, calls, triangles }
     const started = performance.now()
     clock = time
     renderer.info.reset()
@@ -511,15 +513,35 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     return { t: time, js, calls, triangles }
   }
 
+  function scheduleFrame() {
+    if (frame === undefined && warmed && !manual && !disposed && !contextLost && !document.hidden) {
+      frame = requestAnimationFrame(animate)
+    }
+  }
+
+  function pauseFrames() {
+    if (frame !== undefined) cancelAnimationFrame(frame)
+    frame = undefined
+    stamp = 0
+    ratios.length = 0
+    ratioWindowMs = 0
+    probe = undefined
+    samples.length = 0
+  }
+
   function animate(now: number) {
-    if (disposed) return
+    frame = undefined
+    if (disposed || contextLost || document.hidden) return
     const dt = stamp ? (now - stamp) / 1000 : 0
     stamp = now
-    if (!contextLost) {
-      if (dt > 0) govern(dt * 1000)
-      paint(clock + dt, dt)
-    }
-    frame = requestAnimationFrame(animate)
+    if (dt > 0) govern(dt * 1000)
+    paint(clock + dt, dt)
+    scheduleFrame()
+  }
+
+  function visibilityChanged() {
+    if (document.hidden) pauseFrames()
+    else scheduleFrame()
   }
 
   function pointerDown(event: PointerEvent) {
@@ -585,6 +607,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   function lose(event: Event) {
     event.preventDefault()
     contextLost = true
+    pauseFrames()
     canvas.dataset.sceneState = 'lost'
     // Release the renderer's old bindings while WebGL is still lost.
     // The CPU-side geometry and textures can be uploaded again on restoration.
@@ -594,8 +617,10 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     contextLost = false
     contactDirty = true
     stage.key.shadow.needsUpdate = true
-    canvas.dataset.sceneState = 'ready'
+    canvas.dataset.sceneState = warmed ? 'ready' : 'warming'
+    scheduleFrame()
   }
+  document.addEventListener('visibilitychange', visibilityChanged)
   canvas.addEventListener('pointerdown', pointerDown)
   canvas.addEventListener('pointermove', pointerMove)
   canvas.addEventListener('pointerup', pointerEnd)
@@ -636,7 +661,8 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     dispose() {
       if (disposed) return
       disposed = true
-      cancelAnimationFrame(frame)
+      pauseFrames()
+      document.removeEventListener('visibilitychange', visibilityChanged)
       observer.disconnect()
       canvas.removeEventListener('pointerdown', pointerDown)
       canvas.removeEventListener('pointermove', pointerMove)
@@ -700,20 +726,23 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
       for (const object of warmSet.children) if (object instanceof THREE.InstancedMesh) object.dispose()
       return
     }
-    powder.puff(0, position.set(0, 0, 0), 1.4)
-    powder.update(.16)
-    const tiny = new THREE.WebGLRenderTarget(16, 16)
-    renderer.setRenderTarget(tiny)
-    renderer.render(stage.world, stage.camera)
-    renderer.setRenderTarget(null)
-    tiny.dispose()
-    powder.clear()
+    if (!document.hidden && !contextLost) {
+      powder.puff(0, position.set(0, 0, 0), 1.4)
+      powder.update(.16)
+      const tiny = new THREE.WebGLRenderTarget(16, 16)
+      renderer.setRenderTarget(tiny)
+      renderer.render(stage.world, stage.camera)
+      renderer.setRenderTarget(null)
+      tiny.dispose()
+      powder.clear()
+    }
     warmSet.removeFromParent()
     for (const object of warmSet.children) if (object instanceof THREE.InstancedMesh) object.dispose()
     for (const material of copies) material.dispose()
+    warmed = true
     paint(0, 0)
-    canvas.dataset.sceneState = 'ready'
-    if (!manual) frame = requestAnimationFrame(animate)
+    if (!contextLost) canvas.dataset.sceneState = 'ready'
+    scheduleFrame()
   }
 
   return { scene: api, ready: warm(), paint, resetClock() { clock = nextSlot = 0; samples.length = 0 } }
