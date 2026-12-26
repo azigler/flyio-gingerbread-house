@@ -118,6 +118,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   let triangles = 0
   let maxRatio = Math.min(window.devicePixelRatio || 1, 1.65)
   let ratio = maxRatio
+  let ratioWindowMs = 0
   let goodWindows = 0
   let holdWindows = 0
   let probe: { ratio: number; ms: number; steps: number } | undefined
@@ -411,9 +412,11 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
 
   function govern(ms: number) {
     ratios.push(ms)
-    if (ratios.length < 48) return
+    ratioWindowMs += ms
+    if (ratios.length < 12 || ratioWindowMs < 750) return
     ratios.sort((a, b) => a - b)
-    const typical = ratios[24]!
+    const typical = ratios[Math.floor(ratios.length / 2)]!
+    ratioWindowMs = 0
     const goal = canvas.clientWidth < 680 || canvas.clientHeight < 500 ? 1000 / 30 : 1000 / 60
     ratios.length = 0
     if (holdWindows > 0) {
@@ -513,7 +516,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     const dt = stamp ? (now - stamp) / 1000 : 0
     stamp = now
     if (!contextLost) {
-      if (dt > 0 && dt < 1) govern(dt * 1000)
+      if (dt > 0) govern(dt * 1000)
       paint(clock + dt, dt)
     }
     frame = requestAnimationFrame(animate)

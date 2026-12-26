@@ -64,6 +64,21 @@ function fillBakery(state) {
 
 async function checkRuntime(page, state) {
   const count = state.pieces.length
+  const governedRatio = await page.evaluate(() => new Promise((resolve) => {
+    let frames = 0
+    function slowFrame() {
+      if (window.scene.pixelRatio < 1.6 || frames++ >= 48) {
+        resolve(window.scene.pixelRatio)
+        return
+      }
+      // Add a long frame on the main thread without changing the scene's RAF clock.
+      const until = performance.now() + 50
+      while (performance.now() < until) { /* simulate a busy phone */ }
+      requestAnimationFrame(slowFrame)
+    }
+    requestAnimationFrame(slowFrame)
+  }))
+  assert(governedRatio < 1.6, 'the governor reduces resolution during slow frames')
   const target = state.pieces.find(piece => piece.side !== state.sees)
   assert(target, 'the bakery has a part on a different side')
   const before = await page.evaluate((id) => {
@@ -114,7 +129,7 @@ async function checkRuntime(page, state) {
     document.querySelector('#table').dataset.sceneState === 'ready' && window.scene.partsDrawn === expected, count)
   const restored = await readDraws()
   await page.waitForFunction((draws) => window.proofDraws > draws, restored)
-  return { focus, hiddenDraws: 0, restoredPieces: count }
+  return { focus, governedRatio, hiddenDraws: 0, restoredPieces: count }
 }
 
 async function capture(browser, origin, { row, name, file, viewport }) {
