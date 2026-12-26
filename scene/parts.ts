@@ -242,45 +242,75 @@ export function createParts() {
   register('candy cane', { geometry: cane, material: caneGlaze })
 
   function tree(snowy: boolean) {
-    const pine: THREE.BufferGeometry[] = [
-      pigmented(new THREE.CylinderGeometry(0.085, 0.11, 0.155, 8).translate(0, 0.0775, 0), '#7a4a32', 0.13),
-    ]
-    const tiers = snowy ? 6 : 5
-    for (let tier = 0; tier < tiers; tier++) {
-      const vertices: number[] = []
-      const uvs: number[] = []
-      const indices: number[] = []
-      const radius = 0.49 - tier * 0.067
-      const y = 0.107 + tier * (snowy ? 0.136 : 0.163)
-      const sectors = snowy ? 18 : 14
-      const rings: [number, number][] = [[0.16, 0], [0.99, 0.029], [0.78, 0.084], [0.35, 0.178], [0.065, tier === tiers - 1 ? (snowy ? 0.212 : 0.241) : 0.238]]
-      for (let ring = 0; ring < rings.length; ring++) {
-        const [r, rise] = rings[ring] ?? [0, 0]
-        for (let sector = 0; sector <= sectors; sector++) {
-          const theta = sector / sectors * Math.PI * 2 + tier * 0.27
-          const branch = radius * r * (0.89 + Math.cos(theta * (snowy ? 9 : 7) + tier * 4) * 0.106 + 0.033 * Math.cos(theta * 3))
-          vertices.push(Math.cos(theta) * branch, y + rise + Math.cos(theta * (snowy ? 9 : 7)) * 0.011 * r, Math.sin(theta) * branch)
-          uvs.push(sector / sectors, ring / (rings.length - 1))
-          if (ring < rings.length - 1 && sector < sectors) {
-            const a = ring * (sectors + 1) + sector
-            const b = a + sectors + 1
-            indices.push(a, b, a + 1, b, b + 1, a + 1)
+    const trunk = pigmented(new THREE.CylinderGeometry(.085, .11, .19, 8).translate(0, .095, 0), '#7a4a32', .13)
+    const core = new THREE.LatheGeometry([
+      [0, .12], [.255, .14], [.277, .23], [.215, .47], [.145, .71], [.06, .90], [0, 1],
+    ].map(([r, y]) => new THREE.Vector2(r, y)), 7)
+    pigmented(core, (_x, y) => y > .86 ? '#52744b' : '#304f39', .13)
+
+    const vertices: number[] = []
+    const colors: number[] = []
+    const uvs: number[] = []
+    const indices: number[] = []
+    const next = random(snowy ? 391 : 341)
+    const branches = snowy ? [9, 8, 7, 6, 5, 3] : [7, 6, 5, 4, 3, 2]
+    const underside = new THREE.Color('#244536')
+    const needle = new THREE.Color()
+    const powder = new THREE.Color('#eee9de')
+    const color = new THREE.Color()
+    const greens = ['#537d49', '#62834c', '#4e7247', '#66864d', '#547951']
+    const sides = 5
+
+    for (const [tier, count] of branches.entries()) {
+      for (let branch = 0; branch < count; branch++) {
+        const theta = tier * 2.4 + (branch + (next() - .5) * .24) / count * Math.PI * 2
+        const cos = Math.cos(theta)
+        const sin = Math.sin(theta)
+        const span = .465 - tier * .069 + (next() - .5) * .038
+        const y = Math.min(.888, .162 + tier * .143 + (next() - .5) * .078)
+        const twist = (next() - .5) * .09
+        const frosted = snowy && (next() < .65 || tier === branches.length - 1)
+        needle.set(greens[Math.floor(next() * greens.length)]!)
+
+        function vertex(t: number, rise: number, across: number, thickness: number, amount: number) {
+          const drift = across + t * twist
+          const x = t * span * cos - drift * sin
+          const z = t * span * sin + drift * cos
+          vertices.push(x, y + rise + thickness, z)
+          uvs.push(.5 + x, y + rise)
+          color.copy(underside).lerp(needle, amount)
+          if (frosted) color.lerp(powder, THREE.MathUtils.smoothstep(amount, .37, .94) * (.71 + .28 * t))
+          color.toArray(colors, colors.length)
+        }
+
+        const root = vertices.length / 3
+        vertex(.13, .111, 0, 0, .31)
+        for (const [reach, rise, width, depth] of [[.55, .045, .23 * span + .021, .044], [.86, -.005, .11 * span + .012, .029]] as const) {
+          for (let side = 0; side < sides; side++) {
+            const edge = side * 2 * Math.PI / sides
+            const lift = Math.sin(edge)
+            vertex(reach, rise, width * Math.cos(edge), depth * lift, .55 + .44 * lift)
           }
         }
+        const tip = vertices.length / 3
+        vertex(1, -.036, 0, 0, .70)
+        for (let side = 0; side < sides; side++) {
+          const shoulder = root + 1 + side
+          const nextShoulder = root + 1 + (side + 1) % sides
+          const outer = shoulder + sides
+          const nextOuter = nextShoulder + sides
+          indices.push(root, shoulder, nextShoulder, shoulder, outer, nextOuter,
+            shoulder, nextOuter, nextShoulder, outer, tip, nextOuter)
+        }
       }
-      const geometry = new THREE.BufferGeometry().setIndex(indices)
-      geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
-      geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
-      geometry.computeVertexNormals()
-      pine.push(pigmented(geometry, (x, height, z, u) => {
-        const rise = height - y
-        const snow = Math.sin(u * 36 + tier * 4) * 0.038 + Math.cos(u * 18) * 0.018
-        if (!snowy) return rise < .045 ? '#24463a' : rise > .129 ? '#628154' : '#41674c'
-        return rise + snow > 0.13 || (rise > 0.045 && (x + z) < -0.35)
-          ? '#e8e4da' : rise < 0.033 ? '#25473d' : '#537659'
-      }, 0.16))
     }
-    return merged(pine)
+
+    const needles = new THREE.BufferGeometry().setIndex(indices)
+    needles.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
+    needles.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+    needles.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+    needles.computeVertexNormals()
+    return merged([trunk, core, needles])
   }
   register('snowy tree', { geometry: tree(true), material: icing })
   register('pine tree', { geometry: tree(false), material: icing })
