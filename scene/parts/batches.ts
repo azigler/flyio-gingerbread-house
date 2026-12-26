@@ -20,8 +20,8 @@ type Batch = { surface: PartMesh; pieces: Piece[] }
 
 export function createPartBatches(
   board: THREE.Group,
-  contactLayer: number,
-  prototype: (name: string) => readonly PartMesh[],
+  contactLayer: number | undefined,
+  prototype: (piece: Piece) => readonly PartMesh[],
   materialTint: (name?: string) => string,
 ) {
   const instances = new Map<PartMesh, THREE.InstancedMesh>()
@@ -40,7 +40,7 @@ export function createPartBatches(
   function add(mesh: THREE.Mesh) {
     mesh.castShadow = mesh.receiveShadow = true
     mesh.frustumCulled = false
-    mesh.layers.enable(contactLayer)
+    if (contactLayer !== undefined) mesh.layers.enable(contactLayer)
     board.add(mesh)
   }
 
@@ -108,22 +108,30 @@ export function createPartBatches(
     mesh.visible = true
   }
 
-  function update(landed: Iterable<Piece>) {
+  function exceedsTriangleBudget(pieces: Iterable<Piece>) {
+    let total = 0
+    for (const piece of pieces) {
+      for (const { geometry } of prototype(piece)) total += triangleCount(geometry)
+      if (total > maxLandedTriangles) return true
+    }
+    return false
+  }
+
+  function update(placed: Iterable<Piece>, compact = false, dense?: boolean) {
     for (const mesh of instances.values()) {
       mesh.count = 0
       mesh.visible = false
     }
     for (const mesh of combined.values()) mesh.visible = false
 
-    const pieces = [...landed]
-    const triangles = pieces.reduce((sum, piece) => sum + prototype(piece.part).reduce(
-      (subtotal, surface) => subtotal + triangleCount(surface.geometry), 0,
-    ), 0)
+    const pieces = [...placed]
+    const lower = dense ?? exceedsTriangleBudget(pieces)
+    const surfaceLimit = compact ? maxLandedSurfaces / 2 : maxLandedSurfaces
 
     const bySurface = new Map<PartMesh, Piece[]>()
     for (const piece of pieces) {
-      const surfaces = prototype(piece.part)
-      const selected = triangles > maxLandedTriangles ? lowerDetail(surfaces, piece) : surfaces
+      const surfaces = prototype(piece)
+      const selected = lower ? lowerDetail(surfaces, piece) : surfaces
       for (const surface of selected) {
         const bucket = bySurface.get(surface)
         if (bucket) bucket.push(piece)
@@ -131,7 +139,7 @@ export function createPartBatches(
       }
     }
 
-    if (bySurface.size <= maxLandedSurfaces) {
+    if (bySurface.size <= surfaceLimit) {
       for (const [surface, members] of bySurface) drawInstances({ surface, pieces: members })
       return
     }
@@ -152,6 +160,7 @@ export function createPartBatches(
   }
 
   return {
+    exceedsTriangleBudget,
     update,
     dispose() {
       for (const mesh of instances.values()) {

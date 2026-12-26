@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { blob, merged, pigmented, piping, type PartTools } from './geometry.ts'
+import { blob, merged, type PartTools, pigmented, piping } from './geometry.ts'
 
 const cocoa = '#462622'
 const cranberry = '#b7293b'

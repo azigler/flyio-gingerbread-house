@@ -1,7 +1,5 @@
 import * as THREE from 'three'
-import {
-  type PartTools, blob, merged, pigmented, piping,
-} from './geometry.ts'
+import { blob, merged, type PartTools, pigmented, piping } from './geometry.ts'
 
 const ivory = '#f9e9d4'
 const darkChocolate = '#562c23'
@@ -23,7 +21,7 @@ function peppermint() {
     { radius: 0.44, y: 0.99, turn: 0.20, normal: [0.35, 0.94] },
     { radius: 0.22, y: 1, turn: 0.53, normal: [0, 1] },
     { radius: 0, y: 1, turn: 1.16, normal: [0, 1] },
-  ]
+  ] as const
   const sides = 20
   const positions: number[] = []
   const normals: number[] = []
@@ -42,14 +40,14 @@ function peppermint() {
         const x = Math.sin(theta)
         const z = Math.cos(theta)
         positions.push(ring.radius * x, ring.y, ring.radius * z)
-        normals.push(ring.normal[0]! * x, ring.normal[1]!, ring.normal[0]! * z)
+        normals.push(ring.normal[0] * x, ring.normal[1], ring.normal[0] * z)
         uv.push((sector + edge) / sides, index / (rings.length - 1))
         colors.push(color.r, color.g, color.b)
       }
 
       if (index === 0) continue
       const a = start + (index - 1) * 2
-      if (rings[index - 1]!.radius > 0) indices.push(a, a + 1, a + 2)
+      if (rings[index - 1]?.radius) indices.push(a, a + 1, a + 2)
       if (ring.radius > 0) indices.push(a + 1, a + 3, a + 2)
     }
   }
@@ -210,7 +208,8 @@ function licoriceTwist() {
     }, 0.11)
   }))
   twist.computeBoundingBox()
-  const bounds = twist.boundingBox!
+  const bounds = twist.boundingBox
+  if (!bounds) throw new Error('The licorice twist needs a bounding box')
   return twist.translate(0, -bounds.min.y, 0).scale(1, 1 / (bounds.max.y - bounds.min.y), 1)
 }
 

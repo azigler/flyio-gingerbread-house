@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { blob, box, merged, pigmented, piping, type PartTools } from './geometry.ts'
+import { blob, box, merged, type PartTools, pigmented, piping } from './geometry.ts'
 
 const chocolate = '#593330'
 const caramel = '#b97848'
@@ -68,14 +68,14 @@ class FlameMaterial extends THREE.MeshStandardMaterial {
 
   override onBeforeCompile(shader: Parameters<THREE.MeshStandardMaterial['onBeforeCompile']>[0]) {
     shader.uniforms.flameTime = this.clock
-    shader.vertexShader = 'uniform float flameTime;\n' + shader.vertexShader.replace(
+    shader.vertexShader = `uniform float flameTime;\n${shader.vertexShader.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
       float tip = smoothstep(.77, .99, position.y);
       transformed.x += tip * (.16 * sin(8.7 * flameTime) + .06 * cos(16.2 * flameTime));
       transformed.z += tip * .10 * cos(7.3 * flameTime);
       transformed.y += tip * .035 * sin(12.8 * flameTime);`,
-    )
+    )}`
   }
 }
 

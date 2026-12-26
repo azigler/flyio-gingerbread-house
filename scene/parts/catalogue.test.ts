@@ -38,9 +38,12 @@ test('pantry shapes', t => {
         if (!missing.includes(name)) continue
         assert.notEqual(meshes, parts.prototype('plain wall'), name)
         assert.equal(meshes.length, 1, name)
-        const { geometry } = meshes[0]!
+        const mesh = meshes[0]
+        assert(mesh)
+        const { geometry } = mesh
         geometry.computeBoundingBox()
-        const bounds = geometry.boundingBox!
+        const bounds = geometry.boundingBox
+        assert(bounds)
         const footprint = [
           (bounds.max.x - bounds.min.x) * rule.size[0],
           (bounds.max.y - bounds.min.y) * rule.size[1],

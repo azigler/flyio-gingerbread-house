@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { type PartTools, box, merged, outline, pigmented, plate } from './geometry.ts'
+import { box, merged, outline, type PartTools, pigmented, plate } from './geometry.ts'
 
 type Point = [number, number, number]
 
@@ -30,6 +30,16 @@ function triangles(points: Point[]) {
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(points.flatMap(([x, y]) => [x + 0.5, y]), 2))
   geometry.computeVertexNormals()
   return geometry
+}
+
+function fan(edge: readonly Point[], center: Point) {
+  const points: Point[] = []
+  let last = edge.at(-1)
+  for (const point of edge) {
+    if (last) points.push(last, point, center)
+    last = point
+  }
+  return triangles(points)
 }
 
 function ridgeTile(x: number, y: number, width: number, height: number, base: number, top: number, color: string) {
@@ -173,7 +183,7 @@ function wheatThatch() {
     const e: Point = [x + bend * .3, lower + .026, z]
     const f: Point = [x + bend * .74, top - .026, z - .024]
     layers.push(pigmented(triangles([a, b, e, a, e, f, a, f, d, b, c, f, b, f, e, d, f, c]),
-      straw[line % straw.length]!, .13, true))
+      straw[line % straw.length] ?? '#d49a4e', .13, true))
   }
   return merged(layers)
 }
@@ -195,9 +205,7 @@ function almondSlices() {
         point(.019, .087, .216), point(-.027, .085, .216), point(-.066, .018, .22),
       ]
       const center = point(0, -.013, .42 + Math.sin(row + column) * .021)
-      const faces: Point[] = []
-      for (let side = 0; side < edge.length; side++) faces.push(edge[side]!, edge[(side + 1) % edge.length]!, center)
-      slices.push(pigmented(triangles(faces), (_x, _y, z) => z < .32
+      slices.push(pigmented(fan(edge, center), (_x, _y, z) => z < .32
         ? '#bb814e' : column % 3 ? '#f7dcb2' : '#dfb67d', .11, true))
     }
   }
@@ -230,14 +238,14 @@ function pretzelLogs() {
 
 function barnDoor() {
   const base = outline([
-    [-.434, .018], [.438, .018], [.482, .073], [.477, .914],
+    [-.432, .018], [.438, .018], [.482, .073], [.477, .914],
     [.428, .976], [-.423, .977], [-.478, .932], [-.487, .074],
   ])
   const door = [pigmented(plate(base, .66, -.045, .016, .075, 1), '#61352c', .14)]
   const strips = ['#a83936', '#9a3934', '#af493b', '#a34037', '#b14e3f', '#aa463a']
-  for (let column = 0; column < strips.length; column++) {
+  for (const [column, shade] of strips.entries()) {
     const x = (column - 2.5) * .149 + (column < 3 ? -.012 : .012)
-    door.push(pigmented(box(x, .492, .31, .139, .868, .132), strips[column]!, .12))
+    door.push(pigmented(box(x, .492, .31, .139, .868, .132), shade, .12))
   }
   for (const side of [-1, 1]) {
     const outer = side * .428
@@ -294,7 +302,7 @@ export function applyGroup3({ register, biscuit, candy }: PartTools) {
   const tiles = [roofBase('#b0754f', .22)]
   for (let row = 0; row < 5; row++) {
     for (let column = 0; column < 5; column++) {
-      const color = colors[(column * 3 + row * 2) % colors.length]!
+      const color = colors[(column * 3 + row * 2) % colors.length] ?? '#c44256'
       const x = (column - 2) * .194 + Math.cos(row * 4 + column) * .006
       const y = (row + .5) * .198 + Math.sin(column * 4 + row) * .008
       const edge: Point[] = Array.from({ length: 8 }, (_, sector) => {
@@ -302,11 +310,7 @@ export function applyGroup3({ register, biscuit, candy }: PartTools) {
         return [x + Math.cos(angle) * .075, y + Math.sin(angle) * .068, .222]
       })
       const top: Point = [x + .006, y - .005, .46]
-      const faces: Point[] = []
-      for (let sector = 0; sector < edge.length; sector++) {
-        faces.push(edge[sector]!, edge[(sector + 1) % edge.length]!, top)
-      }
-      tiles.push(pigmented(triangles(faces), color, .09))
+      tiles.push(pigmented(fan(edge, top), color, .09))
     }
   }
   register('candy button tiles', { geometry: merged(tiles), material: candy })
