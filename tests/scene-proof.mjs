@@ -64,23 +64,11 @@ function fillBakery(state) {
 
 async function checkRuntime(page, state) {
   const count = state.pieces.length
-  const governedRatio = await page.evaluate(() => new Promise((resolve) => {
-    const from = Math.max(...window.proofRatios)
-    let frames = 0
-    function slowFrame() {
-      const to = window.scene.pixelRatio
-      if (to < from || frames++ >= 48) {
-        resolve({ from, to })
-        return
-      }
-      // Add a long frame on the main thread without changing the scene's RAF clock.
-      const until = performance.now() + 50
-      while (performance.now() < until) { /* simulate a busy phone */ }
-      requestAnimationFrame(slowFrame)
-    }
-    requestAnimationFrame(slowFrame)
-  }))
-  assert(governedRatio.from > 0 && governedRatio.to < governedRatio.from, 'the governor lowers the measured starting resolution')
+  await page.waitForFunction(() => window.proofRatio?.lowest < window.proofRatio?.start ||
+    window.proofRatio?.injected === 24)
+  const governedRatio = await page.evaluate(() => window.proofRatio)
+  assert(governedRatio.injected >= 12 && governedRatio.lowest < governedRatio.start,
+    'the governor lowers resolution after the injected slow frames')
   const target = state.pieces.find(piece => piece.side !== state.sees)
   assert(target, 'the bakery has a part on a different side')
   const before = await page.evaluate((id) => {
@@ -166,10 +154,20 @@ async function capture(browser, origin, { row, name, file, viewport }) {
     localStorage.setItem('ginger.tour', '1')
     if (!instrumentDraws) return
     window.proofDraws = 0
-    window.proofRatios = new Set()
+    let lastSlowTick
     const schedule = requestAnimationFrame.bind(window)
     window.requestAnimationFrame = (callback) => schedule((now) => {
-      if (window.scene?.pixelRatio) window.proofRatios.add(window.scene.pixelRatio)
+      const ratio = window.scene?.pixelRatio
+      if (ratio) {
+        const sample = window.proofRatio ??= { start: ratio, lowest: ratio, injected: 0 }
+        sample.lowest = Math.min(sample.lowest, ratio)
+        if (ratio === sample.start && sample.injected < 24 && now !== lastSlowTick) {
+          lastSlowTick = now
+          sample.injected++
+          const until = performance.now() + 55
+          while (performance.now() < until) { /* simulate a busy phone */ }
+        }
+      }
       callback(now)
     })
     for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) {
