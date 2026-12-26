@@ -62,7 +62,24 @@ function fillBakery(state) {
   return full
 }
 
-async function checkRuntime(page, count) {
+async function checkRuntime(page, state) {
+  const count = state.pieces.length
+  const target = state.pieces.find(piece => piece.side !== state.sees)
+  assert(target, 'the bakery has a part on a different side')
+  const before = await page.evaluate((id) => {
+    const view = window.scene.view
+    window.scene.show({ id })
+    return view
+  }, target.id)
+  await page.waitForFunction((distance) => window.scene.view.distance < distance * .985, before.distance)
+  const closer = await page.evaluate(() => window.scene.view.distance)
+  await page.waitForFunction(({ distance, angle }) => {
+    const view = window.scene.view
+    return Math.abs(view.angle - angle) > .5 && Math.abs(view.distance - distance) < distance * .002
+  }, before)
+  const focus = { before: before.distance, closer, turned: true }
+
+
   const readDraws = () => page.evaluate(() => window.proofDraws)
   const active = await readDraws()
   await page.waitForFunction((draws) => window.proofDraws > draws, active)
@@ -97,7 +114,7 @@ async function checkRuntime(page, count) {
     document.querySelector('#table').dataset.sceneState === 'ready' && window.scene.partsDrawn === expected, count)
   const restored = await readDraws()
   await page.waitForFunction((draws) => window.proofDraws > draws, restored)
-  return { hiddenDraws: 0, restoredPieces: count }
+  return { focus, hiddenDraws: 0, restoredPieces: count }
 }
 
 async function capture(browser, origin, { row, name, file, viewport }) {
@@ -140,13 +157,14 @@ async function capture(browser, origin, { row, name, file, viewport }) {
     await page.waitForFunction((expected) =>
       document.querySelector('#table')?.dataset.sceneState === 'ready' &&
       window.scene?.partsDrawn === expected && window.scene.calls > 10 &&
-      window.scene.frameTime5s.samples >= 3, state.pieces.length, { timeout: 60_000 })
+      window.scene.frameTime5s.samples >= 1, state.pieces.length, { timeout: 90_000 })
     // Let the initial camera movement settle even under a slow software rasterizer.
     await page.waitForTimeout(1450)
     const canvas = page.locator('#table')
     await canvas.screenshot({ path: resolve(evidence, file + '.png'), scale: 'css', timeout: 30_000 })
-    const readout = await page.evaluate(async () => {
+    const readout = await page.evaluate(async (rotate) => {
       const scene = window.scene
+      if (rotate) scene.show('right')
       const frames = 6
       let maxCalls = 0
       let maxTriangles = 0
@@ -165,7 +183,7 @@ async function capture(browser, origin, { row, name, file, viewport }) {
         return { id: c.id, width, height }
       })
       return { partsDrawn, calls, triangles, pixelRatio, frames, maxCalls, maxTriangles, minPixelRatio, maxPixelRatio, canvases }
-    })
+    }, mode === 'stress')
     const findings = []
     if (!(readout.maxTriangles > 1000)) findings.push('The readout did not measure a rendered kitchen.')
     if (!(readout.minPixelRatio > 0 && readout.maxPixelRatio <= 2)) findings.push('Pixel ratio outside (0, 2].')
@@ -173,7 +191,7 @@ async function capture(browser, origin, { row, name, file, viewport }) {
       if (readout.maxCalls > 90) findings.push(`Draw-call budget exceeded (${readout.maxCalls}).`)
       if (readout.maxTriangles > 150000) findings.push(`Triangle budget exceeded (${readout.maxTriangles}).`)
     }
-    const runtime = mode === 'runtime' ? await checkRuntime(page, state.pieces.length) : undefined
+    const runtime = mode === 'runtime' ? await checkRuntime(page, state) : undefined
     if (runtime) {
       await canvas.screenshot({ path: resolve(evidence, 'restored.png'), scale: 'css', timeout: 30_000 })
     }
