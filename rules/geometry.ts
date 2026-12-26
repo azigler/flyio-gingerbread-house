@@ -463,6 +463,23 @@ function planSlope(order: Placement, parent: Piece, size: Vec3, pieces: Readonly
   if (paired && (!opposite || paired.on === opposite.id)) {
     ridge = roofRidge(paired)
     width = paired.size[0]
+  } else {
+    // Expose the stepped biscuit's full depth as a ledge. A normal gable
+    // keeps its overhang. The other roof half inherits this ridge and width.
+    let left = -width / 2
+    let right = width / 2
+    for (const wall of pieces.values()) {
+      if (wall.part !== 'stepped front' || (wall !== parent && !wallsJoin(parent, wall))) continue
+      const outwardAlongRidge = dot(axes(wall.quat)[2], across)
+      if (Math.abs(outwardAlongRidge) < 0.98) continue
+      const inner = dot(sub(wall.pos, ridge), across) - outwardAlongRidge * wall.size[2] / 2
+      if (outwardAlongRidge > 0) right = Math.min(right, inner)
+      else left = Math.max(left, inner)
+    }
+    if (right - left > EPS && right - left < width - EPS) {
+      ridge = add(ridge, mul(across, (left + right) / 2))
+      width = right - left
+    }
   }
 
   // The upper faces meet at the ridge. Solve against the underside at the
@@ -1402,6 +1419,19 @@ export function correctPlacement(order: Placement, pieces: ReadonlyMap<string, P
     order = sideWallOrder(order, size, pieces)
     const keepFront = size[2] > CORRECTIONS.thickWall
     if (keepFront !== (order.keepWallFront ?? false)) order = { ...order, keepWallFront: keepFront }
+  }
+  if (parent?.part === 'stepped front' && part.kind === 'sweet' && order.face === 'front'
+      && order.step === undefined && !order.row && order.at) {
+    const step = nearestStep(parent, order.at)
+    const ledge = stepLedges(parent)[step]
+    if (ledge && Math.abs(order.at[1] - ledge[2]) <= CORRECTIONS.stepReach) {
+      const seated = { ...order, step, size: fitSize(part, order), turn: 0 }
+      const placed = place(seated, pieces)
+      if (!('why' in placed)) {
+        correctedAnchors.set(placed, seated)
+        return placed
+      }
+    }
   }
   const exact = place(order, pieces)
   if (!('why' in exact)) {
