@@ -87,9 +87,11 @@ function distanceLimit(points: readonly Footprint[], horizontal: number, vertica
 
 export function fitHouse(bounds: HouseBounds, aspect: number, halfFovTangent: number, empty: CameraPose) {
   const halfWidth = halfFovTangent * aspect
-  const safeDistance = distanceLimit(bounds.all, halfWidth * .95, halfFovTangent * .95)
+  // The resting frame keeps extra margin that a brief close-up can use.
+  const restingDistance = distanceLimit(bounds.all, halfWidth * .95, halfFovTangent * .95)
+  const safeDistance = distanceLimit(bounds.all, halfWidth * .98, halfFovTangent * .98)
   if (!bounds.structure.length) {
-    const home = { aim: empty.aim, distance: Math.max(empty.distance, safeDistance(empty.aim)) }
+    const home = { aim: empty.aim, distance: Math.max(empty.distance, restingDistance(empty.aim)) }
     return { home, safeDistance }
   }
 
@@ -109,7 +111,7 @@ export function fitHouse(bounds: HouseBounds, aspect: number, halfFovTangent: nu
     side = Math.max(side, sine * point.y + sideSlope * point.radius)
   }
   const aim = (top - bottom) / (topSlope - bottomSlope)
-  const distance = Math.max(top - topSlope * aim, side - sine * aim, safeDistance(aim))
+  const distance = Math.max(top - topSlope * aim, side - sine * aim, restingDistance(aim))
   const home = { aim, distance }
   return { home, safeDistance }
 }

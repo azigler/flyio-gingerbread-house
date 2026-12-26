@@ -63,5 +63,5 @@ test('decorations affect the safety distance, leaving the normal framing to the 
   const guarded = frame([wall, lamp])
   assert.equal(guarded.home.aim, frame([wall]).home.aim)
   assert(guarded.home.distance > frame([wall]).home.distance)
-  assert.equal(guarded.home.distance, guarded.safeDistance(guarded.home.aim))
+  assert(guarded.home.distance > guarded.safeDistance(guarded.home.aim))
 })

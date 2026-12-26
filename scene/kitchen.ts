@@ -110,6 +110,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   let home = { from: emptyPose, to: emptyPose, at: 0 }
   let landedFit: ReturnType<typeof fitHouse> | undefined
   let framed: CameraPose | undefined
+  let focusAt: number | undefined
   let wasSliding = false
   let wasDense: boolean | undefined
   let calls = 0
@@ -294,7 +295,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
         if (landed.delete(id)) contactDirty = frameBoundsDirty = true
       }
       for (const piece of answer.moved) start(piece, when, 'slide')
-      if (showPart) turn(showPart.side, when)
+      if (showPart) focusPart(showPart, when)
     } })
     answer.pieces.forEach((piece, i) => queue.push({
       at: at + i * slotSeconds,
@@ -323,6 +324,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     for (const piece of state.pieces) desired.set(piece.id, piece)
     stop()
     snapCamera = true
+    focusAt = undefined
     shown = state.sees
     const angle = frontAngle - sides.indexOf(shown) * Math.PI / 2
     rotation = { from: angle, to: angle, at: clock, duration: .48 }
@@ -330,8 +332,17 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   }
 
   function show(where: Side | { id: string }) {
-    const side = typeof where === 'string' ? where : desired.get(where.id)?.side
-    if (side) turn(side, clock)
+    if (typeof where === 'string') {
+      turn(where, clock)
+      return
+    }
+    const piece = desired.get(where.id)
+    if (piece) focusPart(piece, clock)
+  }
+
+  function focusPart(piece: Piece, at: number) {
+    turn(piece.side, at)
+    focusAt = at
   }
 
   function homeAt(time: number): CameraPose {
@@ -359,6 +370,12 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
       snapCamera = false
     }
     const pose = homeAt(time)
+    if (focusAt !== undefined) {
+      const age = time - focusAt
+      const closeness = ease(age / cameraSeconds) * (1 - ease((age - 1.75) / cameraSeconds))
+      pose.distance *= 1 - .09 * closeness
+      if (age >= 1.75 + cameraSeconds) focusAt = undefined
+    }
     // A rapid series of drops can outrun the ease. Keep the settled geometry
     // inside the frame even before the camera reaches its new resting pose.
     pose.distance = Math.max(pose.distance, landedFit?.safeDistance(pose.aim) ?? 0)
