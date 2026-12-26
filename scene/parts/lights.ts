@@ -85,9 +85,9 @@ export function group2Lights({ register, icing, glow }: PartTools) {
       pigmented(new THREE.CylinderGeometry(.32, .5, .073, 8).translate(0, .0365, 0), chocolate, .10),
       pigmented(new THREE.CylinderGeometry(.113, .157, .69, 7).translate(0, .385, 0), chocolate, .16),
       pigmented(new THREE.CylinderGeometry(.198, .171, .055, 8).translate(0, .65, 0), caramel, .11),
-      ...lanternFrame(.815, .375),
+      ...lanternFrame(.815, .375).map(mesh => mesh.scale(2.45, 1, 2.45)),
     ]), material: icing,
-  }, { geometry: lanternCore(.815, .375), material: glow })
+  }, { geometry: lanternCore(.815, .375).scale(2.45, 1, 2.45), material: glow })
 
   const wax = pigmented(new THREE.CylinderGeometry(.46, .43, .73, 12).translate(0, .365, 0),
     (x, y, z) => (Math.atan2(z, x) * 2.55 + y * 8) % 1 > .35 ? '#c54e65' : '#f9dbad', .10)

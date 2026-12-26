@@ -163,9 +163,9 @@ function wheatThatch() {
     const x = (line - 12.5) / 26
     const bend = Math.sin(line * 6.7) * .011
     const width = .037 + .005 * Math.cos(line * 7)
-    const lower = .008 + (1 + Math.sin(line * 9)) * .009
-    const top = .994 - (1 + Math.cos(line * 6)) * .009
-    const z = .402 + .05 * Math.sin(line * 8.7)
+    const lower = .003 + (1 + Math.sin(line * 9)) * .023
+    const top = .997 - (1 + Math.cos(line * 6)) * .021
+    const z = .402 + .065 * Math.sin(line * 8.7)
     const a: Point = [x - width / 2, lower, .193]
     const b: Point = [x + width / 2, lower + .005, .193]
     const c: Point = [x + width / 2 + bend, top, .197]
@@ -258,7 +258,7 @@ function barnDoor() {
 
 export function applyGroup2({ register, icing, biscuit }: PartTools) {
   register('wheat thatch', { geometry: wheatThatch(), material: biscuit })
-  register('almond slices', { geometry: almondSlices(), material: biscuit })
+  register('almond slices', { geometry: almondSlices(), material: icing })
   register('pretzel logs', { geometry: pretzelLogs(), material: biscuit })
 
   const arrowSlit = outline([

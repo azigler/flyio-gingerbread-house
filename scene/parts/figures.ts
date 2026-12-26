@@ -53,11 +53,11 @@ export function mouse({ register, icing }: PartTools) {
   ]
   for (const side of [-1, 1]) {
     const x = side * .206
-    const y = side === -1 ? .834 : .811
+    const y = side === -1 ? .813 : .793
     details.push(
-      pigmented(blob(x, y, .09, .156, .15, .088, 8), fur, .1),
-      pigmented(blob(x, y, .154, .104, .107, .044, 7), '#e1a5a0', .08),
-      pigmented(blob(side * .113, .657, .367, .035, .029, .031, 6), cocoa),
+      pigmented(blob(x, y, .09, .166, .139, .109, 8), fur, .1),
+      pigmented(blob(x, y, .154, .113, .097, .051, 7), '#e1a5a0', .08),
+      pigmented(blob(side * .113, .657, .37, .047, .034, .044, 6), cocoa),
       pigmented(blob(side * .18, .074, .121, .107, .074, .16, 6), '#b68e7b', .1),
     )
   }
