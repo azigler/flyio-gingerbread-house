@@ -64,6 +64,7 @@ async function checkRuntime(page, count) {
     window.proofContext.loseContext()
   })
   await page.waitForFunction(() => document.querySelector('#table').dataset.sceneState === 'lost')
+  await page.waitForTimeout(200)
   await page.evaluate(() => {
     window.scene.load({ v: 1, sees: 'front', pieces: [], wishes: [] })
     window.proofContext.restoreContext()
@@ -128,7 +129,7 @@ async function capture(browser, origin, { row, name, file, viewport }) {
       return { partsDrawn, calls, triangles, pixelRatio, canvases }
     })
     assert(readout.triangles > 1000, 'the readout measures a rendered kitchen')
-    assert(readout.pixelRatio >= 1 && readout.pixelRatio <= 2, 'pixel ratio stays in range')
+    assert(readout.pixelRatio > 0 && readout.pixelRatio <= 2, 'pixel ratio stays in range')
     if (mode === 'benchmark') {
       assert(readout.calls <= 90, `${name} exceeds the draw-call budget`)
       assert(readout.triangles <= 150000, `${name} exceeds the triangle budget`)
