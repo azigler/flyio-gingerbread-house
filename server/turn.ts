@@ -9,14 +9,27 @@ import type { SayLine } from './wire.ts'
 export type Wish = { sees?: Side } & ({ text: string } | { audio: Uint8Array<ArrayBuffer>; type: string })
 type Rejection = { order: Order; answer: Extract<Answer, { status: 'refused' }> }
 
+export function fullBoard(saved: Saved) {
+  if (saved.state.wishes.length >= 200)
+    return "This house is full of memories! I'd love to start a fresh board with you, or we could set this one out in the village."
+}
+
 export async function turn(store: Store, gateway: Gateway, saved: Saved, wish: Wish, signal: AbortSignal,
   send: (line: SayLine) => void, slept?: number, open = openHouse) {
-  const house = open(saved.state)
   const refused: Rejection[] = []
   const skipped: Rejection['answer'][] = []
   let line: string | undefined
   let listening = 'audio' in wish
   try {
+    // A previous wish may have filled the board while this one waited.
+    line = fullBoard(saved)
+    if (line) return
+    const house = open(saved.state)
+    const replay = house.state()
+    if (replay.pieces.length !== saved.state.pieces.length || replay.wishes.length !== saved.state.wishes.length) {
+      line = oven
+      return
+    }
     if (!store.model()) { line = flour; return }
     let text: string
     if ('audio' in wish) {

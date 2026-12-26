@@ -45,16 +45,19 @@ export function httpServer(app: ReturnType<typeof bakery>, root = resolve('dist'
         return
       }
       const path = resolve(root, '.' + decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname))
-      if (!path.startsWith(root + sep) || !(await stat(path)).isFile()) {
+      if (path.includes('\0') || !path.startsWith(root + sep) || !(await stat(path)).isFile()) {
         res.writeHead(404).end()
         return
       }
+      if (path.startsWith(join(root, 'assets') + sep))
+        res.setHeader('cache-control', 'public, max-age=31536000, immutable')
+      else if (path === join(root, 'index.html')) res.setHeader('cache-control', 'no-cache')
       res.setHeader('content-type', mime[extname(path)] ?? 'application/octet-stream')
       if (req.method === 'HEAD') res.end()
       else await pipeline(createReadStream(path), res)
     } catch (error) {
       if (res.headersSent || res.destroyed) res.destroy()
-      else if ((error as NodeJS.ErrnoException).code === 'ENOENT') res.writeHead(404).end()
+      else if (error instanceof URIError || (error as NodeJS.ErrnoException).code === 'ENOENT') res.writeHead(404).end()
       else res.writeHead(500, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'bad_request', line: "I dropped my spoon! Please try again." }))
     }
   })

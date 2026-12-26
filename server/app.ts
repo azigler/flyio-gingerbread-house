@@ -5,7 +5,7 @@ import { flour, oven } from '../agent/santa.ts'
 import { Queue } from './queue.ts'
 import type { Saved, Store } from './store.ts'
 import { openHouse } from '../rules/index.ts'
-import { turn, type Wish } from './turn.ts'
+import { fullBoard, turn, type Wish } from './turn.ts'
 import { GUEST_HEADER, type HouseReply, type SayLine, type Trouble } from './wire.ts'
 
 const limit = 1_000_000
@@ -81,7 +81,8 @@ export function bakery(store: Store, gateway: Gateway, wake = (): number | undef
     const [, group, id, action] = route
     const guest = req.headers.get(GUEST_HEADER)
     if (!guest || guest.length > 128) return trouble('bad_request')
-    const address = addressOf(req.headers.get('fly-client-ip') || socket)
+    const client = req.headers.get('fly-client-ip')
+    const address = addressOf(client && isIP(client) && !client.includes('%') ? client : socket)
     const post = req.method === 'POST'
     if (queue.closed) return json({ error: 'closed', line: oven }, 503)
 
@@ -136,12 +137,14 @@ export function bakery(store: Store, gateway: Gateway, wake = (): number | undef
       if (!store.admit(address, 'house')) return trouble('too_many')
       return reply(store.create(guest, copy?.state ?? openHouse().state()))
     }
+    const line = fullBoard(house)
+    if (line) return json({ error: 'too_long', line } satisfies Trouble, 400)
     if (!store.model()) return trouble('closed')
     const sees = audio ? req.headers.get('x-sees') ?? undefined : body.sees
     if (sees !== undefined && !['front', 'left', 'right', 'back'].includes(sees)) return trouble('bad_request')
     if (!audio && typeof body.text !== 'string') return trouble('bad_request')
     if (!audio && [...body.text].length > 500) return trouble('too_long')
-    if (!store.admit(address, 'turn')) return trouble('too_many')
+    if (queue.full(address) || !store.admit(address, 'turn')) return trouble('too_many')
     const wish: Wish = audio && bytes.length ? { audio: bytes, type, sees } : { text: body.text ?? '', sees }
     const controller = new AbortController()
     const signal = AbortSignal.any([req.signal, controller.signal])

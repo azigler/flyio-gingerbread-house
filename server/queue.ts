@@ -5,6 +5,10 @@ export class Queue {
   waiting: Job[] = []
   closed = false
 
+  full(address: string) {
+    return this.waiting.length >= 30 || this.waiting.filter(job => job.address === address).length >= 2
+  }
+
   add(job: Job) {
     this.waiting.push(job)
     job.controller.signal.addEventListener('abort', () => this.drain(), { once: true })
