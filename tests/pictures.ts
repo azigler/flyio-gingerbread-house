@@ -2,6 +2,7 @@
 // By hand: PLAYWRIGHT=<folder of playwright> node tests/pictures.ts <folder for the pictures> [phone|tall|desk] [tour|talk|walk]
 // `tour` is the first visit, `talk` a whole turn with the 3D table; `walk` is the book, the village and the keys, in a browser without 3D, which is
 // quick and shows the painted table. Each part of each size can run beside the others.
+// `tall talk` runs into the time limit of the browser on a machine without a graphics chip; `phone talk` does the same steps.
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'

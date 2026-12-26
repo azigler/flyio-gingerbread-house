@@ -257,7 +257,7 @@ export const createScene: CreateScene = (canvas) => {
       requestAnimationFrame(frame)
       return
     }
-    const step = Math.min(0.3, (now - before) / 1000)
+    const step = Math.min(1, (now - before) / 1000)
     // A slow machine draws coarser while things move, and sharp again when they rest.
     slow = still < 2 && step > 0.07 ? slow + 1 : still < 2 ? slow : 0
     sharpen(slow > 2 ? 0.45 : 1)
