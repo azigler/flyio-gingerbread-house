@@ -195,3 +195,160 @@ test('village snapshot, remix, guest isolation, duplicate reports and third addr
   assert.equal((await (await call('village')).json()).houses.length, 0)
   assert.equal((await call('houses', { from: published.id })).status, 404)
 })
+
+// Keep a connector between two frames until stop, close, or a test releases it.
+function suspended(first = '') {
+  const started = Promise.withResolvers<AbortSignal>()
+  const release = Promise.withResolvers<void>()
+  const gateway: Gateway = async (_service, _body, signal) => {
+    started.resolve(signal)
+    const bytes = new TextEncoder()
+    return new Response(new ReadableStream({
+      start(stream) {
+        signal.addEventListener('abort', () => stream.error(signal.reason), { once: true })
+        if (first) stream.enqueue(bytes.encode('data: ' + JSON.stringify({ choices: [{ delta: { content: first } }] }) + '\n\n'))
+        void release.promise.then(() => {
+          if (signal.aborted) return
+          stream.enqueue(bytes.encode('data: {"usage":{"cost":0.01}}\n\ndata: [DONE]\n\n'))
+          stream.close()
+        })
+      },
+    }))
+  }
+  return { gateway, started: started.promise, release: release.resolve }
+}
+
+test('stop after one order saves it before the stream finishes and releases a waiting say', async () => {
+  const hold = suspended(fakeReply)
+  let calls = 0
+  const { call, create } = kitchen((...args) => (++calls === 1 ? hold.gateway : fakes('All gone!\n---\n{"op":"undo"}\n'))(...args))
+  const path = await create()
+  const first = await call(path + '/say', { text: 'a snowman' })
+  const signal = await hold.started
+  const reader = first.body!.getReader()
+  for (const t of ['heard', 'say', 'part']) {
+    const next = await reader.read()
+    assert.equal(JSON.parse(new TextDecoder().decode(next.value)).t, t)
+  }
+  assert.equal((await (await call(path)).json()).state.pieces.length, 1)
+  const second = await call(path + '/say', { text: 'undo' }, { 'fly-client-ip': '192.0.2.1' })
+  assert.equal(calls, 1)
+  await call(path + '/stop', {})
+  assert.ok(signal.aborted)
+  const end = JSON.parse(new TextDecoder().decode((await reader.read()).value))
+  assert.deepEqual(end, { t: 'done', rev: 1, pieces: 1, refused: [], open: true })
+  assert.equal((await reader.read()).done, true)
+  const events = await lines(second)
+  assert.equal(calls, 2)
+  assert.equal(events[0]?.rev, 1)
+  assert.equal(events.at(-1)?.rev, 2)
+  assert.equal((await (await call(path)).json()).state.pieces.length, 0)
+})
+
+test('page abort, reader cancel and shutdown abort the connector before the first order', async () => {
+  for (const mode of ['abort', 'cancel', 'shutdown']) {
+    const hold = suspended()
+    const { call, create, app, store } = kitchen(hold.gateway)
+    const path = await create()
+    const before = store.house(path.slice(7), 'baker')
+    const controller = new AbortController()
+    const response = await call(path + '/say', { text: 'a snowman', sees: 'back' }, {}, controller.signal)
+    const signal = await hold.started
+    if (mode === 'abort') controller.abort()
+    else if (mode === 'cancel') await response.body!.cancel()
+    else app.close()
+    assert.equal(signal.aborted, true)
+    if (mode !== 'cancel') assert.equal((await done(response)).rev, 0)
+    assert.deepEqual(store.house(path.slice(7), 'baker'), before)
+  }
+})
+
+test('only three turns run, and another house from the same address also waits', async () => {
+  const hold = suspended(fakeReply)
+  let calls = 0
+  const { call, create } = kitchen((...args) => { calls++; return hold.gateway(...args) })
+  const replies = []
+  for (const address of ['1', '1', '2', '3', '4']) {
+    replies.push(await call(await create() + '/say', { text: 'snow' }, { 'fly-client-ip': '192.0.2.' + address }))
+  }
+  assert.equal(calls, 3)
+  hold.release()
+  for (const reply of replies) {
+    const events = await lines(reply)
+    assert.equal(events.at(-1)?.rev, 1)
+    if (reply === replies.at(-1)) assert.equal(events[0]?.t, 'say')
+  }
+  assert.equal(calls, 5)
+})
+
+test('first byte timeout includes a stall after headers, for both connectors', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  for (const audio of [true, false]) {
+    const hold = suspended()
+    const { call, create } = kitchen(hold.gateway)
+    const response = await call(await create() + '/say', audio ? new Uint8Array([1]) : { text: 'a wish' },
+      audio ? { 'content-type': 'audio/ogg' } : {})
+    const signal = await hold.started
+    t.mock.timers.tick(9_999)
+    assert.equal(signal.aborted, false)
+    t.mock.timers.tick(1)
+    assert.equal(signal.aborted, true)
+    const end = await done(response)
+    assert.equal(end.line, audio ? mixer : oven)
+    assert.equal(end.rev, 0)
+  }
+})
+
+test('one retry before data, no retry or rollback after bad data, cost still charged', async () => {
+  let calls = 0
+  const { call, create, store } = kitchen(async (...args) => {
+    if (++calls === 1) throw Error('connection lost')
+    return fakes(fakeReply + 'not JSON\n{"op":"clear"}\n', '', 1.50)(...args)
+  })
+  const path = await create()
+  const end = await done(await call(path + '/say', { text: 'snow' }))
+  assert.equal(calls, 2)
+  assert.equal(end.line, oven)
+  assert.equal(end.pieces, 1)
+  assert.equal(store.model(), haiku)
+  assert.equal((await (await call(path)).json()).rev, 1)
+})
+
+test('two failed connection attempts leave the previous house alone', async () => {
+  for (const sound of [true, false]) {
+    let attempts = 0
+    const { call, create } = kitchen(async (...args) => {
+      if (++attempts === 1) return fakes()(...args)
+      throw Error('offline')
+    })
+    const path = await create()
+    await done(await call(path + '/say', { text: 'snow' }))
+    const before = await (await call(path)).json()
+    const end = await done(await call(path + '/say', sound ? new Uint8Array([1]) : { text: 'a tree', sees: 'left' },
+      sound ? { 'content-type': 'audio/mp4', 'x-sees': 'right' } : {}))
+    assert.equal(attempts, 3)
+    assert.equal(end.line, sound ? mixer : oven)
+    assert.deepEqual(await (await call(path)).json(), before)
+  }
+})
+
+test('wake, view, current pieces and only the last six exchanges reach Santa', async () => {
+  const prompts: string[] = []
+  let slept: number | undefined = 321
+  const { call, create } = kitchen(async (...args) => {
+    if (args[0] === 'openrouter') prompts.push(JSON.stringify(JSON.parse(String(args[1])).messages))
+    return fakes(prompts.length < 2 ? fakeReply : 'Shall we add a mouse?\n---\n')(...args)
+  }, undefined, () => { const seconds = slept; slept = undefined; return seconds })
+  const path = await create()
+  const events = await lines(await call(path + '/say', new Uint8Array([1]), { 'content-type': 'audio/mp4', 'x-sees': 'left' }))
+  assert.deepEqual(events[0], { t: 'heard', text: 'A snowman out front', rev: 0, slept: 321 })
+  assert.match(prompts[0]!, /dozing by the oven/)
+  assert.match(prompts[0]!, /looking at the left/)
+  for (let i = 1; i <= 8; i++) await done(await call(path + '/say', { text: 'wish-' + i, sees: 'back' }))
+  const last = prompts.at(-1)!
+  assert.match(last, /snowman.*board/)
+  assert.match(last, /looking at the back/)
+  assert.doesNotMatch(last, /wish-1|dozing by the oven/)
+  assert.equal(last.match(/Shall we add a mouse/g)?.length, 6)
+  assert.deepEqual(last.match(/wish-\d/g), ['wish-2', 'wish-3', 'wish-4', 'wish-5', 'wish-6', 'wish-7', 'wish-8'])
+})
