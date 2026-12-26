@@ -11,6 +11,7 @@ export interface CameraPose {
 interface Footprint {
   y: number
   radius: number
+  frontDepth: number
 }
 
 interface HouseBounds {
@@ -19,6 +20,9 @@ interface HouseBounds {
 }
 
 export const cameraElevation = { sine: .32, cosine: Math.sqrt(1 - .32 ** 2) }
+export const frontAngle = -.31
+const frontSin = Math.sin(frontAngle)
+const frontCos = Math.cos(frontAngle)
 
 export function houseBounds(
   pieces: Iterable<Piece>,
@@ -44,7 +48,11 @@ export function houseBounds(
         for (const y of [min.y, max.y]) {
           for (const z of [min.z, max.z]) {
             corner.set(x, y, z).multiply(scale).applyQuaternion(rotation).add(position)
-            const point = { y: corner.y, radius: Math.hypot(corner.x, corner.z) }
+            const point = {
+              y: corner.y,
+              radius: Math.hypot(corner.x, corner.z),
+              frontDepth: corner.z * frontCos - corner.x * frontSin,
+            }
             all.push(point)
             if (structural) structure.push(point)
           }
@@ -85,14 +93,23 @@ export function fitHouse(bounds: HouseBounds, aspect: number, halfFovTangent: nu
     return { home, safeDistance }
   }
 
-  let bottom = Infinity
+  // Balance the top and bottom of the house in its front view. The separate
+  // full-turn envelope still keeps all the pieces inside the frame at any yaw.
+  const { sine, cosine } = cameraElevation
+  const vertical = halfFovTangent * .66
+  const topSlope = sine + cosine / vertical
+  const bottomSlope = sine - cosine / vertical
+  const sideSlope = Math.hypot(cosine, 1 / (halfWidth * .90))
   let top = -Infinity
+  let bottom = -Infinity
+  let side = -Infinity
   for (const point of bounds.structure) {
-    bottom = Math.min(bottom, point.y)
-    top = Math.max(top, point.y)
+    top = Math.max(top, topSlope * point.y + (cosine - sine / vertical) * point.frontDepth)
+    bottom = Math.max(bottom, bottomSlope * point.y + (cosine + sine / vertical) * point.frontDepth)
+    side = Math.max(side, sine * point.y + sideSlope * point.radius)
   }
-  const aim = (top + bottom) / 2
-  const houseDistance = distanceLimit(bounds.structure, halfWidth * .85, halfFovTangent * .66)
-  const home = { aim, distance: Math.max(houseDistance(aim), safeDistance(aim)) }
+  const aim = (top - bottom) / (topSlope - bottomSlope)
+  const distance = Math.max(top - topSlope * aim, side - sine * aim, safeDistance(aim))
+  const home = { aim, distance }
   return { home, safeDistance }
 }

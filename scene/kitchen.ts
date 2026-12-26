@@ -10,10 +10,9 @@ import { finishPastry } from './materials.ts'
 import { createPowder } from './powder.ts'
 import { CLOTH_SINK, CLOTH_Y, createStage } from './stage.ts'
 import { createSnow } from './snow.ts'
-import { fitHouse, houseBounds, type CameraPose } from './framing.ts'
+import { fitHouse, frontAngle, houseBounds, type CameraPose } from './framing.ts'
 
 const sides: Side[] = ['front', 'right', 'back', 'left']
-const frontAngle = -.31
 const slotSeconds = .35
 const ghostSeconds = .15
 const cameraSeconds = 1.2
