@@ -1,6 +1,6 @@
 import {
   CORRECTIONS, correctPlacement, eaveHeight, insetRoofRow, joinedWalls, matchEave, nearest, place, project, realizedOrder,
-  relatedRoofs, ridgeRowOffset, rowLength, rowPath, rowPoint, RULES,
+  relatedRoofs, ridgeRowOffset, rowLength, rowPath, rowPoint, RULES, seatStepRow,
 } from './geometry.ts'
 import type { Placement } from './geometry.ts'
 import { getPart } from './parts.ts'
@@ -300,7 +300,8 @@ class RulesHouse implements House {
     if (drop) {
       for (const candidate of candidates) candidate.at = [candidate.at![0], candidate.at![1] - drop]
     }
-    const adjusted = this.disabledRule === undefined ? insetRoofRow(candidates, this.pieces) : candidates
+    const adjusted = this.disabledRule === undefined
+      ? insetRoofRow(seatStepRow(candidates, this.pieces), this.pieces) : candidates
     const built: Piece[] = []
     const skips: Refusal[] = []
     for (const candidate of adjusted) {
@@ -336,6 +337,7 @@ class RulesHouse implements House {
       delete entry.fitOpening
       delete entry.cladStripe
       delete entry.defaultRowFace
+      delete entry.step
     }
     const geometryEdited = delta.on !== undefined || delta.face !== undefined || delta.at !== undefined
       || delta.turn !== undefined || delta.size !== undefined
