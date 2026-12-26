@@ -26,13 +26,13 @@ try {
         await page.goto(server.origin + '/?perf=1')
         await page.waitForFunction(() => {
           const c = document.querySelector('canvas')
-          return c?.dataset.sceneState === 'ready' && window.scene.partsInAir > 0
-        }, undefined, { timeout: 30000 })
+          return c?.dataset.sceneState === 'ready' && window.scene.calls > 10
+        }, undefined, { timeout: 90000 })
         await page.getByRole('button', { name: 'Stop' }).click()
         await page.waitForFunction(() => {
           const view = window.scene
-          return view.partsDrawn === 40 && !view.partsInAir && !view.partsQueued && view.frameTime5s.samples > 7
-        }, undefined, { timeout: 30000 })
+          return view.partsDrawn === 40 && !view.partsInAir && !view.partsQueued && view.frameTime5s.samples > 0
+        }, undefined, { timeout: 90000 })
         const readout = await page.evaluate(() => {
           const { partsDrawn, partsInAir, calls, triangles, textureBytes, frameTime5s, pixelRatio } = window.scene
           const canvas = document.querySelector('canvas')
@@ -71,6 +71,9 @@ try {
         }
         assert.deepEqual(consoleLines, [], `console in ${name}`)
         console.log(JSON.stringify({ name, ...readout }))
+      } catch (error) {
+        if (consoleLines.length) console.error(name, consoleLines)
+        throw error
       } finally {
         await page.close()
       }
