@@ -549,10 +549,46 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     if (old !== side) onSide?.(side)
   }
 
+  function releaseGpuResources() {
+    const geometries = new Set<THREE.BufferGeometry>()
+    const materials = new Set<THREE.Material>()
+    stage.world.traverse(object => {
+      if (object instanceof THREE.InstancedMesh) object.dispose()
+      if (!(object instanceof THREE.Mesh || object instanceof THREE.Points)) return
+      geometries.add(object.geometry)
+      for (const material of [object.material].flat()) materials.add(material)
+    })
+    // Shader warm-up also uploads pastry meshes that may never enter a batch.
+    for (const part of parts.keys) {
+      for (const { geometry, material } of [...parts.prototype(part), ...parts.prototype(part, false)]) {
+        geometries.add(geometry)
+        materials.add(material)
+      }
+    }
+    const textures = new Set<THREE.Texture>()
+    for (const material of materials) {
+      for (const value of Object.values(material)) {
+        if (value instanceof THREE.Texture) textures.add(value)
+      }
+      if (material instanceof THREE.ShaderMaterial) {
+        for (const { value } of Object.values(material.uniforms)) {
+          if (value instanceof THREE.Texture) textures.add(value)
+        }
+      }
+      material.dispose()
+    }
+    for (const geometry of geometries) geometry.dispose()
+    for (const texture of textures) texture.dispose()
+    stage.key.shadow.dispose()
+  }
+
   function lose(event: Event) {
     event.preventDefault()
     contextLost = true
     canvas.dataset.sceneState = 'lost'
+    // Release the renderer's old bindings while WebGL is still lost.
+    // The CPU-side geometry and textures can be uploaded again on restoration.
+    releaseGpuResources()
   }
   function restore() {
     contextLost = false
