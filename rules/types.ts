@@ -71,6 +71,19 @@ export type Why =
   | 'full'
   | 'bad_order'
 
+export interface Refusal {
+  status: 'refused'
+  op: Order['op'] | '?'
+  id?: string
+  why: Why
+  /** The id of the part in the way. */
+  by?: string
+  /** Put these fields into the same order and it is placed. */
+  nearest?: Pick<Fields, 'at' | 'turn' | 'size' | 'face'>
+  /** A short fallback for when the agent cannot send a closing line. */
+  line: string
+}
+
 export type Answer =
   | {
       status: 'placed'
@@ -83,25 +96,24 @@ export type Answer =
       moved: Piece[]
       /** Ids that are no longer there. */
       gone: string[]
+      /** Individual orders that could not land in a partially placed row. */
+      refused?: Refusal[]
     }
-  | {
-      status: 'refused'
-      op: Order['op'] | '?'
-      id?: string
-      why: Why
-      /** The id of the part in the way. */
-      by?: string
-      /** Put these fields into the same order and it is placed. */
-      nearest?: Pick<Fields, 'at' | 'turn' | 'size' | 'face'>
-    }
+  | Refusal
 
 export interface State {
   v: 1
   /** The wishes in order, so that undo works after a load. */
-  wishes: { wish: number; orders: Order[] }[]
+  wishes: { wish: number; orders: Order[]; seesBefore?: Side }[]
+  /** Placements for drawing. Load reconstructs the house and undo from its wishes. */
   pieces: Piece[]
   /** The side that the person sees now. */
   sees: Side
+}
+
+export interface StopAnswer {
+  landed: string[]
+  discarded: string[]
 }
 
 export interface House {
@@ -109,6 +121,9 @@ export interface House {
   apply(list: unknown[], wish: number): Answer[]
   undo(): Answer
   clear(wish: number): Answer
+  stop(): StopAnswer
+  show(id: string): Answer
+  load(saved: State): State
   state(): State
   /** The page tells which side the person has turned to. */
   look(side: Side): void

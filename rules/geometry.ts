@@ -1,0 +1,874 @@
+import { BOARD_RADIUS_CM, PARTS, getPart } from './parts.ts'
+import type { Part } from './parts.ts'
+import type { Along, Face, Fields, Piece, Quat, Side, Vec2, Vec3, Why } from './types.ts'
+
+export const RULES = {
+  1: { towerAxis: 0.5, radiusMin: 1.05, radiusMax: 1.35, rimSink: 0.5, rimGap: 0.2 },
+  2: { penetration: 0.5, thicknessFraction: 0.10 },
+  3: { faceGap: 0.3, edgeSlack: 0.5, childMove: 2 },
+  4: { sink: 0.3, airGap: 0.2 },
+  5: { seam: 0.4, seamCross: 0.6, wallGap: 0.4, overhangMin: 1, overhangMax: 4 },
+  6: { proudMin: 0.3, proudMax: 1, edge: 1.5, spacing: 1.5, doorSill: 0.5 },
+  7: { chimneySeat: 0.3, chimneyCeiling: 0.3, figureSlope: 35, ridgeRange: 1.5, normalAngle: 5 },
+  8: { boardMargin: 1.5 },
+  9: { seam: 0.5, eaveHeight: 0.5, fins: 0.3 },
+  10: { boundaryTolerance: 1e-7 },
+  11: { structure: [0.5, 2], opening: [0.7, 1.5], decoration: [0.6, 1.8], openingHeight: 0.85 },
+  12: { uprightAngle: 10, chimneyAngle: 15, facingDot: 0.985 },
+} as const
+
+export type Placement = Required<Pick<Fields, 'part' | 'on'>> &
+  Omit<Fields, 'part' | 'on'> & { id: string; row?: string; preserveHeight?: boolean }
+type Failure = { why: Why; by?: string }
+type Patch = Pick<Fields, 'at' | 'turn' | 'size' | 'face'>
+type Frame = {
+  origin: Vec3
+  across: Vec3
+  up: Vec3
+  normal: Vec3
+  width: number
+  length: number
+}
+type Basis = [Vec3, Vec3, Vec3]
+type Box = { axes: Basis; center: Vec3; half: Vec3; bounds: Vec3 }
+
+const EPS = 1e-7
+const UP: Vec3 = [0, 1, 0]
+const RIGHT: Vec3 = [1, 0, 0]
+const FRONT: Vec3 = [0, 0, 1]
+const UNTURNED: Quat = [0, 0, 0, 1]
+const radians = Math.PI / 180
+const cardinal = 90
+const wallKinds = new Set<Part['kind']>(['wall', 'gable', 'tower'])
+const roofKinds = new Set<Part['kind']>(['roof', 'cone'])
+
+const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+const mul = (a: Vec3, s: number): Vec3 => [a[0] * s, a[1] * s, a[2] * s]
+const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+const cross = (a: Vec3, b: Vec3): Vec3 => [
+  a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0],
+]
+const length = (a: Vec3) => Math.hypot(...a)
+const unit = (a: Vec3): Vec3 => mul(a, 1 / length(a))
+const horizontal = (a: Vec3): Vec3 => [a[0], 0, a[2]]
+const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value))
+const beyond = (value: number, low: number, high: number) => value < low - EPS || value > high + EPS
+const normTurn = (turn: number) => ((turn + 180) % 360 + 360) % 360 - 180
+
+function axisAngle(axis: Vec3, degrees: number): Quat {
+  const half = normTurn(degrees) * radians / 2
+  return [...mul(axis, Math.sin(half)), Math.cos(half)]
+}
+
+function rotate(q: Quat, v: Vec3): Vec3 {
+  const parts: Vec3 = [q[0], q[1], q[2]]
+  const tangent = mul(cross(parts, v), 2)
+  return add(v, add(mul(tangent, q[3]), cross(parts, tangent)))
+}
+
+function multiply(a: Quat, b: Quat): Quat {
+  const av: Vec3 = [a[0], a[1], a[2]]
+  const bv: Vec3 = [b[0], b[1], b[2]]
+  return [...add(add(mul(bv, a[3]), mul(av, b[3])), cross(av, bv)), a[3] * b[3] - dot(av, bv)]
+}
+
+function fromAxes(x: Vec3, y: Vec3, z: Vec3): Quat {
+  const trace = x[0] + y[1] + z[2]
+  if (trace > 0) {
+    const s = 2 * Math.sqrt(trace + 1)
+    return [(y[2] - z[1]) / s, (z[0] - x[2]) / s, (x[1] - y[0]) / s, s / 4]
+  }
+  if (x[0] >= y[1] && x[0] >= z[2]) {
+    const s = 2 * Math.sqrt(1 + x[0] - y[1] - z[2])
+    return [s / 4, (x[1] + y[0]) / s, (z[0] + x[2]) / s, (y[2] - z[1]) / s]
+  }
+  if (y[1] >= z[2]) {
+    const s = 2 * Math.sqrt(1 + y[1] - x[0] - z[2])
+    return [(x[1] + y[0]) / s, s / 4, (y[2] + z[1]) / s, (z[0] - x[2]) / s]
+  }
+  const s = 2 * Math.sqrt(1 + z[2] - x[0] - y[1])
+  return [(z[0] + x[2]) / s, (y[2] + z[1]) / s, s / 4, (x[1] - y[0]) / s]
+}
+
+function axes(quat: Quat): Basis {
+  return [rotate(quat, RIGHT), rotate(quat, UP), rotate(quat, FRONT)]
+}
+
+function direction(v: Vec3): Side {
+  if (Math.abs(v[0]) > Math.abs(v[2]) + EPS) return v[0] < 0 ? 'left' : 'right'
+  return v[2] < 0 ? 'back' : 'front'
+}
+
+function sideOf(piece: Piece, parent: Piece | undefined, normal?: Vec3): Side {
+  if (normal && length(horizontal(normal)) > EPS) return direction(normal)
+  return parent?.side ?? direction(piece.pos)
+}
+
+function isWall(piece: Piece): boolean {
+  const p = partOf(piece)
+  return p !== undefined && wallKinds.has(p.kind)
+}
+
+function isPlanarWall(piece: Piece): boolean {
+  const kind = partOf(piece)?.kind
+  return kind === 'wall' || kind === 'gable'
+}
+
+function isSlope(piece: Piece): boolean {
+  return partOf(piece)?.kind === 'roof'
+}
+
+function partOf(piece: Piece): Part | undefined {
+  return Object.hasOwn(PARTS, piece.part) ? PARTS[piece.part] : getPart(piece.part)
+}
+
+/** A gable shares an eave with the walls beside it. The cap takes the remaining 3/7. */
+export function eaveHeight(piece: Piece): number {
+  return partOf(piece)?.kind === 'gable' ? piece.size[1] * 4 / 7 : piece.size[1]
+}
+
+function pieceDimensions(part: Part, size: Fields['size']): Vec3 {
+  if (Array.isArray(size)) return [...size]
+  const factor = size ?? 1
+  return mul(part.size, factor)
+}
+
+function planWall(order: Placement, size: Vec3, pieces: ReadonlyMap<string, Piece>, snap: boolean): Piece {
+  const [x, back] = order.at ?? [0, 0]
+  let pos: Vec3 = [x, 0, -back]
+  const turn = order.turn ?? 0
+  const heading = snap ? Math.round(turn / cardinal) * cardinal : turn
+  const quat = axisAngle(UP, -heading)
+  const [across, , normal] = axes(quat)
+  const side = direction(normal)
+  const result: Piece = { id: order.id, part: order.part, on: 'board', face: 'top', pos, quat, size, side }
+  if (!snap) return result
+
+  // Locate real nearby corners before matching length and height. Parallel walls can
+  // share a run, but a visitor can also build an unconnected second house.
+  const joinSearch = 9
+  const joins: { candidate: Piece; end: number; normal: number; along: number; error: number }[] = []
+  let parallel: Piece | undefined
+  let parallelDistance = Infinity
+  for (const candidate of pieces.values()) {
+    if (!isPlanarWall(candidate) || candidate.id === order.id || Math.abs(candidate.pos[1]) > EPS) continue
+    const [candidateAcross, , candidateNormal] = axes(candidate.quat)
+    const alignment = dot(normal, candidateNormal)
+    if (alignment < -0.98) {
+      const offset = sub(candidate.pos, pos)
+      const distance = Math.abs(dot(offset, normal))
+      if (distance >= 4 && distance < parallelDistance && Math.abs(dot(offset, across)) <= joinSearch) {
+        parallel = candidate
+        parallelDistance = distance
+      }
+    }
+    if (Math.abs(alignment) > 0.1) continue
+    for (const end of [-1, 1]) {
+      const wanted = add(pos, mul(across, end * size[0] / 2))
+      for (const otherEnd of [-1, 1]) {
+        const corner = add(candidate.pos, mul(candidateAcross, otherEnd * candidate.size[0] / 2))
+        const error = length(sub(corner, wanted))
+        if (error <= joinSearch) {
+          joins.push({ candidate, end, normal: dot(corner, normal), along: dot(corner, across), error })
+        }
+      }
+    }
+  }
+
+  joins.sort((a, b) => a.error - b.error)
+  const near = joins[0]
+  let width = size[0]
+  let eave = eaveHeight(result)
+  if (near) {
+    const far = joins.find(join => join.end !== near.end && join.candidate !== near.candidate)
+    const center = far ? (near.along + far.along) / 2 : near.along - near.end * width / 2
+    width = far ? Math.abs(far.along - near.along) : width
+    pos = add(mul(across, center), mul(normal, far ? (near.normal + far.normal) / 2 : near.normal))
+    if (!order.preserveHeight) eave = eaveHeight(near.candidate)
+  } else if (parallel) {
+    pos = add(mul(across, dot(parallel.pos, across)), mul(normal, dot(pos, normal)))
+    width = parallel.size[0]
+    if (!order.preserveHeight) eave = eaveHeight(parallel)
+  }
+  const high = getPart(order.part)?.kind === 'gable' ? eave * 7 / 4 : eave
+  return { ...result, pos, size: [width, high, size[2]] }
+}
+
+function roofRidge(piece: Piece): Vec3 {
+  const [, uphill, normal] = axes(piece.quat)
+  return add(piece.pos, add(mul(uphill, piece.size[1]), mul(normal, piece.size[2] / 2)))
+}
+
+/** Roofs which used a wall to fit the eave, gable or opposing ridge. */
+export function relatedRoofs(wall: Piece, pieces: ReadonlyMap<string, Piece>): string[] {
+  if (!isPlanarWall(wall)) return []
+  const roofs = [...pieces.values()].filter(isSlope)
+  const affected = roofs.filter(roof => {
+    if (roof.on === wall.id) return true
+    const [across, along] = axes(roof.quat)
+    const offset = horizontal(sub(wall.pos, roof.pos))
+    const run = unit(horizontal(along))
+    return Math.abs(dot(offset, across)) <= roof.size[0] / 2 + 2
+      && !beyond(dot(offset, run), -2, length(horizontal(mul(along, roof.size[1]))) + 2)
+  })
+  return roofs.filter(roof => affected.includes(roof) || affected.some(other =>
+    length(sub(roofRidge(roof), roofRidge(other))) <= RULES[5].seam + EPS)).map(roof => roof.id)
+}
+
+function supportingWall(order: Placement, named: Piece | undefined, pieces: ReadonlyMap<string, Piece>): Piece | undefined {
+  if (named && isWall(named)) return named
+  if (named && roofKinds.has(partOf(named)?.kind ?? 'yard')) return undefined
+  const at = order.at ?? [0, 0]
+  const center = named ? add(named.pos, [at[0], 0, -at[1]]) : [at[0], 0, -at[1]] as Vec3
+  const wantCone = getPart(order.part)?.kind === 'cone'
+  const facing = rotate(axisAngle(UP, -(order.turn ?? 0)), FRONT)
+  let best: Piece | undefined
+  let score = Infinity
+  for (const piece of pieces.values()) {
+    if (piece.id === order.id || !isWall(piece)) continue
+    if (wantCone !== (partOf(piece)?.kind === 'tower')) continue
+    const distance = length(horizontal(sub(center, piece.pos)))
+    const fit = distance - 2 * dot(facing, rotate(piece.quat, FRONT))
+    if (distance <= 20 && fit < score) {
+      score = fit
+      best = piece
+    }
+  }
+  return best
+}
+
+function planCone(order: Placement, parent: Piece, size: Vec3, snap: boolean): Piece {
+  const { towerAxis, radiusMin, radiusMax } = RULES[1]
+  const [x, back] = order.at ?? [0, 0]
+  const offset: Vec3 = [x, 0, -back]
+  const axis = snap && length(offset) > towerAxis ? [0, 0, 0] as Vec3 : offset
+  const diameter = Math.min(parent.size[0], parent.size[2])
+  const requested = snap && order.size === undefined
+    ? diameter * (radiusMin + radiusMax) / 2 : (size[0] + size[2]) / 2
+  const roofWidth = snap ? clamp(requested, diameter * radiusMin, diameter * radiusMax) : requested
+  return {
+    id: order.id, part: order.part, on: parent.id, face: 'top', side: parent.side,
+    pos: add(parent.pos, add(axis, [0, parent.size[1], 0])),
+    quat: axisAngle(UP, -(order.turn ?? 0)), size: [roofWidth, size[1], roofWidth],
+  }
+}
+
+function gableSlope(order: Placement, parent: Piece, size: Vec3, pieces: ReadonlyMap<string, Piece>): {
+  across: Vec3; outward: Vec3; wall: Vec3; ridge: Vec3; width: number
+} {
+  const [gableAcross, , gableFront] = axes(parent.quat)
+  const side = order.at?.[0] ?? 0
+  const heading = dot(rotate(axisAngle(UP, -(order.turn ?? 0)), FRONT), gableAcross)
+  const prior = [...pieces.values()].find(piece => piece.id !== order.id && piece.on === parent.id && isSlope(piece))
+  const choice = Math.abs(side) > EPS ? Math.sign(side)
+    : Math.abs(heading) > 0.5 ? Math.sign(heading)
+    : prior ? -Math.sign(dot(axes(prior.quat)[2], gableAcross)) : -1
+  const outward = mul(gableAcross, choice)
+  const across = cross(UP, outward)
+  const half = parent.size[0] / 2
+  let width = size[0]
+  let center = sub(parent.pos, mul(gableFront, Math.max(0, width / 2 - 2.5)))
+  const opposite = [...pieces.values()].find(piece => piece.id !== parent.id
+    && partOf(piece)?.kind === 'gable' && dot(axes(piece.quat)[2], gableFront) < -0.98
+    && Math.abs(dot(sub(piece.pos, parent.pos), gableAcross)) <= 4
+    && dot(sub(piece.pos, parent.pos), gableFront) < -4)
+  if (opposite) {
+    width = length(horizontal(sub(parent.pos, opposite.pos))) + 5
+    center = mul(add(parent.pos, opposite.pos), 0.5)
+  }
+  return {
+    across, outward, width,
+    wall: add(center, mul(outward, half)),
+    ridge: add(center, [0, parent.size[1] + size[2], 0]),
+  }
+}
+
+function planSlope(order: Placement, parent: Piece, size: Vec3, pieces: ReadonlyMap<string, Piece>, snap: boolean): Piece {
+  const [parentAcross, , parentNormal] = axes(parent.quat)
+  const gable = snap && partOf(parent)?.kind === 'gable' ? gableSlope(order, parent, size, pieces) : undefined
+  const across = gable?.across ?? parentAcross
+  const outward = gable?.outward ?? unit(horizontal(parentNormal))
+  const wallTop = parent.pos[1] + eaveHeight(parent)
+  const depth = gable ? 0 : parent.size[2] / 2
+  const overhang = (RULES[5].overhangMin + RULES[5].overhangMax) / 2
+  const thickness = size[2]
+  const edge = add(gable?.wall ?? parent.pos, mul(outward, depth + overhang))
+  const result = { id: order.id, part: order.part, on: parent.id, face: 'top' as const, side: direction(outward) }
+  if (!snap) {
+    const [drift, rise] = order.at ?? [0, 0]
+    return {
+      ...result, pos: add(add(edge, mul(across, drift)), [0, wallTop + rise - parent.pos[1], 0]),
+      quat: multiply(parent.quat, axisAngle(RIGHT, -(order.turn ?? 0))), size,
+    }
+  }
+  const targetHalfSpan = clamp(size[1] * Math.SQRT1_2 - overhang, 4, 20)
+  let ridge = gable?.ridge ?? add(parent.pos, mul(outward, -targetHalfSpan))
+  if (!gable) ridge[1] = wallTop + targetHalfSpan * Math.tan(35 * radians) + thickness
+  let width = gable?.width ?? parent.size[0] + 2 * overhang
+  let opposite: Piece | undefined
+  let oppositeDistance = Infinity
+  let crossWall: Piece | undefined
+  let crossError = Infinity
+  let paired: Piece | undefined
+  for (const piece of pieces.values()) {
+    if (piece.id === parent.id || piece.id === order.id) continue
+    const relative = sub(piece.pos, parent.pos)
+    if (!gable && isPlanarWall(piece)) {
+      const [, , normal] = axes(piece.quat)
+      const facing = dot(normal, outward)
+      if (facing < -0.98) {
+        const span = -dot(relative, outward)
+        if (span > 3 && span < oppositeDistance && Math.abs(dot(relative, across)) < parent.size[0] / 2 + 2) {
+          opposite = piece
+          oppositeDistance = span
+        }
+      } else if (Math.abs(facing) < 0.1) {
+        const inset = -dot(relative, outward)
+        const error = Math.abs(Math.abs(dot(relative, across)) - parent.size[0] / 2)
+          + Math.abs(inset - piece.size[0] / 2)
+        if (inset > 2 && error < crossError && error <= 6) {
+          crossWall = piece
+          crossError = error
+        }
+      }
+    }
+    if (isSlope(piece)
+        && dot(axes(piece.quat)[2], outward) < -0.2
+        && Math.abs(dot(relative, across)) < parent.size[0] / 2 + 2
+        && -dot(relative, outward) < 45) paired = piece
+  }
+
+  if (opposite) {
+    ridge = mul(add(parent.pos, opposite.pos), 0.5)
+    ridge[1] = Math.max(wallTop, opposite.pos[1] + eaveHeight(opposite))
+      + oppositeDistance / 2 * Math.tan(35 * radians) + thickness
+    width = (parent.size[0] + opposite.size[0]) / 2 + 2 * overhang
+  }
+  if (crossWall) {
+    if (!opposite) {
+      const inset = -dot(sub(crossWall.pos, parent.pos), outward)
+      ridge = add(parent.pos, mul(outward, -inset))
+      ridge[1] = wallTop + inset * Math.tan(35 * radians) + thickness
+    }
+    if (partOf(crossWall)?.kind === 'gable') {
+      ridge[1] = Math.max(wallTop + 1, crossWall.pos[1] + crossWall.size[1] + thickness)
+    }
+  }
+  if (paired && (!opposite || paired.on === opposite.id)) {
+    ridge = roofRidge(paired)
+    width = paired.size[0]
+  }
+
+  // The upper faces meet at the ridge. Solve against the underside at the
+  // wall line so the 3D biscuit thickness doesn't raise it off the wall.
+  const outerRun = Math.max(overhang + 2, -dot(sub(ridge, edge), outward))
+  const wallRun = outerRun - overhang
+  const rise = Math.max(0.1, ridge[1] - wallTop)
+  let pitch = Math.atan2(Math.max(0.1, rise - thickness), wallRun)
+  for (let i = 0; i < 5; i++) {
+    pitch = Math.atan2(Math.max(0.1, rise - thickness / Math.cos(pitch)), wallRun)
+  }
+  const uphill = add(mul(outward, -Math.cos(pitch)), mul(UP, Math.sin(pitch)))
+  const normal = add(mul(outward, Math.sin(pitch)), mul(UP, Math.cos(pitch)))
+  const lengthOnSlope = outerRun / Math.cos(pitch)
+  const foot = sub(ridge, add(mul(uphill, lengthOnSlope), mul(normal, thickness / 2)))
+  const quat = fromAxes(across, uphill, normal)
+  return { ...result, pos: foot, quat, size: [width, lengthOnSlope, thickness] }
+}
+
+function frameOf(parent: Piece, face: Face): Frame {
+  const [x, y, z] = axes(parent.quat)
+  const [w, h, d] = parent.size
+  if (face === 'top' && isSlope(parent)) {
+    return { origin: add(parent.pos, mul(z, d / 2)), across: x, up: y, normal: z, width: w, length: h }
+  }
+  if (face === 'top') {
+    return { origin: add(parent.pos, mul(y, h)), across: x, up: mul(z, -1), normal: y, width: w, length: d }
+  }
+  if (face === 'left') {
+    return { origin: add(parent.pos, mul(x, -w / 2)), across: z, up: y, normal: mul(x, -1), width: d, length: h }
+  }
+  if (face === 'right') {
+    return { origin: add(parent.pos, mul(x, w / 2)), across: mul(z, -1), up: y, normal: x, width: d, length: h }
+  }
+  if (face === 'back') {
+    return { origin: add(parent.pos, mul(z, -d / 2)), across: mul(x, -1), up: y, normal: mul(z, -1), width: w, length: h }
+  }
+  return { origin: add(parent.pos, mul(z, d / 2)), across: x, up: y, normal: z, width: w, length: h }
+}
+
+function genericPlacement(order: Placement, part: Part, parent: Piece | undefined, size: Vec3, disabledRule?: number): Piece {
+  const face = order.face ?? (parent && part.wallMounted ? 'front' : 'top')
+  const turn = order.turn ?? 0
+  const base = { id: order.id, part: order.part, on: order.on, face, size }
+  if (!parent) {
+    const [x, back] = order.at ?? [0, 0]
+    const pos: Vec3 = [x, 0, -back]
+    const quat = turn ? axisAngle(UP, -turn) : UNTURNED
+    return { ...base, pos, quat, side: direction(pos) }
+  }
+  const frame = frameOf(parent, face)
+  const isRoofTop = face === 'top' && isSlope(parent)
+  const [across, up] = order.at ?? [0, isRoofTop ? frame.length / 2 : 0]
+  const anchor = add(frame.origin, add(mul(frame.across, across), mul(frame.up, up)))
+  const ridgeSweet = isRoofTop && part.kind === 'sweet' && Math.abs(up - frame.length) <= EPS
+  const outward = frame.normal
+  let pos = anchor
+  let quat: Quat
+
+  if (face === 'top' && (!isRoofTop || part.gravity || part.kind === 'chimney' || ridgeSweet)) {
+    const [parentRight] = axes(parent.quat)
+    const levelRight = unit(horizontal(parentRight))
+    const facing = cross(levelRight, UP)
+    quat = multiply(fromAxes(levelRight, UP, facing), axisAngle(UP, -turn))
+    if (isRoofTop && !ridgeSweet) {
+      const [right, , front] = axes(quat)
+      const spread = Math.abs(dot(right, outward)) * size[0] / 2 + Math.abs(dot(front, outward)) * size[2] / 2
+      const extraSink = part.kind === 'chimney' && disabledRule !== 7 ? RULES[7].chimneySeat : 0
+      pos = add(anchor, mul(UP, -(spread + extraSink) / outward[1]))
+    }
+  } else if (isRoofTop) {
+    quat = multiply(fromAxes(frame.across, outward, mul(frame.up, -1)), axisAngle(UP, -turn))
+  } else if (part.gravity && !part.wallMounted) {
+    const front = unit(horizontal(frame.normal))
+    quat = multiply(fromAxes(cross(UP, front), UP, front), axisAngle(UP, -turn))
+    pos = add(anchor, mul(outward, size[2] / 2))
+  } else {
+    quat = multiply(fromAxes(frame.across, frame.up, outward), axisAngle(FRONT, -turn))
+    const proud = clamp(size[2] / 2, RULES[6].proudMin, RULES[6].proudMax)
+    pos = add(anchor, mul(outward, part.family === 'opening' ? proud - size[2] / 2 : size[2] / 2))
+  }
+
+  const piece: Piece = { ...base, pos, quat, side: parent.side }
+  return { ...piece, side: sideOf(piece, parent, face !== 'top' ? outward : undefined) }
+}
+
+type Planned = { part: Part; piece: Piece; parent?: Piece }
+
+function plan(order: Placement, pieces: ReadonlyMap<string, Piece>, disabledRule?: number): Planned | Failure {
+  const part = Object.hasOwn(PARTS, order.part) ? PARTS[order.part] : getPart(order.part)
+  if (!part) return { why: 'no_such_part' }
+  let parent = order.on === 'board' ? undefined : pieces.get(order.on)
+  if (order.on !== 'board' && !parent) return { why: 'no_parent', by: order.on }
+  let size = pieceDimensions(part, order.size)
+  const structural = wallKinds.has(part.kind) || roofKinds.has(part.kind)
+  if (structural) {
+    // The proposed dimensions for structure are hints, including a zero
+    // thickness in some model orders. A physical biscuit still has a foot.
+    size = [
+      size[0] > EPS ? size[0] : part.size[0],
+      size[1] > EPS ? size[1] : part.size[1],
+      size[2] > EPS ? size[2] : part.size[2],
+    ]
+  }
+  if (size.some(value => !Number.isFinite(value) || value <= EPS || value > 1000)) return { why: 'too_big' }
+  let piece: Piece
+  if (roofKinds.has(part.kind)) {
+    const namedParent = parent
+    if (namedParent && roofKinds.has(partOf(namedParent)?.kind ?? 'yard')) {
+      return { why: 'wrong_roof', by: namedParent.id }
+    }
+    parent = supportingWall(order, namedParent, pieces)
+    if (!parent) return { why: 'no_parent', by: order.on }
+    const tower = partOf(parent)?.kind === 'tower'
+    if ((part.kind === 'cone') !== tower && disabledRule !== 1) return { why: 'wrong_roof', by: parent.id }
+    if (tower || part.kind === 'cone') {
+      piece = planCone(order, parent, size, disabledRule !== 1)
+    } else {
+      // Older prompt examples encoded a roof as [ridge, thickness, slope].
+      if (size[1] <= 4 && size[2] > 4) size = [size[0], size[2], size[1]]
+      if (disabledRule !== 5) size[2] = clamp(size[2], 0.5, 2)
+      piece = planSlope(order, parent, size, pieces, disabledRule !== 5)
+    }
+  } else if (!parent && isPlanarWallPart(part)) {
+    piece = planWall(order, size, pieces, disabledRule !== 9)
+  } else if (!parent && part.kind === 'tower') {
+    const diameter = (size[0] + size[2]) / 2
+    piece = genericPlacement({ ...order, face: 'top' }, part, undefined, [diameter, size[1], diameter], disabledRule)
+  } else {
+    piece = genericPlacement(order, part, parent, size, disabledRule)
+  }
+  piece.part = part.name
+  piece.pos = piece.pos.map(nonzero) as Vec3
+  piece.quat = piece.quat.map(nonzero) as Quat
+  if (order.material !== undefined) piece.material = order.material
+  if (order.row !== undefined) piece.row = order.row
+  return { part, piece, parent }
+}
+
+function nonzero(number: number): number {
+  return Math.abs(number) <= EPS ? 0 : number
+}
+
+function isPlanarWallPart(part: Part): boolean {
+  return part.kind === 'wall' || part.kind === 'gable'
+}
+
+const cachedBoxes = new WeakMap<Piece, Box>()
+
+function boxOf(piece: Piece): Box {
+  const cached = cachedBoxes.get(piece)
+  if (cached) return cached
+  const basis = axes(piece.quat)
+  const half = mul(piece.size, 0.5)
+  const center = add(piece.pos, mul(basis[1], half[1]))
+  const bounds: Vec3 = [0, 0, 0]
+  for (const i of [0, 1, 2] as const) {
+    bounds[i] = Math.abs(basis[0][i]) * half[0]
+      + Math.abs(basis[1][i]) * half[1] + Math.abs(basis[2][i]) * half[2]
+  }
+  const box = { axes: basis, center, half, bounds }
+  cachedBoxes.set(piece, box)
+  return box
+}
+
+function radiusOn(box: Box, axis: Vec3): number {
+  return Math.abs(dot(box.axes[0], axis)) * box.half[0]
+    + Math.abs(dot(box.axes[1], axis)) * box.half[1]
+    + Math.abs(dot(box.axes[2], axis)) * box.half[2]
+}
+
+function boundsOverlap(a: Box, b: Box): boolean {
+  return Math.abs(a.center[0] - b.center[0]) < a.bounds[0] + b.bounds[0] - EPS
+    && Math.abs(a.center[1] - b.center[1]) < a.bounds[1] + b.bounds[1] - EPS
+    && Math.abs(a.center[2] - b.center[2]) < a.bounds[2] + b.bounds[2] - EPS
+}
+
+function penetrates(A: Box, B: Box, a: Piece, b: Piece): boolean {
+  const distance = sub(A.center, B.center)
+  const max = Math.min(RULES[2].penetration, RULES[2].thicknessFraction * Math.min(...a.size, ...b.size))
+  if ([0, 1, 2].some(i => Math.abs(distance[i]!) >= A.bounds[i]! + B.bounds[i]! - max - EPS)) return false
+  const testAxis = (axis: Vec3) => radiusOn(A, axis) + radiusOn(B, axis) - Math.abs(dot(distance, axis)) > max + EPS
+  if (!A.axes.every(testAxis) || !B.axes.every(testAxis)) return false
+  for (const aAxis of A.axes) {
+    for (const bAxis of B.axes) {
+      const axis = cross(aAxis, bAxis)
+      const axisLength = length(axis)
+      if (axisLength > EPS && !testAxis(mul(axis, 1 / axisLength))) return false
+    }
+  }
+  return true
+}
+
+function obstructing(piece: Piece, part: Part, parent: Piece | undefined, pieces: ReadonlyMap<string, Piece>): Piece | undefined {
+  if (part.soft || part.interior) return undefined
+  const box = boxOf(piece)
+  for (const candidate of pieces.values()) {
+    if (candidate.id === piece.id || candidate.id === parent?.id) continue
+    const test = boxOf(candidate)
+    if (!boundsOverlap(box, test)) continue
+    const other = partOf(candidate)
+    if (!other || other.soft || other.interior) continue
+    if (part.family === 'opening' && other.family === 'opening' && piece.on === candidate.on && piece.face === candidate.face) continue
+    // The joints between snapped walls and roof halves are by design.
+    if (wallKinds.has(part.kind) && isPlanarWall(candidate) && isPlanarWallPart(part)
+        && Math.abs(dot(axes(candidate.quat)[2], axes(piece.quat)[2])) < 0.1) {
+      const axis = axes(candidate.quat)[2]
+      const along = Math.abs(dot(sub(piece.pos, candidate.pos), axis))
+      if (along >= piece.size[0] / 2 - candidate.size[2] / 2 - EPS) continue
+    }
+    if (roofKinds.has(part.kind) && (wallKinds.has(other.kind)
+        || (isSlope(candidate) && dot(axes(candidate.quat)[2], horizontal(axes(piece.quat)[2])) < -0.1))) continue
+    if (parent && isSlope(parent) && isSlope(candidate) && candidate.on !== parent.on) {
+      const nearRidge = Math.abs(dot(sub(piece.pos, roofRidge(parent)), axes(parent.quat)[1])) < 1.5 + EPS
+      if (nearRidge && part.kind !== 'chimney') continue
+    }
+    if (penetrates(box, test, piece, candidate)) return candidate
+  }
+  return undefined
+}
+
+function outsideBoard(piece: Piece, part: Part): boolean {
+  const limit = BOARD_RADIUS_CM - RULES[8].boardMargin
+  const [w, h, d] = piece.size
+  const radius = Math.hypot(piece.pos[0], piece.pos[2])
+  if (part.kind === 'tower' || part.kind === 'cone') {
+    return radius + Math.max(w, d) / 2 > limit + EPS
+  }
+  if (part.kind !== 'roof' && radius + Math.hypot(w, d) / 2 <= limit + EPS) return false
+  const [x, y, z] = axes(piece.quat)
+  const end = isSlope(piece) ? h : 0
+  for (const across of [-w / 2, w / 2]) {
+    for (const deep of [-d / 2, d / 2]) {
+      const corner = add(piece.pos, add(mul(x, across), mul(z, deep)))
+      const opposite = add(corner, mul(y, end))
+      if (length(horizontal(corner)) > limit + EPS || length(horizontal(opposite)) > limit + EPS) return true
+    }
+  }
+  return false
+}
+
+function openingCheck(piece: Piece, part: Part, parent: Piece | undefined, pieces: ReadonlyMap<string, Piece>): Failure | undefined {
+  if (part.family !== 'opening') return undefined
+  if (!parent || !isWall(parent) || piece.face === 'top') return { why: 'floating', by: parent?.id ?? 'board' }
+  const frame = frameOf(parent, piece.face)
+  const box = boxOf(piece)
+  const center = sub(box.center, frame.origin)
+  const x = dot(center, frame.across)
+  const y = dot(center, frame.up)
+  const w = radiusOn(box, frame.across)
+  const h = radiusOn(box, frame.up)
+  const rule = RULES[6]
+  const bottom = y - h
+  const top = y + h
+  const proud = dot(center, frame.normal) + radiusOn(box, frame.normal)
+  let width = frame.width
+  if (partOf(parent)?.kind === 'gable' && top > eaveHeight(parent)) {
+    width *= clamp((frame.length - top) / (frame.length - eaveHeight(parent)), 0, 1)
+  }
+  const lower = part.kind === 'door' ? 0 : rule.edge
+  if (beyond(proud, rule.proudMin, rule.proudMax) || bottom < lower - EPS || top > frame.length - rule.edge + EPS
+      || Math.abs(x) + w > width / 2 - rule.edge + EPS
+      || (part.kind === 'door' && bottom > rule.doorSill + EPS)) return { why: 'floating', by: parent.id }
+  for (const other of pieces.values()) {
+    if (other.id === piece.id || other.on !== piece.on || other.face !== piece.face
+        || partOf(other)?.family !== 'opening') continue
+    const obstacle = boxOf(other)
+    const distance = sub(box.center, obstacle.center)
+    const overlapX = w + radiusOn(obstacle, frame.across) - Math.abs(dot(distance, frame.across))
+    const overlapY = h + radiusOn(obstacle, frame.up) - Math.abs(dot(distance, frame.up))
+    if (overlapX > -rule.spacing + EPS && overlapY > -rule.spacing + EPS) return { why: 'through', by: other.id }
+  }
+  return undefined
+}
+
+function anchorCheck(piece: Piece, part: Part, parent: Piece, order: Placement): Failure | undefined {
+  const frame = frameOf(parent, piece.face)
+  const top = piece.face === 'top'
+  const isRoofTop = top && isSlope(parent)
+  const [x, y] = order.at ?? [0, isRoofTop ? frame.length / 2 : 0]
+  const rule = RULES[3]
+  if (part.family === 'opening') return undefined
+  const low = top && !isRoofTop ? -frame.length / 2 : 0
+  const high = top && !isRoofTop ? frame.length / 2 : frame.length
+  const gableEnd = (piece.face === 'front' || piece.face === 'back') && partOf(parent)?.kind === 'gable'
+  const eave = gableEnd ? eaveHeight(parent) : frame.length
+  const width = gableEnd && y > eave
+    ? frame.width * clamp((frame.length - y) / (frame.length - eave), 0, 1)
+    : frame.width
+  if (Math.abs(x) > width / 2 + rule.edgeSlack + EPS || beyond(y, low - rule.edgeSlack, high + rule.edgeSlack)) {
+    return { why: 'floating', by: parent.id }
+  }
+  if (isRoofTop) return undefined
+  if (!top) {
+    const box = boxOf(piece)
+    const gap = dot(sub(box.center, frame.origin), frame.normal) - radiusOn(box, frame.normal)
+    return Math.abs(gap) > rule.faceGap + EPS ? { why: 'floating', by: parent.id } : undefined
+  }
+  const [px, , pz] = axes(parent.quat)
+  const box = boxOf(piece)
+  if (Math.abs(x) + radiusOn(box, px) > frame.width / 2 + rule.edgeSlack + EPS
+      || Math.abs(y) + radiusOn(box, pz) > frame.length / 2 + rule.edgeSlack + EPS) {
+    return { why: 'floating', by: parent.id }
+  }
+  return undefined
+}
+
+function slopeCheck(piece: Piece, part: Part, parent: Piece | undefined): Failure | undefined {
+  if (!parent || !isSlope(parent) || piece.face !== 'top') return undefined
+  const [, roofAlong, roofNormal] = axes(parent.quat)
+  const rule = RULES[7]
+  if (part.kind === 'chimney') {
+    const [right, , front] = axes(piece.quat)
+    const spread = Math.abs(dot(right, roofNormal)) * piece.size[0] / 2
+      + Math.abs(dot(front, roofNormal)) * piece.size[2] / 2
+    if (2 * spread + rule.chimneySeat >= parent.size[2] - rule.chimneyCeiling + EPS) {
+      return { why: 'through', by: parent.id }
+    }
+  }
+  if (part.kind === 'figure') {
+    const angle = Math.acos(clamp(roofNormal[1], -1, 1)) / radians
+    const fromRidge = Math.abs(dot(sub(piece.pos, roofRidge(parent)), roofAlong))
+    const tilt = Math.acos(clamp(dot(axes(piece.quat)[1], roofNormal), -1, 1)) / radians
+    if (angle > rule.figureSlope + EPS && fromRidge > rule.ridgeRange + EPS && tilt > rule.normalAngle + EPS) {
+      return { why: 'floating', by: parent.id }
+    }
+  }
+  return undefined
+}
+
+/** Signed clearance from a flat support plane to the lowest contact point. */
+export function flatContact(gap: number, disabledRule?: number): boolean {
+  return disabledRule === 4 || !beyond(gap, -RULES[4].sink, RULES[4].airGap)
+}
+
+export function validOrientation(
+  upDot: number, facingDot: number, kind: 'upright' | 'chimney' | 'mount', disabledRule?: number,
+): boolean {
+  if (disabledRule === 12) return true
+  const rule = RULES[12]
+  const limit = kind === 'chimney' ? rule.chimneyAngle : rule.uprightAngle
+  return upDot + EPS >= Math.cos(limit * radians) && (kind !== 'mount' || facingDot + EPS >= rule.facingDot)
+}
+
+function orientationCheck(piece: Piece, part: Part, parent: Piece | undefined): Failure | undefined {
+  const [, up, front] = axes(piece.quat)
+  if (part.gravity && !validOrientation(up[1], 1, part.kind === 'chimney' ? 'chimney' : 'upright')) {
+    return { why: 'floating', by: parent?.id ?? 'board' }
+  }
+  if (part.wallMounted && parent && piece.face !== 'top') {
+    const frame = frameOf(parent, piece.face)
+    if (!validOrientation(dot(up, frame.up), dot(front, frame.normal), 'mount')) return { why: 'floating', by: parent.id }
+  }
+  return undefined
+}
+
+function insideHouse(piece: Piece, part: Part, pieces: ReadonlyMap<string, Piece>): Piece | undefined {
+  if (pieces.size < 5 || part.interior || part.soft || part.family === 'structure' || piece.on !== 'board') return undefined
+  const sides: Partial<Record<Side, Piece>> = {}
+  for (const other of pieces.values()) {
+    if (!isPlanarWall(other) || other.pos[1] > EPS) continue
+    const [, , normal] = axes(other.quat)
+    const inside = dot(sub(piece.pos, other.pos), normal) < -RULES[10].boundaryTolerance
+    const across = Math.abs(dot(sub(piece.pos, other.pos), axes(other.quat)[0]))
+    if (inside && across < other.size[0] / 2 && piece.pos[1] < eaveHeight(other)) sides[direction(normal)] = other
+  }
+  const { front, back, left, right } = sides
+  if (!front || !back || !left || !right) return undefined
+  for (const other of pieces.values()) {
+    if (isSlope(other) && [front.id, back.id, left.id, right.id].includes(other.on)) return other
+  }
+  return undefined
+}
+
+function scaleCheck(piece: Piece, part: Part, parent: Piece | undefined): Failure | undefined {
+  if (!roofKinds.has(part.kind) && !(wallKinds.has(part.kind) && piece.on === 'board')) {
+    const [min, max] = RULES[11][part.family]
+    if (piece.size.some((value, i) => beyond(value / part.size[i]!, min, max))) {
+      return { why: 'too_big', by: parent?.id }
+    }
+  }
+  if (part.family === 'opening' && parent && piece.size[1] > eaveHeight(parent) * RULES[11].openingHeight + EPS) {
+    return { why: 'too_big', by: parent.id }
+  }
+  return undefined
+}
+
+/** Build the requested world position before fit checks. */
+export function project(order: Placement, pieces: ReadonlyMap<string, Piece>, disabledRule?: number): Vec3 | undefined {
+  const candidate = plan(order, pieces, disabledRule)
+  return 'piece' in candidate ? candidate.piece.pos : undefined
+}
+
+export function place(order: Placement, pieces: ReadonlyMap<string, Piece>, disabledRule?: number): Piece | Failure {
+  const candidate = plan(order, pieces, disabledRule)
+  if ('why' in candidate) return candidate
+  const { piece, part, parent } = candidate
+  if (!piece.pos.every(Number.isFinite) || !piece.quat.every(Number.isFinite)) return { why: 'floating', by: parent?.id }
+  if (disabledRule !== 4 && !parent && piece.face !== 'top') return { why: 'floating', by: 'board' }
+  if ((!parent || (piece.face === 'top' && !isSlope(parent) && !roofKinds.has(part.kind))) && disabledRule !== 4) {
+    const box = boxOf(piece)
+    const frame = parent && frameOf(parent, 'top')
+    const normal = frame?.normal ?? UP
+    const origin = frame?.origin ?? [0, 0, 0]
+    const gap = dot(sub(box.center, origin), normal) - radiusOn(box, normal)
+    if (!flatContact(gap, disabledRule)) return { why: 'floating', by: parent?.id ?? 'board' }
+  }
+  if (disabledRule !== 8 && outsideBoard(piece, part)) return { why: 'off_board', by: 'board' }
+  const failure = (disabledRule === 11 ? undefined : scaleCheck(piece, part, parent))
+    ?? (disabledRule === 12 ? undefined : orientationCheck(piece, part, parent))
+    ?? (disabledRule === 3 || !parent || roofKinds.has(part.kind) ? undefined : anchorCheck(piece, part, parent, order))
+    ?? (disabledRule === 6 ? undefined : openingCheck(piece, part, parent, pieces))
+    ?? (disabledRule === 7 ? undefined : slopeCheck(piece, part, parent))
+  if (failure) return failure
+  if (disabledRule !== 10) {
+    const interior = insideHouse(piece, part, pieces)
+    if (interior) return { why: 'through', by: interior.id }
+  }
+  if (disabledRule !== 2) {
+    const other = obstructing(piece, part, parent, pieces)
+    if (other) {
+      if (part.kind === 'cone' && parent && disabledRule !== 1 && partOf(parent)?.kind === 'tower') {
+        const minimum = Math.min(parent.size[0], parent.size[2]) * RULES[1].radiusMin
+        const tucked = { ...piece, size: [minimum, piece.size[1], minimum] as Vec3 }
+        if (!obstructing(tucked, part, parent, pieces)) return tucked
+      }
+      return { why: 'through', by: other.id }
+    }
+  }
+  return piece
+}
+
+export function segment(on: string, face: Face, along: Along, pieces: ReadonlyMap<string, Piece>): [Vec2, Vec2] | undefined {
+  if (Array.isArray(along)) return along
+  if (on === 'board') return along === 'edge' ? [[-20, -15], [20, -15]] : undefined
+  const parent = pieces.get(on)
+  if (!parent) return undefined
+  const frame = frameOf(parent, face)
+  const roof = isSlope(parent) && face === 'top'
+  if (along !== 'edge' && !roof) return undefined
+  const end = Math.max(0, frame.width / 2 - 1)
+  const up = along === 'ridge' ? frame.length : 0
+  return [[-end, up], [end, up]]
+}
+
+export function nearest(
+  order: Placement,
+  pieces: ReadonlyMap<string, Piece>,
+  disabledRule?: number,
+  limit?: { pos: Vec3; limit: number },
+): Patch | undefined {
+  const part = getPart(order.part)
+  const parent = pieces.get(order.on)
+  const old = place(order, pieces, disabledRule)
+  if (!part || !('why' in old)
+      || old.why === 'wrong_roof' || old.why === 'no_parent' || old.why === 'no_such_part') return undefined
+  const face = order.face ?? (parent && part.wallMounted ? 'front' : 'top')
+  const frame = parent && frameOf(parent, face)
+  const base = order.at ?? [0, parent && isSlope(parent) && face === 'top' ? parent.size[1] / 2 : 0]
+  const candidates: Patch[] = []
+  const putAt = (at: Vec2) => candidates.push({ at })
+  const principalTurn = normTurn(order.turn ?? 0)
+  if (!limit && principalTurn) candidates.push({ turn: 0 })
+  if (!limit && order.on === 'board' && face !== 'top') candidates.push({ face: 'top' })
+  if (!limit && old.why === 'too_big') {
+    const [min, max] = RULES[11][part.family]
+    const oldSize = pieceDimensions(part, order.size)
+    const ideal = oldSize.map((value, i) => clamp(value, part.size[i]! * min, part.size[i]! * max)) as Vec3
+    if (parent && part.family === 'opening') ideal[1] = Math.min(ideal[1], eaveHeight(parent) * RULES[11].openingHeight)
+    candidates.push({ size: ideal }, { size: 1 })
+  }
+  if (frame && parent) {
+    const size = pieceDimensions(part, order.size)
+    const opening = part.family === 'opening'
+    const roof = face === 'top' && isSlope(parent)
+    const flat = face === 'top' && !roof
+    const margin = opening ? RULES[6].edge : 0
+    const foot = opening || flat ? size[0] / 2 : 0
+    const half = Math.max(0, frame.width / 2 - margin - foot)
+    const low = flat ? -Math.max(0, (frame.length - size[2]) / 2) : opening && part.kind !== 'door' ? margin : 0
+    const high = flat ? -low : part.kind === 'door' ? RULES[6].doorSill : frame.length - (opening ? margin + size[1] : 0)
+    const at: Vec2 = [clamp(base[0], -half, half), clamp(base[1], low, Math.max(low, high))]
+    putAt(at)
+    if (!limit && principalTurn) candidates.push({ at, turn: 0 })
+    if (roof) putAt([at[0], frame.length])
+  } else if (old.why === 'off_board') {
+    const mag = Math.hypot(...base)
+    if (mag > 0) {
+      const unit: Vec2 = [base[0] / mag, base[1] / mag]
+      const atRadius = (r: number): Vec2 => [unit[0] * r, unit[1] * r]
+      for (let r = Math.min(mag, BOARD_RADIUS_CM) - 0.25; r >= 0; r -= 0.5) putAt(atRadius(r))
+    }
+  }
+  for (const range of [0.25, 0.5, 1, 1.5, 2, 3, 4, 6, 9, 12]) {
+    if (limit && range > limit.limit) break
+    for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]] as Vec2[]) {
+      putAt([base[0] + range * x, base[1] + range * y])
+    }
+  }
+  let result: Patch | undefined
+  let distance = Infinity
+  const target = limit?.pos ?? project(order, pieces, disabledRule)
+  for (const patch of candidates) {
+    const found = place({ ...order, ...patch }, pieces, disabledRule)
+    if ('why' in found) continue
+    const delta = target ? length(sub(found.pos, target)) : 0
+    if ((!limit || delta <= limit.limit + EPS) && delta < distance) {
+      distance = delta
+      result = patch
+      if (delta <= EPS) break
+    }
+  }
+  return result
+}
