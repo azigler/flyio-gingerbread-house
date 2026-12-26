@@ -19,6 +19,13 @@ export interface PartTools {
   glow: THREE.MeshStandardMaterial
 }
 
+export function random(seed: number) {
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    return seed / 4294967296
+  }
+}
+
 export function box(x: number, y: number, z: number, width: number, height: number, depth: number) {
   return new THREE.BoxGeometry(width, height, depth).translate(x, y, z)
 }

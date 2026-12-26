@@ -3,9 +3,10 @@ import type { PartGroup } from '../rules/parts.ts'
 import { getPart, PARTS } from '../rules/parts.ts'
 import { mouse, snowman } from './parts/figures.ts'
 import type { PartMesh, PartTools, Pigment } from './parts/geometry.ts'
-import { arched, blob, merged, outline, pigmented, piping, plate, rounded } from './parts/geometry.ts'
+import { arched, blob, merged, outline, pigmented, piping, plate, random, rounded } from './parts/geometry.ts'
 import { group1Lights, group2Lights, hearthGlow } from './parts/lights.ts'
 import { applyGroup1 as group1Structures, applyGroup2 as group2Structures, applyGroup3 as group3Structures } from './parts/structures.ts'
+import { gingerShingles } from './parts/roof.ts'
 import { applyGroup1 as group1Sweets, applyGroup2 as group2Sweets, applyGroup3 as group3Sweets } from './parts/sweets.ts'
 
 export type { PartMesh } from './parts/geometry.ts'
@@ -34,13 +35,6 @@ function canvasTexture(width: number, height: number, paint: (context: CanvasRen
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace
   return texture
-}
-
-function random(seed: number) {
-  return () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-    return seed / 4294967296
-  }
 }
 
 function pastryTextures() {
@@ -132,31 +126,8 @@ export function createParts() {
     material: biscuit,
   })
 
-  const shingles: THREE.BufferGeometry[] = [
-    pigmented(plate(rounded(-0.489, 0.01, 0.978, 0.98, 0.01), 0.89, -0.055, 0.01, 0.075), toast, 0.06, true),
-  ]
-  const tilePalette = ['#bc754c', '#c28256', '#c59162', '#b87a51', '#c49870', '#c79268', '#ba8051']
-  const tileRandom = random(88)
-  for (let row = 0; row < 7; row++) {
-    for (let column = 0; column < 7; column++) {
-      const y = row * 0.135 + 0.014 + tileRandom() * 0.009
-      const left = (column - 3.5) * 0.143 + (row % 2 ? 0.0715 : 0)
-      const x = Math.max(-0.495, left)
-      const right = Math.min(0.495, left + 0.132)
-      const width = right - x
-      if (width < 0.045) continue
-      const height = 0.148 - tileRandom() * 0.009
-      const cut = Math.min(width * 0.24, 0.024)
-      const shape = outline([
-        [x, y + cut], [x + cut, y], [right - cut, y + 0.004],
-        [right, y + 0.029], [right - 0.004, y + height], [x + 0.002, y + height],
-      ])
-      const shade = tilePalette[Math.floor(tileRandom() * tilePalette.length)] ?? crust
-      shingles.push(pigmented(plate(shape, 0.28, 0.36, 0.004, 0.05, 1), shade, 0.06, true))
-    }
-  }
   register('ginger shingles', {
-    geometry: merged(shingles), material: biscuit,
+    geometry: gingerShingles(), material: biscuit,
   }, {
     geometry: merged([
       pigmented(piping([[-0.478, 0.019, 0], [-0.25, 0.017, 0], [0, 0.023, 0], [0.25, 0.017, 0], [0.49, 0.02, 0]], 0.015, 0.39, 12), cream, 0.09),

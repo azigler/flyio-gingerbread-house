@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { box, merged, outline, type PartTools, pigmented, plate } from './geometry.ts'
+import { box, merged, outline, type PartTools, pigmented, plate, random } from './geometry.ts'
+import { almondSlices, roofBase, wheatThatch } from './roof.ts'
 
 type Point = [number, number, number]
 
@@ -18,10 +19,6 @@ function brace(start: [number, number], end: [number, number], z: number, width:
   return box(0, 0, 0, Math.hypot(dx, dy), width, depth)
     .rotateZ(Math.atan2(dy, dx))
     .translate((start[0] + end[0]) / 2, (start[1] + end[1]) / 2, z)
-}
-
-function roofBase(color: string, top: number) {
-  return pigmented(box(0, 0.5, (top - 0.5) / 2, 1, 1, top + 0.5), color, 0.12, true)
 }
 
 function triangles(points: Point[]) {
@@ -57,7 +54,7 @@ function ridgeTile(x: number, y: number, width: number, height: number, base: nu
     const next = neighbours[side]
     points.push(lower[side], lower[next], upper[next], lower[side], upper[next], upper[side])
   }
-  return pigmented(triangles(points), color, 0.06)
+  return pigmented(triangles(points), color, .06)
 }
 
 export function applyGroup1({ register, icing, candy, pane }: PartTools) {
@@ -100,11 +97,13 @@ export function applyGroup1({ register, icing, candy, pane }: PartTools) {
 
   const chocolate = [roofBase('#3e201b', 0.19)]
   const cocoa = ['#633529', '#522a23', '#5b2c25', '#65382d', '#4d261e']
+  const next = random(221)
   for (let row = 0; row < 4; row++) {
     for (let column = 0; column < 4; column++) {
-      const color = cocoa[(row * 2 + column * 3) % cocoa.length]
-      chocolate.push(ridgeTile((column - 1.5) * 0.25, (row + 0.5) * 0.25, 0.226, 0.228,
-        0.19, 0.44 + 0.02 * ((row + column) % 2), color ?? '#633529'))
+      const color = cocoa[Math.floor(next() * cocoa.length)]!
+      chocolate.push(ridgeTile(0, 0, .226, .228, .18, .40 + .085 * next(), color)
+        .rotateZ((next() - .5) * .085)
+        .translate((column - 1.5) * .25 + (next() - .5) * .009, (row + .5) * .25 + (next() - .5) * .011, 0))
     }
   }
   register('chocolate squares', { geometry: merged(chocolate), material: candy })
@@ -163,53 +162,6 @@ function waffleCone() {
     const inset = rim(y) - Math.hypot(x, z)
     return inset > .003 && y < .95 ? '#9e5927' : y > .94 ? '#c9904d' : '#e2ad62'
   }, 0.10, true)
-}
-
-function wheatThatch() {
-  const backing = roofBase('#a56c35', 0.19)
-  const straw = ['#d19b53', '#edbc74', '#ae7336', '#c68a47', '#ecb468', '#d49a4e', '#b9813f']
-  const layers: THREE.BufferGeometry[] = [backing]
-  for (let line = 0; line < 26; line++) {
-    const x = (line - 12.5) / 26
-    const bend = Math.sin(line * 6.7) * .011
-    const width = .037 + .005 * Math.cos(line * 7)
-    const lower = .003 + (1 + Math.sin(line * 9)) * .023
-    const top = .997 - (1 + Math.cos(line * 6)) * .021
-    const z = .402 + .065 * Math.sin(line * 8.7)
-    const a: Point = [x - width / 2, lower, .193]
-    const b: Point = [x + width / 2, lower + .005, .193]
-    const c: Point = [x + width / 2 + bend, top, .197]
-    const d: Point = [x - width / 2 + bend, top - .016, .197]
-    const e: Point = [x + bend * .3, lower + .026, z]
-    const f: Point = [x + bend * .74, top - .026, z - .024]
-    layers.push(pigmented(triangles([a, b, e, a, e, f, a, f, d, b, c, f, b, f, e, d, f, c]),
-      straw[line % straw.length] ?? '#d49a4e', .13, true))
-  }
-  return merged(layers)
-}
-
-function almondSlices() {
-  const slices = [roofBase('#965d36', .21)]
-  for (let row = 0; row < 5; row++) {
-    for (let column = 0; column < 6; column++) {
-      const x = (column - 2.5) * .162 + Math.sin(row * 4 + column * 2) * .013
-      const y = .11 + row * .188 + Math.cos(row * 3 - column) * .012
-      const angle = Math.sin(column * 2.7 + row * 1.9) * .32
-      const point = (dx: number, dy: number, z: number): Point => [
-        x + dx * Math.cos(angle) - dy * Math.sin(angle),
-        y + dx * Math.sin(angle) + dy * Math.cos(angle),
-        z,
-      ]
-      const edge = [
-        point(-.024, -.087, .216), point(.037, -.065, .218), point(.066, .001, .22),
-        point(.019, .087, .216), point(-.027, .085, .216), point(-.066, .018, .22),
-      ]
-      const center = point(0, -.013, .42 + Math.sin(row + column) * .021)
-      slices.push(pigmented(fan(edge, center), (_x, _y, z) => z < .32
-        ? '#bb814e' : column % 3 ? '#f7dcb2' : '#dfb67d', .11, true))
-    }
-  }
-  return merged(slices)
 }
 
 function pretzelLogs() {
