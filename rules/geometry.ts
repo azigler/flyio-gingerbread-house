@@ -1143,7 +1143,9 @@ function openingPositions(
     const inset = slope * (frame.length - size[1]) - edge - size[0] / 2
     bounds.push([1, slope, inset], [-1, slope, inset])
   }
-  const borders = [...bounds]
+  const bordersByKey = new Map<string, Line>()
+  const addBorder = (line: Line) => bordersByKey.set(line.join(','), line)
+  for (const line of bounds) addBorder(line)
   const blocked: [number, number, number, number][] = []
   for (const other of pieces.values()) {
     if (other.id === order.id || other.on !== parent.id || other.face !== face || partOf(other)?.family !== 'opening') continue
@@ -1154,11 +1156,16 @@ function openingPositions(
     const dx = radiusOn(box, frame.across) + size[0] / 2 + spacing
     const dy = radiusOn(box, frame.up) + size[1] / 2 + spacing
     blocked.push([x - dx, x + dx, y - dy, y + dy])
-    borders.push([1, 0, x - dx], [1, 0, x + dx], [0, 1, y - dy], [0, 1, y + dy])
+    for (const line of [[1, 0, x - dx], [1, 0, x + dx], [0, 1, y - dy], [0, 1, y + dy]] satisfies Line[]) addBorder(line)
   }
   const origin = order.at ?? [0, 0]
+  const borders = [...bordersByKey.values()]
   const points: Vec2[] = []
+  const seen = new Set<string>()
   const consider = (x: number, y: number) => {
+    const key = `${x},${y}`
+    if (seen.has(key)) return
+    seen.add(key)
     if (bounds.some(([a, b, c]) => a * x + b * y > c + EPS)) return
     if (blocked.some(([left, right, bottom, top]) =>
       x > left + EPS && x < right - EPS && y > bottom + EPS && y < top - EPS)) return
