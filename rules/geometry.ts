@@ -519,13 +519,19 @@ function planCladding(order: Placement, parent: Piece, size: Vec3): Piece {
   }
 }
 
+const TOWER_WAIST = 0.86
+const bands: readonly string[] = ['piped shells', 'red icing']
+
 export function roundBody(parent: Piece): boolean {
   return parent.part === 'round tower' || parent.part === 'waffle cone'
 }
 
 function radiusAt(parent: Piece, height: number): number {
   const radius = parent.size[0] / 2
-  return parent.part === 'waffle cone' ? radius * (1 - height / parent.size[1]) : radius
+  const up = height / parent.size[1]
+  if (parent.part === 'waffle cone') return radius * (1 - up)
+  // The baked tower is slimmer between its foot and its collar.
+  return up > 0.06 && up < 0.92 ? radius * TOWER_WAIST : radius
 }
 
 // Across is arc length on this parallel. A ring keeps its angles on resize.
@@ -1613,13 +1619,13 @@ export function correctPlacement(order: Placement, pieces: ReadonlyMap<string, P
 }
 
 export function roundRow(parent: Piece, order: Extract<Order, { op: 'row' }>): {
-  face: Face; path: Vec2[]; closed?: boolean; drop?: number; count?: number
+  face: Face; path: Vec2[]; closed?: boolean; drop?: number; count?: number; size?: number
 } | undefined {
   const { along, face } = order
   const cone = parent.part === 'waffle cone'
   const side = face && face !== 'top' ? face : 'front'
   const [diameter, height] = parent.size
-  const short = Array.isArray(along) && Math.abs(along[1][0] - along[0][0]) < diameter - 1 - EPS
+  const short = Array.isArray(along) && Math.abs(along[1][0] - along[0][0]) < 0.75 * diameter - EPS
   if (cone && ((short && (!face || face === 'top')) || (along === 'ridge' && !face))) {
     return { face: 'top', path: [[0, 0], [0, 0]], count: 1 }
   }
@@ -1655,7 +1661,15 @@ export function roundRow(parent: Piece, order: Extract<Order, { op: 'row' }>): {
     const fit = narrow > 0 ? Math.PI / Math.atan(halfWidth / narrow) : 1
     count = Math.max(1, Math.floor(Math.min(fit + EPS, circumference / order.gap)))
   }
-  return { face: side, path: [[0, up], [circumference, up]], closed: true, drop, count }
+  // Straight icing makes a band: as many short pieces as meet each other all the way around.
+  let size: number | undefined
+  const wide = 2 * halfWidth
+  if (order.size === undefined && names.every(name => bands.includes(name)) && radius - inward > 1) {
+    const smallest = RULES[11].decoration[0]
+    count = clamp(Math.floor(Math.PI / Math.atan(smallest * wide / 2 / (radius - inward))), 3, 8)
+    size = clamp(2 * (radius - inward) * Math.tan(Math.PI / count) / wide, smallest, RULES[11].decoration[1])
+  }
+  return { face: side, path: [[0, up], [circumference, up]], closed: true, drop, count, size }
 }
 
 export function segment(on: string, face: Face, along: Along, pieces: ReadonlyMap<string, Piece>): [Vec2, Vec2] | undefined {

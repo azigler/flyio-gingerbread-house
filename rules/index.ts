@@ -304,6 +304,7 @@ class RulesHouse implements House {
         ...(order.face === undefined ? { defaultRowFace: true } : {}),
         ...(order.turn === undefined ? {} : { turn: order.turn }),
         ...(order.size === undefined ? {} : { size: order.size }),
+        ...(round?.size === undefined ? {} : { size: round.size }),
         ...(order.material === undefined ? {} : { material: order.material }),
       })
     }

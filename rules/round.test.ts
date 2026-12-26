@@ -27,7 +27,9 @@ function contact(p: Piece, parent: Piece, hanging = false) {
   const slope = parent.id === 'cone' ? parent.size[0] / (2 * parent.size[1]) : 0
   const radius = Math.hypot(x, z)
   assert.ok(y >= -1e-6 && y <= parent.size[1] + 1e-6)
-  near(radius, parent.size[0] / 2 - slope * y, 0.3)
+  const up = y / parent.size[1]
+  const waist = parent.id === 'tower' && up > 0.06 && up < 0.92 ? 0.86 : 1
+  near(radius, waist * parent.size[0] / 2 - slope * y, 0.3)
   const [nx, ny, nz] = turned([0, 0, 1], p.quat)
   near(nx * z - nz * x, 0)
   assert.ok(nx * x + nz * z > 0)
@@ -79,9 +81,9 @@ test('a short icing arc and four side adds follow the local wall and the cone sl
   const h = castle()
   const [tower, cone] = h.state().pieces
   assert.ok(tower && cone)
-  const arc = place(h, { ...row, on: 'tower', face: 'front', part: 'red icing', along: [[-4, 4], [4, 4]], count: 2 })
+  const arc = place(h, { ...row, on: 'tower', face: 'front', part: 'red icing', along: [[-3.5, 4], [3.5, 4]], count: 2 })
   assert.equal(arc.pieces.length, 2)
-  for (const [i, p] of arc.pieces.entries()) near(contact(p, tower).angle, (i ? 4 : -4) / 5)
+  for (const [i, p] of arc.pieces.entries()) near(contact(p, tower).angle, (i ? 3.5 : -3.5) / 4.3)
   for (const [i, face] of (['front', 'right', 'back', 'left'] as const).entries()) {
     const [sweet] = place(h, { op: 'add', id: face, on: 'cone', part: row.part, face, at: [1, 5] }).pieces
     assert.ok(sweet)
@@ -103,7 +105,7 @@ test('named rings, full spans and gaps close evenly on the actual circumference'
     const h = castle()
     const half = on === 'tower' ? 4.5 : 6
     place(h, { op: 'row', id: 'row', part: 'sugar pearls', on, along: [[-half, 5], [half, 5]], gap: 3 })
-    near(ring(h, Math.floor(Math.PI * (on === 'tower' ? 10 : 6) / 3)), 5)
+    near(ring(h, Math.floor(Math.PI * (on === 'tower' ? 8.6 : 6) / 3)), 5)
   }
 })
 
@@ -116,10 +118,10 @@ test('a close gap fits whole sweets at the narrow end of the cone row', () => {
   assert.equal(answer.refused, undefined)
 })
 
-test('a wall 1 cm away, a sweet and the board edge cut out only the blocked members', () => {
+test('a wall half a centimetre away, a sweet and the board edge cut out only the blocked members', () => {
   for (const obstacle of ['wall', 'sweet', 'board']) {
-    const h = castle(obstacle === 'board' ? 22 : 0)
-    if (obstacle === 'wall') place(h, { op: 'add', id: 'wall', on: 'board', part: 'plain wall', at: [0, -6.5] })
+    const h = castle(obstacle === 'board' ? 22.5 : 0)
+    if (obstacle === 'wall') place(h, { op: 'add', id: 'wall', on: 'board', part: 'plain wall', at: [0, -6] })
     if (obstacle === 'sweet') place(h, { op: 'add', id: 'sweet', on: 'tower', part: row.part, face: 'front', at: [0, 4] })
     const answer = place(h, { ...row, on: 'tower', face: 'front', along: [[-5, 4], [5, 4]], count: 8 })
     assert.ok(answer.pieces.length >= 5 && answer.pieces.length < 8)
@@ -132,7 +134,7 @@ test('a wall 1 cm away, a sweet and the board edge cut out only the blocked memb
       contact(p, tower)
       for (const x of [-1, 1]) for (const z of [-1, 1]) {
         const [dx, , dz] = turned([x, 0, z], p.quat)
-        if (obstacle === 'wall') assert.ok(p.pos[2] + dz <= 6.000001)
+        if (obstacle === 'wall') assert.ok(p.pos[2] + dz <= 5.500001)
         assert.ok(Math.hypot(p.pos[0] + dx, p.pos[2] + dz) <= 28.500001)
       }
     }
@@ -189,4 +191,16 @@ test('Santa gives the first sweet in face coordinates and the village hides the 
   paintHouse({ getContext: () => pen, getBoundingClientRect: () => ({ width: 300, height: 400 }) } as unknown as HTMLCanvasElement,
     village.state().pieces)
   assert.equal(draws.slice(draws.indexOf('body')).filter(draw => draw === 'ball').length, 4)
+})
+
+test('straight icing closes to a band around a tower, whatever count was asked', () => {
+  for (const part of ['red icing', 'piped shells']) {
+    const h = castle()
+    const { pieces, refused } = place(h, { op: 'row', id: 'row', on: 'tower', face: 'front', part, along: [[-4, 8], [4, 8]], count: 3 })
+    assert.equal(refused, undefined)
+    assert.ok(pieces.length >= 7)
+    near(ring(h, pieces.length), 8)
+    const width = pieces[0]?.size[0] ?? 0
+    near(width, 2 * 4.3 * Math.tan(Math.PI / pieces.length), 0.05)
+  }
 })
