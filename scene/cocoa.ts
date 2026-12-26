@@ -1,7 +1,7 @@
 import {
   BufferGeometry, CircleGeometry, Color, CubicBezierCurve3, Float32BufferAttribute,
   Group, LatheGeometry, MathUtils, Mesh, MeshStandardMaterial, PlaneGeometry, ShaderMaterial,
-  TubeGeometry, Vector2, Vector3,
+  TubeGeometry, Vector2, Vector3, type PerspectiveCamera,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -171,6 +171,9 @@ export function createCocoa(clothY: number, sink: number) {
   group.name = 'Hot cocoa'
   const base = -sink
   const mug = stoneware()
+  mug.geometry.computeBoundingBox()
+  const bounds = mug.geometry.boundingBox
+  const projected = new Vector3()
   const drink = cocoaSurface()
   const sweets = marshmallows()
   const shadow = clothShadow(0)
@@ -189,6 +192,22 @@ export function createCocoa(clothY: number, sink: number) {
       group.position.set(x, clothY, z)
       group.scale.setScalar(size)
       group.rotation.y = MathUtils.lerp(-.36, -.14, wide)
+    },
+    frame(camera: PerspectiveCamera) {
+      if (!bounds) return
+      mug.updateWorldMatrix(true, false)
+      group.visible = true
+      for (const x of [bounds.min.x, bounds.max.x]) {
+        for (const y of [bounds.min.y, bounds.max.y]) {
+          for (const z of [bounds.min.z, bounds.max.z]) {
+            projected.set(x, y, z).applyMatrix4(mug.matrixWorld).project(camera)
+            if (Math.abs(projected.x) > .94 || Math.abs(projected.y) > .94 || Math.abs(projected.z) > 1) {
+              group.visible = false
+              return
+            }
+          }
+        }
+      }
     },
     update(timeSeconds: number) {
       material.uniforms.time!.value = timeSeconds

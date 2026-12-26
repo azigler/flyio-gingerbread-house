@@ -382,6 +382,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     if (framed && Math.abs(pose.aim - framed.aim) < 1e-5 && Math.abs(pose.distance - framed.distance) < 1e-5) return
     framed = pose
     stage.frame(pose, aspect, canvas.height, emptyPose.distance)
+    cocoa.frame(stage.camera)
   }
 
   function resize() {
