@@ -131,7 +131,7 @@ export const createScene: CreateScene = (canvas) => {
   table.position.set(0, -2.2, 72) // its far edge is at -58, and the room begins behind it
   table.receiveShadow = true
   const wood = new THREE.Mesh(new THREE.CylinderGeometry(27, 26.4, 2.2, 72), mat('#8a5230', 0.6))
-  wood.position.y = -1.1
+  wood.position.y = -1.4 // well under the snow, or the two flicker into each other
   const snow = new THREE.Mesh(new THREE.CylinderGeometry(23.5, 24.3, 0.5, 72), mat('#f3ebe4', 0.8))
   snow.position.y = -0.24
   for (const m of [wood, snow]) m.receiveShadow = m.castShadow = true
