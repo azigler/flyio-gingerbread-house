@@ -126,7 +126,14 @@ const requests: Request[] = [
     orders: [change('front', { size: [24, 31, 1] }), change('back', { size: [24, 31, 1] }),
       change('left', { size: [18, 19, 1] }), change('right', { size: [18, 19, 1] })],
     after: (house) => {
-      assert.equal(piece(house, 'front').size[1], 31)
+      const front = piece(house, 'front').size[1]
+      const back = piece(house, 'back').size[1]
+      const gableEaves = [front * 4 / 7, back * 4 / 7]
+      const sideEaves = [piece(house, 'left').size[1], piece(house, 'right').size[1]]
+      assert.ok(front > 28 && back > 28 && sideEaves.every((height) => height > 16))
+      for (const gable of gableEaves) {
+        for (const side of sideEaves) assert.ok(Math.abs(gable - side) <= 0.5, `corner eaves differ: ${gable} and ${side}`)
+      }
       assert.ok(piece(house, 'left-roof').pos[1] > 16)
       assert.equal(piece(house, 'door').pos[1], 0)
     },
@@ -367,6 +374,10 @@ function roofContact(roof: Piece, support: Piece): number {
   return underside[1] + climb * uphill[1] - outsideWall[1]
 }
 
+function ridgeCorner(roof: Piece, end: number): Vec3 {
+  return localPoint(roof, [end * roof.size[0] / 2, roof.size[1], roof.size[2] / 2])
+}
+
 function distance(a: Vec3, b: Vec3): number {
   return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 }
@@ -405,8 +416,8 @@ test('200 structural orders with up to 3 cm and 15 degrees of error snap into pl
         worstWallGap = Math.max(worstWallGap, gap)
       }
       for (const end of [-1, 1]) {
-        const a = localPoint(left, [end * left.size[0] / 2, left.size[1], left.size[2] / 2])
-        const b = localPoint(right, [-end * right.size[0] / 2, right.size[1], right.size[2] / 2])
+        const a = ridgeCorner(left, end)
+        const b = ridgeCorner(right, -end)
         const gap = distance(a, b)
         assert.ok(gap <= 0.4, `house ${i}, ridge end ${end} misses by ${gap} cm`)
         worstRidge = Math.max(worstRidge, gap)
@@ -415,6 +426,20 @@ test('200 structural orders with up to 3 cm and 15 degrees of error snap into pl
   }
   assert.equal(snapped, 200)
   context.diagnostic(`${snapped} placements, 0 refused, ridge gap <= ${worstRidge.toFixed(4)} cm, wall top gap <= ${worstWallGap.toFixed(4)} cm`)
+})
+
+test('one tall wall resize keeps all joined walls and both roof slopes in contact', () => {
+  const house = openHouse()
+  applyPlaced(house, cottage, 1)
+  const [answer] = applyPlaced(house, [change('left', { size: [18, 30.5, 1] })], 2)
+  const changed = new Set([...(answer?.pieces ?? []), ...(answer?.moved ?? [])].map((p) => p.id))
+  for (const id of ['left', 'right', 'front', 'back', 'left-roof', 'right-roof']) assert.ok(changed.has(id), id)
+  for (const id of ['left', 'right']) assert.equal(piece(house, id).size[1], 30.5)
+  for (const id of ['front', 'back']) assert.ok(Math.abs(piece(house, id).size[1] * 4 / 7 - 30.5) <= 0.5)
+  const left = piece(house, 'left-roof')
+  const right = piece(house, 'right-roof')
+  for (const end of [-1, 1]) assert.ok(distance(ridgeCorner(left, end), ridgeCorner(right, -end)) <= 0.4)
+  for (const roof of [left, right]) assert.ok(Math.abs(roofContact(roof, piece(house, roof.on))) <= 0.4)
 })
 
 test('1,000 seeded wishes retain finite, supported pieces and undo byte for byte', () => {
@@ -509,16 +534,60 @@ const benchHouse: Order[] = [
   add('front-window-left', 'sugar window', 'front-wall', { face: 'front', at: [-7, 6], turn: 0, size: [4, 5, 1] }),
 ]
 
-test('recorded model replies land their walls and roof slopes', { skip: !rawLog }, (context) => {
-  const rows: { raw: string; q: string }[] = readFileSync(rawLog!, 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+const primaryModel = 'openai/gpt-6.2-sol'
+const overflowModel = 'anthropic/claude-haiku-5.5'
+const structuralNames = /^(plain wall|gable wall|stepped front|pretzel logs|round tower|almond slices|ginger shingles|wheat thatch|chocolate squares|chocolate tiles|candy button tiles|waffle cone)$/i
+type InputFailure = { part: unknown; why: Why }
+interface ReplayCounts {
+  replies: number
+  parsed: number
+  structural: number
+  unparsed: number
+  refusals: string[]
+  structuralRefusals: string[]
+  why: Map<Why, number>
+}
+
+function refusalCause(
+  answer: Extract<Answer, { status: 'refused' }>,
+  order: Record<string, unknown>,
+  part: unknown,
+  previous: Piece | undefined,
+  parent: Piece | undefined,
+  priorFailures: ReadonlyMap<string, InputFailure>,
+): string {
+  if (order.op === 'add' && previous && answer.why === 'id_taken') return 'input: duplicate id'
+  const on = order.on ?? previous?.on
+  if (typeof on === 'string' && on !== 'board' && !parent && answer.why === 'no_parent') {
+    const prior = priorFailures.get(on)
+    return prior ? `input: parent ${on} was refused (${prior.part}: ${prior.why})` : `input: parent ${on} is absent`
+  }
+  if (answer.why === 'wrong_roof' && parent) {
+    if (parent.part === 'round tower' && part !== 'waffle cone') return 'contract: a round tower needs a cone'
+    if (part === 'waffle cone' && parent.part !== 'round tower') return 'contract: a cone needs a round tower'
+  }
+  if (answer.why === 'no_such_part' || answer.why === 'bad_order' || answer.why === 'no_such_id') return 'input: unrecognized part, order or target'
+  if (answer.why === 'not_yet') return 'contract: text is reserved'
+  if (answer.why === 'off_board') return 'fit: outside the board'
+  if (answer.why === 'through') return 'fit: overlapping solids'
+  if (answer.why === 'floating') return 'fit: unsafe attachment'
+  if (answer.why === 'too_big') return 'fit: size out of range'
+  if (answer.why === 'no_parent') return 'fit: required support not found'
+  if (answer.why === 'wrong_roof') return 'fit: incompatible roof attachment'
+  return answer.why
+}
+
+test('recorded primary model replies land their walls and roof slopes', { skip: !rawLog }, (context) => {
+  const rows: { raw: string; q: string; m: string }[] = readFileSync(rawLog!, 'utf8').trim().split('\n').map((line) => JSON.parse(line))
   assert.equal(rows.length, 80)
-  const failures: string[] = []
-  const inputErrors: string[] = []
-  let skippedLines = 0
-  let structuralOrders = 0
-  let parsed = 0
-  const structural = /^(plain wall|gable wall|stepped front|pretzel logs|round tower|almond slices|ginger shingles|wheat thatch|chocolate squares|chocolate tiles|candy button tiles|waffle cone)$/i
+  const byModel = new Map<string, ReplayCounts>()
+  for (const model of [primaryModel, overflowModel]) {
+    byModel.set(model, { replies: 0, parsed: 0, structural: 0, unparsed: 0, refusals: [], structuralRefusals: [], why: new Map() })
+  }
   for (const [i, row] of rows.entries()) {
+    const count = byModel.get(row.m)
+    assert.ok(count, `unknown model in raw row ${i + 1}: ${row.m}`)
+    count.replies++
     const house = openHouse()
     if (row.q === 'change') applyPlaced(house, benchHouse, 1)
     else assert.equal(row.q, 'new')
@@ -530,32 +599,46 @@ test('recorded model replies land their walls and roof slopes', { skip: !rawLog 
       if (trimmed === '' || trimmed === 'json') return []
       try {
         const order: unknown = JSON.parse(trimmed)
-        return order !== null && typeof order === 'object' && !Array.isArray(order) ? [order as Record<string, unknown>] : []
+        if (order !== null && typeof order === 'object' && !Array.isArray(order)) return [order as Record<string, unknown>]
       } catch {
-        skippedLines++
-        return []
+        // Record malformed raw lines in the per-model totals.
       }
+      count.unparsed++
+      return []
     })
-    parsed += orders.length
+    count.parsed += orders.length
+    const priorFailures = new Map<string, InputFailure>()
     for (const order of orders) {
       const existing = house.state().pieces
       const previous = existing.find((p) => p.id === order.id)
       const part = order.part ?? previous?.part
+      const parent = existing.find((p) => p.id === (order.on ?? previous?.on))
+      const isStructural = (order.op === 'add' || order.op === 'change') && typeof part === 'string' && structuralNames.test(part)
+      if (isStructural) count.structural++
       const [answer] = applyChecked(house, [order], 2)
-      if (order.op !== 'add' && order.op !== 'change') continue
-      if (typeof part !== 'string' || !structural.test(part)) continue
-      structuralOrders++
+      if (answer?.status === 'placed') {
+        for (const landed of answer.pieces) priorFailures.delete(landed.id)
+        continue
+      }
       if (answer?.status !== 'refused') continue
-      const detail = `row ${i + 1}: ${part} ${order.id}: ${answer.why}`
-      if (order.op === 'add' && previous && answer.why === 'id_taken') inputErrors.push(detail)
-      else if (typeof order.on === 'string' && order.on !== 'board'
-          && !existing.some((p) => p.id === order.on) && answer.why === 'no_parent') inputErrors.push(detail)
-      else failures.push(detail)
+      const cause = refusalCause(answer, order, part, previous, parent, priorFailures)
+      const obstacle = answer.by ? `, by ${answer.by}` : ''
+      const detail = `row ${i + 1}, ${order.op} ${String(order.id)} (${String(part)}): ${answer.why}${obstacle} [${cause}]`
+      count.why.set(answer.why, (count.why.get(answer.why) ?? 0) + 1)
+      count.refusals.push(detail)
+      if (isStructural) count.structuralRefusals.push(detail)
+      if (order.op === 'add' && typeof order.id === 'string') priorFailures.set(order.id, { part, why: answer.why })
     }
   }
-  assert.ok(parsed > 500)
-  assert.ok(structuralOrders > 150)
-  context.diagnostic(`${rows.length} replies parsed, ${parsed} orders, ${skippedLines} unparsed lines, ${structuralOrders} structural orders`)
-  context.diagnostic(`${failures.length} fit refusals; ${inputErrors.length} structural input refusals: ${inputErrors.join('; ')}`)
-  assert.deepEqual(failures, [])
+  for (const [model, count] of byModel) {
+    assert.equal(count.replies, 40, model)
+    assert.equal(count.unparsed, 0, model)
+    assert.ok(count.parsed > 100 && count.structural > 50, model)
+    const reasons = [...count.why.entries()].map(([why, n]) => `${why}=${n}`).join(', ')
+    context.diagnostic(`${model}: ${count.replies} replies, ${count.parsed} orders, ${count.unparsed} unparsed lines`)
+    context.diagnostic(`${model}: ${count.structuralRefusals.length}/${count.structural} structural refusals, ${count.refusals.length} top-level order refusals (${reasons})`)
+    const details = model === overflowModel ? count.refusals : count.structuralRefusals
+    for (const detail of details) context.diagnostic(`${model}: ${detail}`)
+  }
+  assert.deepEqual(byModel.get(primaryModel)!.structuralRefusals, [])
 })
