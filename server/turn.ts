@@ -18,6 +18,7 @@ export async function turn(store: Store, gateway: Gateway, saved: Saved, wish: W
   send: (line: SayLine) => void, slept?: number, open = openHouse) {
   const refused: Rejection[] = []
   let unreadable = 0
+  let placed = 0
   const skipped: Rejection['answer'][] = []
   let line: string | undefined
   let listening = 'audio' in wish
@@ -60,6 +61,7 @@ export async function turn(store: Store, gateway: Gateway, saved: Saved, wish: W
       }
       send({ t: 'part', rev: saved.rev, order, answer })
       if (answer.status === 'placed') {
+        placed++
         // A partially placed row already owns its id. Do not replay the row.
         if ('refused' in answer && Array.isArray(answer.refused)) skipped.push(...answer.refused)
         return true
@@ -92,8 +94,8 @@ export async function turn(store: Store, gateway: Gateway, saved: Saved, wish: W
     }
     saved.history = [...saved.history, { visitor: text, santa }].slice(-6)
     store.save(saved)
-    // A few drops missing in a long row is nothing to say sorry for.
-    if (refused.length || unreadable) line ??= "I couldn't quite get everything to stick. Shall we try a little more icing?"
+    // One sweet missing on a whole new house is nothing to say sorry for; one of two small changes is.
+    if (refused.length + unreadable > placed / 8) line ??= "I couldn't quite get everything to stick. Shall we try a little more icing?"
   } catch {
     if (!signal.aborted) line = listening ? mixer : oven
   } finally {

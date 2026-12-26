@@ -264,3 +264,19 @@ test('the pantry has no material names to publish', () => {
   const order = { op: 'add', part: 'snowman', id: 's', on: 'board' }
   assert.deepEqual(readOrder(JSON.stringify({ ...order, material: 'private words' })), order)
 })
+
+test('Santa says sorry when a real part of the wish failed, not for one sweet on a whole house', async () => {
+  const sweets = (many: number) => Array.from({ length: many }, (_, i) =>
+    JSON.stringify({ op: 'add', id: 's' + i, part: 'peppermint', on: 'board', at: [i * 4 - 18, 10] })).join('\n')
+  const lost = '{"op":"add","id":"far","part":"peppermint","on":"nowhere"}'
+  for (const [many, sorry] of [[9, false], [2, true]] as const) {
+    const store = new Store(':memory:')
+    let end = undefined as SayLine | undefined
+    await turn(store, fakes(`Here it comes!\n---\n${sweets(many)}\n${lost}\n`), store.create('guest', openHouse().state()), { text: 'sweets' },
+      new AbortController().signal, e => { end = e })
+    assert.ok(end?.t === 'done')
+    assert.equal(end.pieces, many)
+    assert.equal(end.refused.length, 1)
+    assert.equal(/stick/.test(end.line ?? ''), sorry)
+  }
+})
