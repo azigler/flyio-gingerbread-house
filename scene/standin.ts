@@ -165,6 +165,8 @@ export const createScene: CreateScene = (canvas) => {
   let gone = false
   let before = performance.now()
   let still = 0
+  let slow = 0
+  let sharp = 1
   let grip: { x: number; angle: number } | null = null
 
   function build(piece: Piece): THREE.Object3D {
@@ -223,10 +225,15 @@ export const createScene: CreateScene = (canvas) => {
     next = clock
   }
 
+  function sharpen(to: number): void {
+    if (to === sharp) return
+    sharp = to
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * sharp)
+  }
   function size(): void {
     const { clientWidth: w, clientHeight: h } = canvas
     if (!w || !h) return
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * sharp)
     renderer.setSize(w, h, false)
     eye.aspect = w / h
     const half = Math.tan((eye.fov * Math.PI) / 360)
@@ -245,11 +252,19 @@ export const createScene: CreateScene = (canvas) => {
 
   function frame(now: number): void {
     if (gone) return
+    // Still too slow when coarse: then fewer pictures, so that the page itself stays quick.
+    if (slow > 6 && now - before < 140) {
+      requestAnimationFrame(frame)
+      return
+    }
     const step = Math.min(0.3, (now - before) / 1000)
+    // A slow machine draws coarser while things move, and sharp again when they rest.
+    slow = still < 2 && step > 0.07 ? slow + 1 : still < 2 ? slow : 0
+    sharpen(slow > 2 ? 0.45 : 1)
     before = now
     // Nothing moves: then nothing is drawn, and the battery is glad.
     if (Math.abs(goal - angle) > 0.05 || queue.length || grip) still = 0
-    if (canvas.clientWidth && still++ < 4) {
+    if (canvas.clientWidth && still++ < 6) {
       clock += step
       for (const f of queue) {
         const t = (clock - f.start) / FALL
