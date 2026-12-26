@@ -1,5 +1,54 @@
 # Agentic Gingerbread
 
-Tell Santa what gingerbread house you want, and he builds it in front of you, piece by piece.
+Hold the big red button, tell Santa about the gingerbread house you're picturing, and watch him build it on his kitchen table, one piece at a time.
 
-This is a first draft. The format of a house is in `docs/format.md`.
+![A gingerbread castle with two waffle cone towers, on a gingham tablecloth in front of a fireplace](docs/kitchen.jpg)
+
+Ask for a lighthouse with peppermint stripes, or a chalet with three snowmen in the yard. If you change your mind once you see it, just say so, with something like "make the roof chocolate" or "put that back". Once you're happy, set your house out in the village for everybody to see. You can also bring a neighbor's house back to your own table and see what you'd do with it.
+
+![The village: a row of gingerbread houses in the snow, each with a name tag](docs/village.jpg)
+
+It was built for [Hack-mas 2026](https://fly.io/hackmas), Fly.io's holiday hackathon, and it all lives on one [Sprite](https://sprites.dev).
+
+## What happens when you let go of the button
+
+1. Your voice goes to the Sprite, and from there to Deepgram, which turns it into words.
+2. The words go to a language model that has been told it is Santa. It answers with a jolly sentence or two and a list of building orders, like "a round tower here" and "gumdrops along that ridge".
+3. A plain set of rules checks each order. Walls have to stand on something and icicles have to hang from something, and no piece may poke through another one. An order that almost fits gets nudged into place, and one that can't work is left in the pantry.
+4. Every piece that passes goes straight to your browser and drops onto the table. The first one usually lands about two seconds after you stop talking, long before Santa has finished thinking about the yard.
+
+The model only writes orders. The rules decide what ends up on the table, and the kitchen draws it.
+
+## The two connectors
+
+Santa needs two services, Deepgram for his ears and OpenRouter for his brain, and the Sprite reaches both through [Sprites connectors](https://docs.sprites.dev/connectors). Each connector holds its own key, so the Sprite never sees one, and there isn't a key anywhere in this repo or on the machine.
+
+Baking costs real money, so there is a jar with 24 dollars in it, and some of that is saved for January, when the judges come by. The server sets the price of a call aside before making it, and puts the change back afterwards. When the day's share is gone a smaller model takes over, and when the jar is empty Santa tells you that he's out of flour, though you can still wander around the village.
+
+## Try it at home
+
+You need Node 26 or newer, and no keys. At home a stand-in plays Santa. He only knows a few words, like snowman and fence, and he can't hear you, so it's best to type your wish. The kitchen he builds in is the real one.
+
+```sh
+npm install
+npm run dev
+```
+
+`npm test` checks the types and runs the tests.
+
+## Where things are
+
+| Folder | What's in it |
+| --- | --- |
+| `agent/` | Santa: what he's told, how his orders are read, and the two connectors |
+| `rules/` | what fits on what, in centimeters, with nothing drawn |
+| `server/` | the one small server: turns, houses, the village and the money jar, in SQLite |
+| `scene/` | the kitchen, the light, the snow and every piece of candy, in Three.js |
+| `web/` | the page and the words written on it, all in Santa's voice |
+| `ops/` | the script that puts a new version on the Sprite |
+
+The way that orders and answers are written down is in [`docs/format.md`](docs/format.md).
+
+## License
+
+[MIT](LICENSE). The three fonts have their own licenses, in `web/public/licences/`.
