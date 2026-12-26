@@ -65,10 +65,12 @@ function fillBakery(state) {
 async function checkRuntime(page, state) {
   const count = state.pieces.length
   const governedRatio = await page.evaluate(() => new Promise((resolve) => {
+    const from = Math.max(...window.proofRatios)
     let frames = 0
     function slowFrame() {
-      if (window.scene.pixelRatio < 1.6 || frames++ >= 48) {
-        resolve(window.scene.pixelRatio)
+      const to = window.scene.pixelRatio
+      if (to < from || frames++ >= 48) {
+        resolve({ from, to })
         return
       }
       // Add a long frame on the main thread without changing the scene's RAF clock.
@@ -78,7 +80,7 @@ async function checkRuntime(page, state) {
     }
     requestAnimationFrame(slowFrame)
   }))
-  assert(governedRatio < 1.6, 'the governor reduces resolution during slow frames')
+  assert(governedRatio.from > 0 && governedRatio.to < governedRatio.from, 'the governor lowers the measured starting resolution')
   const target = state.pieces.find(piece => piece.side !== state.sees)
   assert(target, 'the bakery has a part on a different side')
   const before = await page.evaluate((id) => {
@@ -104,8 +106,10 @@ async function checkRuntime(page, state) {
     document.dispatchEvent(new Event('visibilitychange'))
     return window.proofDraws
   })
-  await page.waitForTimeout(350)
-  assert.equal(await readDraws(), hidden, 'hidden page submits no draws')
+  // The simulated visibility event leaves Chromium's RAF loop active. Give
+  // the kitchen two opportunities to draw before checking the WebGL counter.
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  assert.equal(await readDraws(), hidden, 'hidden page submits no draws during two animation ticks')
   await page.evaluate(() => {
     delete document.hidden
     delete document.visibilityState
@@ -162,6 +166,12 @@ async function capture(browser, origin, { row, name, file, viewport }) {
     localStorage.setItem('ginger.tour', '1')
     if (!instrumentDraws) return
     window.proofDraws = 0
+    window.proofRatios = new Set()
+    const schedule = requestAnimationFrame.bind(window)
+    window.requestAnimationFrame = (callback) => schedule((now) => {
+      if (window.scene?.pixelRatio) window.proofRatios.add(window.scene.pixelRatio)
+      callback(now)
+    })
     for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) {
       const draw = WebGL2RenderingContext.prototype[name]
       WebGL2RenderingContext.prototype[name] = function (...args) {
