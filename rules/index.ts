@@ -1,5 +1,5 @@
 import {
-  CORRECTIONS, correctPlacement, eaveHeight, insetRoofRow, joinedWalls, matchEave, nearest, place, project, realizedOrder,
+  CORRECTIONS, correctPlacement, eaveHeight, flatLightPath, insetRoofRow, joinedWalls, matchEave, nearest, place, project, realizedOrder,
   relatedRoofs, ridgeRowOffset, rowLength, rowPath, rowPoint, RULES, seatStepRow,
 } from './geometry.ts'
 import type { Placement } from './geometry.ts'
@@ -268,7 +268,9 @@ class RulesHouse implements House {
     }
     if (order.on !== 'board' && !this.pieces.has(order.on)) return refused('row', 'no_parent', order.id, order.on)
     let face = order.face ?? 'top'
-    let path = rowPath(order.on, face, order.along, this.pieces, this.disabledRule)
+    let path = !this.previousFit && this.disabledRule === undefined && typeof order.part === 'string'
+      ? flatLightPath({ ...order, part: order.part }, order.along, this.pieces) : undefined
+    path ??= rowPath(order.on, face, order.along, this.pieces, this.disabledRule)
     if (!path && order.face === undefined && order.on !== 'board' && this.disabledRule !== CORRECTIONS.rule) {
       face = 'front'
       path = rowPath(order.on, face, order.along, this.pieces, this.disabledRule)

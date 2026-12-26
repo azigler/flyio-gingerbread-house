@@ -74,3 +74,10 @@ test('a saved face-mounted sweet row keeps its old placements through reload and
   reopened.undo()
   assert.deepEqual(reopened.state().pieces, beforeRow.pieces)
 })
+
+test('a named platform edge keeps the whole fairy-light row on the surface', () => {
+  const house = openHouse()
+  placed(house, { op: 'add', id: 'path', part: 'deep snow', on: 'board', size: [16, 1, 12] })
+  const lights = placed(house, { op: 'row', id: 'lights', part: 'fairy lights', on: 'path', along: 'front', count: 3 })
+  assert.deepEqual(lights.map(piece => piece.pos), [[-6.5, 1, 5.5], [0, 1, 5.5], [6.5, 1, 5.5]])
+})

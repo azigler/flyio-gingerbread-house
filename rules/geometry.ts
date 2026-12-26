@@ -1422,12 +1422,13 @@ export function correctPlacement(order: Placement, pieces: ReadonlyMap<string, P
     const keepFront = size[2] > CORRECTIONS.thickWall
     if (keepFront !== (order.keepWallFront ?? false)) order = { ...order, keepWallFront: keepFront }
   }
-  if (!order.previousFit && parent?.part === 'stepped front' && part.kind === 'sweet' && order.face === 'front'
-      && order.step === undefined && !order.row && order.at) {
+  if (!order.previousFit && parent?.part === 'stepped front' && part.kind === 'sweet'
+      && order.step === undefined && !order.row && order.at
+      && (order.face === 'front' || (order.face === undefined && order.at[1] > parent.size[2] / 2))) {
     const step = nearestStep(parent, order.at)
     const ledge = stepLedges(parent)[step]
     if (ledge && Math.abs(order.at[1] - ledge[2]) <= CORRECTIONS.stepReach) {
-      const seated = { ...order, step, size: fitSize(part, order), turn: 0 }
+      const seated = { ...order, face: 'front' as const, step, size: fitSize(part, order), turn: 0 }
       const placed = place(seated, pieces)
       if (!('why' in placed)) {
         correctedAnchors.set(placed, seated)
@@ -1455,8 +1456,12 @@ export function correctPlacement(order: Placement, pieces: ReadonlyMap<string, P
   const requested = pieceDimensions(part, order.size)
   const fitted = checksSize && shape.some((value, axis) => value !== requested[axis])
     ? { ...order, size: shape } : order
-  const result = fitted === order ? exact : tryExact(fitted)
+  let result = fitted === order ? exact : tryExact(fitted)
   if (!('why' in result)) return result
+  if (!order.previousFit && part.name === 'fairy lights' && order.on === 'board' && order.face !== 'top') {
+    result = tryExact({ ...fitted, face: 'top' })
+    if (!('why' in result)) return result
+  }
 
   let face = order.face ?? 'front'
   // A side wall's exterior is its local front. A model can address it by
@@ -1502,15 +1507,12 @@ export function correctPlacement(order: Placement, pieces: ReadonlyMap<string, P
       }
     }
   }
-  if (!order.previousFit && part.name === 'fairy lights' && order.on === 'board' && order.face !== 'top') {
-    const corrected = tryExact({ ...fitted, face: 'top' })
-    if (!('why' in corrected)) return corrected
-  }
   const supported = retrySupport(fitted, pieces, result, tryExact)
   if (supported) return supported
   if (!parent && order.on === 'board' && result.why === 'off_board'
-      && (part.kind === 'snow' || CORRECTIONS.boardFitParts.includes(part.name) || wallKinds.has(part.kind))) {
-    const moved = moveToBoard(fitted, part, pieces)
+      && (part.kind === 'snow' || CORRECTIONS.boardFitParts.includes(part.name) || wallKinds.has(part.kind)
+        || (!order.previousFit && part.name === 'fairy lights'))) {
+    const moved = moveToBoard(part.name === 'fairy lights' ? { ...fitted, face: 'top' } : fitted, part, pieces)
     const attempt = tryExact(moved)
     if (!('why' in attempt)) return attempt
     if (attempt.why === 'through') {
@@ -1559,6 +1561,27 @@ export function segment(on: string, face: Face, along: Along, pieces: ReadonlyMa
   const end = Math.max(0, frame.width / 2 - 1)
   const up = along === 'ridge' ? frame.length : 0
   return [[-end, up], [end, up]]
+}
+
+export function flatLightPath(order: Placement, along: Along, pieces: ReadonlyMap<string, Piece>): Vec2[] | undefined {
+  const parent = pieces.get(order.on)
+  const part = getPart(order.part)
+  if (!parent || isWall(parent) || isSlope(parent) || part?.name !== 'fairy lights'
+      || (order.face !== undefined && order.face !== 'top')) return undefined
+  const [width, , depth] = fitSize(part, order)
+  const angle = normTurn(order.turn ?? 0) * radians
+  const cosine = Math.abs(Math.cos(angle))
+  const sine = Math.abs(Math.sin(angle))
+  const halfX = Math.max(0, (parent.size[0] - width * cosine - depth * sine) / 2)
+  const halfY = Math.max(0, (parent.size[2] - width * sine - depth * cosine) / 2)
+  switch (along) {
+    case 'edge':
+    case 'front': return [[-halfX, -halfY], [halfX, -halfY]]
+    case 'back': return [[-halfX, halfY], [halfX, halfY]]
+    case 'left': return [[-halfX, -halfY], [-halfX, halfY]]
+    case 'right': return [[halfX, -halfY], [halfX, halfY]]
+    default: return undefined
+  }
 }
 
 export function rowPath(
