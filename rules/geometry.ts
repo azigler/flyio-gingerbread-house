@@ -1212,7 +1212,7 @@ function moveToBoard(order: Placement, part: Part, pieces: ReadonlyMap<string, P
 
 function sideWallOrder(order: Placement, size: Vec3, pieces: ReadonlyMap<string, Piece>): Placement {
   const face = order.face
-  if (!face || face === 'top' || order.at?.some(value => value !== 0) || order.turn) return order
+  if (!face || face === 'top' || order.at?.some(value => value !== 0)) return order
   const [, , normal] = axes(axisAngle(UP, -wallSideTurn[face]))
   let extent = -Infinity
   for (const piece of pieces.values()) {
@@ -1226,7 +1226,7 @@ function sideWallOrder(order: Placement, size: Vec3, pieces: ReadonlyMap<string,
     const half = Math.min(size[0] / 2, radius)
     extent = Math.max(0, Math.sqrt(radius * radius - half * half) - size[2] / 2)
   }
-  return { ...order, at: [normal[0] * extent, -normal[2] * extent] }
+  return { ...order, at: [normal[0] * extent, -normal[2] * extent], turn: wallSideTurn[face] }
 }
 
 const correctedAnchors = new WeakMap<Piece, Placement>()
@@ -1255,25 +1255,25 @@ export function correctPlacement(order: Placement, pieces: ReadonlyMap<string, P
   if (!('why' in exact)) return exact
   if (exact.why !== 'too_big' && exact.why !== 'floating' && exact.why !== 'through' && exact.why !== 'off_board') return exact
   const shape = fitSize(part, order)
-  const fitted = exact.why === 'too_big' ? { ...order, size: shape } : order
+  const checksSize = !(roofKinds.has(part.kind) || (wallKinds.has(part.kind) && order.on === 'board'))
+  const requested = pieceDimensions(part, order.size)
+  const fitted = checksSize && shape.some((value, axis) => value !== requested[axis])
+    ? { ...order, size: shape } : order
   const result = fitted === order ? exact : tryExact(fitted)
   if (!('why' in result)) return result
 
-  if (part.family === 'opening' && parent && isWall(parent)) {
-    const face = order.face ?? 'front'
-    const alternatives: Face[] = face === 'top' ? ['front'] : [face]
-    if ((face === 'left' || face === 'right') && isPlanarWall(parent)
-        && frameOf(parent, face).width < shape[0] + 2 * RULES[6].edge) alternatives.push('front')
-    for (const candidateFace of alternatives) {
-      const frame = frameOf(parent, candidateFace)
-      const constrained: Vec3 = [
-        Math.min(shape[0], frame.width - 2 * RULES[6].edge),
-        Math.min(shape[1], eaveHeight(parent) * RULES[11].openingHeight, frame.length - (part.kind === 'door' ? 1 : 2) * RULES[6].edge),
-        shape[2],
-      ]
-      if (constrained[0] <= EPS || constrained[1] <= EPS) continue
-      for (const at of openingPositions(order, parent, candidateFace, part, constrained, pieces)) {
-        const corrected = tryExact({ ...order, face: candidateFace, turn: 0, size: constrained, fitOpening: true, at })
+  const face = order.face ?? 'front'
+  if (part.family === 'opening' && parent && isWall(parent) && face !== 'top') {
+    const frame = frameOf(parent, face)
+    const inset = (part.kind === 'door' ? 1 : 2) * RULES[6].edge
+    const constrained: Vec3 = [
+      Math.min(shape[0], frame.width - 2 * RULES[6].edge),
+      Math.min(shape[1], eaveHeight(parent) * RULES[11].openingHeight, frame.length - inset),
+      shape[2],
+    ]
+    if (constrained[0] > EPS && constrained[1] > EPS) {
+      for (const at of openingPositions(order, parent, face, part, constrained, pieces)) {
+        const corrected = tryExact({ ...order, face, turn: 0, size: constrained, fitOpening: true, at })
         if (!('why' in corrected)) return corrected
       }
     }

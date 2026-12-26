@@ -329,6 +329,13 @@ class RulesHouse implements House {
     const { op, ...delta } = order
     const entry = { ...old.order, ...delta }
     if (!old.piece.row && stripSize(entry, this.disabledRule)) return this.changeStrip(order, old.order)
+    if (delta.part !== undefined || delta.on !== undefined || delta.face !== undefined) {
+      delete entry.seatSlope
+      delete entry.slopeMate
+      delete entry.hangFromEdge
+      delete entry.fitOpening
+      delete entry.defaultRowFace
+    }
     const geometryEdited = delta.on !== undefined || delta.face !== undefined || delta.at !== undefined
       || delta.turn !== undefined || delta.size !== undefined
     const targetPart = delta.part === undefined ? undefined : getPart(delta.part)
