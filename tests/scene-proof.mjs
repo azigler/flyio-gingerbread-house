@@ -7,8 +7,8 @@ import { pathToFileURL } from 'node:url'
 import { openHouse } from '../rules/index.ts'
 
 const [siteArg, benchArg, evidenceArg, mode = 'join'] = process.argv.slice(2)
-assert(siteArg && benchArg && evidenceArg && ['join', 'benchmark', 'stress', 'runtime'].includes(mode),
-  'usage: node tests/scene-proof.mjs BUILT_SITE BENCH_JSONL EVIDENCE_DIR [join|benchmark|stress|runtime]')
+assert(siteArg && benchArg && evidenceArg && ['join', 'benchmark', 'stress', 'runtime', 'release'].includes(mode),
+  'usage: node tests/scene-proof.mjs BUILT_SITE BENCH_JSONL EVIDENCE_DIR [join|benchmark|stress|runtime|release]')
 const toolHome = process.env.STUDIO_TOOLS ?? resolve(homedir(), 'studio-monogon', 'tools')
 const { launch, serve, watchConsole } = await import(pathToFileURL(resolve(toolHome, 'motion-proof/lib.mjs')).href)
 
@@ -33,11 +33,14 @@ const sizes = [
   ['sideways', { width: 740, height: 360 }],
   ['laptop', { width: 1440, height: 900 }],
 ]
+const normalViews = sizes.map(([file, viewport]) => ({ row: 4, name: file, file, viewport, check: 'join' }))
+const phoneRuntime = { row: 11, name: 'Phone runtime', file: 'phone-runtime', viewport: phone, check: 'runtime' }
 const scenarios = {
-  join: sizes.map(([file, viewport]) => ({ row: 4, name: file, file, viewport })),
+  join: normalViews,
   benchmark: houses.map(([row, name, file]) => ({ row, name, file, viewport: phone })),
   stress: [{ row: 11, name: '250-piece bakery', file: 'bakery-250', viewport: phone }],
-  runtime: [{ row: 11, name: 'Phone runtime', file: 'phone-runtime', viewport: phone }],
+  runtime: [phoneRuntime],
+  release: [...normalViews, phoneRuntime],
 }[mode]
 await mkdir(evidence, { recursive: true })
 
@@ -129,10 +132,10 @@ async function checkRestore(page, count) {
   return count
 }
 
-async function capture(browser, origin, { row, name, file, viewport }) {
+async function capture(browser, origin, { row, name, file, viewport, check = mode }) {
   const saved = rows[row]?.state
   assert(saved?.pieces?.length > 0, `bench row ${row} (${name}) must contain a house`)
-  const state = mode === 'stress' ? fillBakery(saved) : saved
+  const state = check === 'stress' ? fillBakery(saved) : saved
   const mobile = viewport.width < 900
   const context = await browser.newContext({
     viewport, deviceScaleFactor: mobile ? 3 : 1, isMobile: mobile, hasTouch: mobile,
@@ -177,7 +180,7 @@ async function capture(browser, origin, { row, name, file, viewport }) {
         return draw.apply(this, args)
       }
     }
-  }, mode === 'runtime' || mode === 'stress')
+  }, check === 'runtime' || check === 'stress')
   const page = await context.newPage()
   const consoleLines = watchConsole(page)
   try {
@@ -190,7 +193,7 @@ async function capture(browser, origin, { row, name, file, viewport }) {
     await page.waitForTimeout(1450)
     const canvas = page.locator('#table')
     await canvas.screenshot({ path: resolve(evidence, file + '.png'), scale: 'css', timeout: 30_000 })
-    if (mode === 'join') {
+    if (check === 'join') {
       await page.screenshot({ path: resolve(evidence, file + '-page.png'), scale: 'css', timeout: 30_000 })
     }
     const readout = await page.evaluate(async (rotate) => {
@@ -222,18 +225,18 @@ async function capture(browser, origin, { row, name, file, viewport }) {
         return { id: c.id, width, height }
       })
       return { partsDrawn, calls, triangles, pixelRatio, frames, turnRadians, maxCalls, maxTriangles, minPixelRatio, maxPixelRatio, canvases }
-    }, mode === 'stress')
+    }, check === 'stress')
     const findings = []
     if (!(readout.maxTriangles > 1000)) findings.push('The readout did not measure a rendered kitchen.')
     if (!(readout.minPixelRatio > 0 && readout.maxPixelRatio <= 2)) findings.push('Pixel ratio outside (0, 2].')
-    if (mode === 'stress' && readout.turnRadians < Math.PI / 2 - .002) findings.push('The full house did not finish its turn.')
-    if (mode === 'benchmark' || mode === 'stress') {
+    if (check === 'stress' && readout.turnRadians < Math.PI / 2 - .002) findings.push('The full house did not finish its turn.')
+    if (check === 'benchmark' || check === 'stress') {
       if (readout.maxCalls > 90) findings.push(`Draw-call budget exceeded (${readout.maxCalls}).`)
       if (readout.maxTriangles > 150000) findings.push(`Triangle budget exceeded (${readout.maxTriangles}).`)
     }
     let runtime
-    if (mode === 'runtime') runtime = await checkRuntime(page, state)
-    if (mode === 'stress') runtime = { restoredPieces: await checkRestore(page, state.pieces.length) }
+    if (check === 'runtime') runtime = await checkRuntime(page, state)
+    if (check === 'stress') runtime = { restoredPieces: await checkRestore(page, state.pieces.length) }
     if (runtime) {
       await canvas.screenshot({ path: resolve(evidence, 'restored.png'), scale: 'css', timeout: 30_000 })
     }
@@ -285,7 +288,7 @@ try {
         scores.push(score)
         console.log(JSON.stringify(score))
       } catch (error) {
-        if (mode !== 'benchmark') throw error
+        if (mode !== 'benchmark' && mode !== 'release') throw error
         scores.push({ name: scenario.name, findings: [error.message] })
       }
     }
