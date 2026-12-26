@@ -111,3 +111,32 @@ test('a roof row with obstructed endpoints moves in with even spacing', () => {
   assert.ok(Math.abs(from) < 9 && Math.abs(to) < 9)
   assert.ok(pieces.every((piece, i) => Math.abs(piece.pos[2] - (from + (to - from) * i / 6)) < 1e-6))
 })
+
+test('a partial legacy row survives loading, a corrected edit, and undo', () => {
+  const old = cottage(CORRECTIONS.rule)
+  const row = {
+    op: 'row', id: 'gumdrops', part: 'cherry gumdrop', on: 'right-roof',
+    along: [[-9, 7], [9, 7]], count: 7,
+  }
+  const partial = old.apply([row], 2)[0]
+  assert.ok(partial?.status === 'placed' && partial.refused?.length === 2)
+  const legacy = old.state()
+  const house = openHouse(legacy)
+  assert.deepEqual(house.state().pieces, legacy.pieces)
+  const before = JSON.stringify(house.state())
+  const correction = { op: 'add', id: 'small', part: 'lime gumdrop', on: 'board', at: [14, -21], size: 0.4 }
+  assert.deepEqual(placed(house.apply([correction], 3)[0])[0]?.size, [1.2, 1.2, 1.2])
+  const loaded = openHouse(house.state())
+  assert.deepEqual(loaded.state(), house.state())
+  loaded.undo()
+  assert.equal(JSON.stringify(loaded.state()), before)
+
+  // A correction can continue the same wish after restoring the house.
+  const sameWish = openHouse(legacy)
+  placed(sameWish.apply([correction], 2)[0])
+  assert.equal(sameWish.state().wishes.at(-1)?.legacyOrders, 1)
+  const reopened = openHouse(sameWish.state())
+  assert.deepEqual(reopened.state(), sameWish.state())
+  reopened.undo()
+  assert.deepEqual(reopened.state().pieces, cottage().state().pieces)
+})

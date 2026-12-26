@@ -577,18 +577,52 @@ class RulesHouse implements House {
   load(saved: State): State {
     if (!record(saved) || saved.v !== 1 || !validSide(saved.sees)
       || !Array.isArray(saved.wishes) || !Array.isArray(saved.pieces) || saved.pieces.length > capacity) return this.state()
-    const next = new RulesHouse(this.disabledRule)
     for (const checkpoint of saved.wishes) {
       if (!record(checkpoint) || !Number.isSafeInteger(checkpoint.wish) || checkpoint.wish < 0
         || !Array.isArray(checkpoint.orders) || checkpoint.orders.length === 0
         || checkpoint.orders.some(order => !record(order) || order.op === 'undo' || order.op === 'show')
+        || (checkpoint.legacyOrders !== undefined && (!Number.isSafeInteger(checkpoint.legacyOrders)
+          || checkpoint.legacyOrders < 1 || checkpoint.legacyOrders > checkpoint.orders.length))
         || (checkpoint.seesBefore !== undefined && !validSide(checkpoint.seesBefore))) return this.state()
-      if (checkpoint.seesBefore) next.look(checkpoint.seesBefore)
-      const answers = next.apply(checkpoint.orders, checkpoint.wish)
-      if (answers.some(answer => answer.status === 'refused')) return this.state()
-      if (checkpoint.seesBefore === undefined) delete next.history.at(-1)?.saved.seesBefore
     }
-    if (next.pieces.size !== saved.pieces.length || next.history.length !== saved.wishes.length) return this.state()
+
+    const replay = (legacyOnly: boolean): RulesHouse | undefined => {
+      const next = new RulesHouse(this.disabledRule)
+      for (const checkpoint of saved.wishes) {
+        const { orders, wish, seesBefore } = checkpoint
+        const legacyOrders = legacyOnly ? orders.length : checkpoint.legacyOrders ?? 0
+        if (seesBefore) next.look(seesBefore)
+        if (legacyOrders) {
+          next.disabledRule = CORRECTIONS.rule
+          const answers = next.apply(orders.slice(0, legacyOrders), wish)
+          const prior = next.history.at(-1)
+          if (prior?.saved.wish !== wish || answers.some(answer => answer.status === 'refused')) return undefined
+          prior.saved.legacyOrders = legacyOrders
+          next.disabledRule = this.disabledRule
+        }
+        if (legacyOrders < orders.length) {
+          const answers = next.apply(orders.slice(legacyOrders), wish)
+          if (answers.some(answer => answer.status === 'refused')) return undefined
+        }
+        if (seesBefore === undefined) delete next.history.at(-1)?.saved.seesBefore
+      }
+      if (next.pieces.size === saved.pieces.length && next.history.length === saved.wishes.length) return next
+      return undefined
+    }
+
+    const matches = (house: RulesHouse | undefined): boolean => house !== undefined
+      && [...house.pieces.values()].every((piece, i) => {
+        const expected = saved.pieces[i]
+        return record(expected) && expected.id === piece.id && tuple(expected.pos, 3)
+          && tuple(expected.quat, 4) && tuple(expected.size, 3) && !changed(piece, expected)
+      })
+
+    let next = replay(false)
+    if (this.disabledRule === undefined && !matches(next) && saved.wishes.every(wish => wish.legacyOrders === undefined)) {
+      const legacy = replay(true)
+      if (matches(legacy)) next = legacy
+    }
+    if (!next) return this.state()
     this.replace(next.standing)
     this.history = next.history
     this.sees = saved.sees
