@@ -41,23 +41,38 @@ export async function openVillage(root: HTMLElement, { session, leave, brought }
   const plot = (house: VillageHouse) => {
     const canvas = make('canvas', { role: 'img', 'aria-label': `${house.name}, a gingerbread house` })
     canvas.dataset.id = house.id
+    const trouble = make('p', { role: 'alert', hidden: true })
+    const explain = (error: unknown) => {
+      trouble.hidden = false
+      trouble.textContent = error instanceof Error && 'body' in error ? error.message : SANTA.villageBroke
+    }
     const bring = make('button', { type: 'button', class: 'bring' }, SANTA.bring)
     bring.addEventListener('click', async () => {
+      trouble.hidden = true
       bring.textContent = SANTA.bringing
       bring.disabled = true
       try {
         await session.swap(house.id)
         brought(house)
       } catch (error) {
-        bring.textContent = error instanceof Error && 'body' in error ? error.message : SANTA.villageBroke
+        bring.disabled = false
+        bring.textContent = SANTA.bring
+        explain(error)
       }
     })
     const report = make('button', { type: 'button', class: 'link' }, SANTA.report)
     report.addEventListener('click', async () => {
-      await session.report(house.id).catch(() => {})
-      report.replaceWith(make('p', { role: 'status' }, SANTA.reported))
+      trouble.hidden = true
+      report.disabled = true
+      try {
+        await session.report(house.id)
+        report.replaceWith(make('p', { role: 'status' }, SANTA.reported))
+      } catch (error) {
+        report.disabled = false
+        explain(error)
+      }
     })
-    const item = make('li', { class: 'plot' }, canvas, make('div', { class: 'tag paper' }, make('h3', {}, house.name), make('p', { class: 'by' }, SANTA.by(house.by)), bring, report))
+    const item = make('li', { class: 'plot' }, canvas, make('div', { class: 'tag paper' }, make('h3', {}, house.name), make('p', { class: 'by' }, SANTA.by(house.by)), bring, report, trouble))
     near.observe(canvas)
     return item
   }

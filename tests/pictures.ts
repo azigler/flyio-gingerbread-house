@@ -190,7 +190,30 @@ for (const [name, [width, height, touch]] of Object.entries(sizes)) {
   await page.waitForSelector('.plot')
   await page.waitForTimeout(900)
   await shot('11-village')
-  await page.locator('.bring').nth(1).click()
+  // Both village actions fail once. Only a confirmed report gets a thank you.
+  await page.evaluate(() => {
+    const send = window.fetch
+    const fail = new Set(['report', 'houses'])
+    window.fetch = (path, init) => {
+      if (init?.method === 'POST' && fail.delete(String(path).split('/').at(-1)!)) {
+        return Promise.resolve(new Response(null, { status: 503 }))
+      }
+      return send(path, init)
+    }
+  })
+  const plot = page.locator('.plot').nth(1)
+  const report = plot.locator('button.link')
+  await report.click()
+  await plot.locator('[role=alert]').waitFor()
+  assert.equal(await plot.locator('[role=status]').count(), 0)
+  assert.ok(await report.isEnabled())
+  await report.click()
+  await plot.locator('[role=status]').waitFor()
+  const bring = plot.locator('.bring')
+  await bring.click()
+  await plot.locator('[role=alert]').waitFor()
+  assert.ok(await bring.isEnabled())
+  await bring.click()
   await page.waitForFunction(() => document.querySelector('#village')?.hasAttribute('hidden'))
   await page.waitForTimeout(900)
   await shot('12-brought')

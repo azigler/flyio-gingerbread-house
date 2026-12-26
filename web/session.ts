@@ -384,7 +384,8 @@ export class Session {
   }
 
   async report(id: string): Promise<void> {
-    await this.ask(`/api/village/${encodeURIComponent(id)}/report`, { method: 'POST' })
+    const reply = await this.json<{ ok: boolean }>(`/api/village/${encodeURIComponent(id)}/report`, { method: 'POST' })
+    if (reply.ok !== true) throw new Error('report failed')
   }
 
   setOut(name: string, by: string): Promise<VillageHouse> {
