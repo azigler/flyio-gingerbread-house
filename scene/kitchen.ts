@@ -3,6 +3,7 @@ import { getPart } from '../rules/parts.ts'
 import type { Answer, Piece, Refusal, Side, State } from '../rules/types.ts'
 import { createCocoa } from './cocoa.ts'
 import { createContact } from './contact.ts'
+import { isBoardSnow } from './drifts.ts'
 import { type CameraPose, fitHouse, frontAngle, houseBounds } from './framing.ts'
 import { createPiping } from './icing.ts'
 import { finishPastry } from './materials.ts'
@@ -67,7 +68,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   const parts = finishPastry(createParts())
   const piping = createPiping(stage.board, parts.royalIcing, name => parts.prototype(name, false)[0]?.geometry)
   const cocoa = createCocoa(CLOTH_Y, CLOTH_SINK)
-  const snow = createSnow(stage.board)
+  const snow = createSnow(stage.board, materialTint)
   const contact = createContact(stage.board, snow.geometry)
   const powder = createPowder()
   const ghostMaterial = new THREE.MeshBasicMaterial({
@@ -190,6 +191,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     releaseModel(flight.model)
     releaseModel(flight.ghost)
     airborne.delete(id)
+    if (flight.kind === 'slide' && isBoardSnow(flight.piece)) contactDirty = true
     frameBoundsDirty = true
   }
 
@@ -478,20 +480,26 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
       keyMoves = true
     }
     const moving: Piece[] = []
+    const movingDrifts: Piece[] = []
     for (const { kind, model, piece } of airborne.values()) {
       if (kind !== 'slide') continue
-      moving.push({ ...piece, pos: model.position.toArray(), size: model.scale.toArray(), quat: model.quaternion.toArray() })
+      const poses = isBoardSnow(piece) ? movingDrifts : moving
+      poses.push({ ...piece, pos: model.position.toArray(), size: model.scale.toArray(), quat: model.quaternion.toArray() })
     }
     const sliding = moving.length > 0
     // A single rules answer can reseat most of a house. Budget both opaque
     // batches together while keeping sliding parts out of the contact bake.
-    const dense = sliding ? batches.exceedsTriangleBudget([...landed.values(), ...moving]) : undefined
+    const visible = contactDirty || sliding !== wasSliding || sliding
+      ? [...landed.values()].filter(piece => !isBoardSnow(piece))
+      : []
+    const dense = sliding ? batches.exceedsTriangleBudget([...visible, ...moving]) : undefined
     if (sliding !== wasSliding || dense !== wasDense) contactDirty = true
     if (contactDirty) {
-      batches.update(landed.values(), sliding, dense)
+      batches.update(visible, sliding, dense)
       piping.refresh(landed)
-      snow.refresh(landed.values())
     }
+    if (movingDrifts.length > 0) snow.refresh([...landed.values(), ...movingDrifts])
+    else if (contactDirty) snow.refresh(landed.values())
     if (sliding || wasSliding) slides.update(moving, sliding, dense)
     wasSliding = sliding
     wasDense = dense

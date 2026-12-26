@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { BOARD_RADIUS_CM, getPart } from '../rules/parts.ts'
 import type { Piece } from '../rules/types.ts'
+import { boardDrifts, isBoardSnow } from './drifts.ts'
 import { randomStream } from './room.ts'
 import { BOARD_TOP_Y } from './stage.ts'
 
@@ -112,12 +113,16 @@ function spill(ctx: CanvasRenderingContext2D, pieces: Piece[]) {
 }
 
 /** A board-local cover. The snow deforms around pieces at their rule-given heights. */
-export function createSnow(board: THREE.Group) {
+export function createSnow(board: THREE.Group, materialTint: (name?: string) => string) {
   const { geometry, positions, base, edgeWeight } = surface()
+  const colors = new THREE.Float32BufferAttribute(new Float32Array(3 * positions.count), 3)
+    .setUsage(THREE.DynamicDrawUsage)
+  geometry.setAttribute('color', colors)
+  const tint = new THREE.Color()
   const grain = powderMap()
   const light = mapCanvas()
   const material = new THREE.MeshStandardMaterial({
-    color: '#f1f4fa', bumpMap: grain, bumpScale: .11, roughnessMap: grain, roughness: .95,
+    color: '#f1f4fa', vertexColors: true, bumpMap: grain, bumpScale: .11, roughnessMap: grain, roughness: .95,
     emissive: 0xffffff, emissiveMap: light.map, emissiveIntensity: .56,
   })
   const mesh = new THREE.Mesh(geometry, material)
@@ -157,7 +162,15 @@ export function createSnow(board: THREE.Group) {
     banks.fill(0)
     relief.fill(1)
     pressed.fill(0)
+    const driftIds = new Set(settled.filter(isBoardSnow).map(piece => piece.id))
     for (const piece of settled) {
+      if (driftIds.has(piece.on)) {
+        // In the middle of a drift this makes a cup. On its shoulder it
+        // lifts the snow to meet the rule-given feet of the mounted piece.
+        const seat = piece.pos[1] + Math.min(.12, piece.size[1] * .12)
+        blendFoot(piece, .42, 2.85, 1.3, seat)
+        continue
+      }
       if (piece.on !== 'board' || piece.pos[1] > .2) continue
       const part = getPart(piece.part)
       if (part?.kind === 'wall' || part?.kind === 'gable' || part?.kind === 'tower') {
@@ -173,12 +186,19 @@ export function createSnow(board: THREE.Group) {
         blendFoot(piece, .5, 2.85, 1.3, sink)
       }
     }
+    const drift = boardDrifts(settled, materialTint)
     for (let i = 0; i < positions.count; i++) {
-      const unpressed = base[3 * i + 1]! + banks[i]!
+      const offset = 3 * i
+      const edge = edgeWeight[i]!
+      const lift = drift(base[offset]!, base[offset + 2]!, tint)
+      const unpressed = base[offset + 1]! + banks[i]! + lift
       const top = THREE.MathUtils.lerp(pressed[i]!, unpressed, relief[i]!)
-      positions.setY(i, THREE.MathUtils.lerp(BOARD_TOP_Y - .006, top, edgeWeight[i]!))
+      positions.setY(i, THREE.MathUtils.lerp(BOARD_TOP_Y - .006, top, edge))
+      const share = edge * relief[i]!
+      colors.setXYZ(i, 1 + (tint.r - 1) * share, 1 + (tint.g - 1) * share, 1 + (tint.b - 1) * share)
     }
     positions.needsUpdate = true
+    colors.needsUpdate = true
     geometry.computeVertexNormals()
     spill(light.ctx, settled)
     light.map.needsUpdate = true

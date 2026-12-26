@@ -122,7 +122,9 @@ export function applyGroup1({ register, candy, icing }: PartTools) {
 }
 
 function deepSnow() {
-  const snow = lathe([[0, 0], [0.40, 0], [0.50, 0.25], [0.46, 0.65], [0.33, 0.93], [0.14, 0.99], [0, 0.96]], 22)
+  const snow = lathe([
+    [0, 0], [.50, 0], [.48, .025], [.44, .19], [.37, .49], [.26, .82], [.12, .98], [0, .99],
+  ], 26)
   const position = snow.getAttribute('position')
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i)
@@ -135,7 +137,7 @@ function deepSnow() {
     position.setXYZ(i, x * ripple + 0.025 * y, y * (1 + smallBank * radius), z * ripple - 0.044 * y)
   }
   snow.computeVertexNormals()
-  return pigmented(snow, (_x, y) => y > 0.86 ? '#fff4ec' : y > 0.38 ? '#ecf0ec' : '#d0dfdc', 0.035)
+  return pigmented(snow, '#f1f4fa', .028)
 }
 
 export function applyGroup2({ register, candy, icing }: PartTools) {
