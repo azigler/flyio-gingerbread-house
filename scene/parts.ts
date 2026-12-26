@@ -1,5 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { getPart, PARTS } from '../rules/parts.ts'
+import type { PartGroup } from '../rules/parts.ts'
 
 export interface PartMesh {
   geometry: THREE.BufferGeometry
@@ -13,6 +15,16 @@ type Pigment = string | ((x: number, y: number, z: number, uv: number) => string
 const cream = '#f7e6d2'
 const crust = '#ad582d'
 const toast = '#883d22'
+
+const placeholderColors: Record<PartGroup, string> = {
+  walls: '#ba805d',
+  roofs: '#995d49',
+  'windows and doors': '#ddb184',
+  light: '#e2ad67',
+  icings: '#e6d7c5',
+  sweets: '#c58491',
+  figures: '#b4a28c',
+}
 
 function canvasTexture(width: number, height: number, paint: (context: CanvasRenderingContext2D) => void, color = true) {
   const canvas = document.createElement('canvas')
@@ -441,17 +453,33 @@ export function createParts() {
     ['gumdrop', 'cherry gumdrop'],
   ])
   for (const [name] of drops) aliases.set('gumdrop ' + name, name + ' gumdrop')
-  const fallback = catalogue.get('plain wall')!
+  const sweets = new Map<string, readonly PartMesh[]>()
+  function neutralSweet(part?: string): readonly PartMesh[] {
+    const entry = part ? PARTS[part] : undefined
+    const [wide, high, deep] = entry?.size ?? [4, 4, 4]
+    // Prototypes are scaled by the answer. Keep a placeholder within the
+    // nominal footprint, with each axis capped at the size of a small sweet.
+    const x = Math.min(0.41, 0.85 / wide)
+    const y = Math.min(0.37, 0.65 / high)
+    const z = Math.min(0.41, 0.85 / deep)
+    const geometry = pigmented(blob(0, y, 0, x, y, z), entry ? placeholderColors[entry.group] : '#c5a58b', .08)
+    return [{ geometry, material: candy }]
+  }
   const keys = [...catalogue.keys()]
+  const missing = Object.keys(PARTS).filter(name => !catalogue.has(name))
+  for (const name of missing) sweets.set(name, neutralSweet(name))
+  const unknown = neutralSweet()
 
   return {
     keys,
+    missing,
     prototype(part: string): readonly PartMesh[] {
       const label = part.trim().toLowerCase()
-      return catalogue.get(aliases.get(label) ?? label) ?? fallback
+      const canonical = getPart(label)?.name ?? aliases.get(label) ?? label
+      return catalogue.get(canonical) ?? sweets.get(canonical) ?? unknown
     },
     dispose() {
-      for (const meshes of catalogue.values()) {
+      for (const meshes of [...catalogue.values(), ...sweets.values(), unknown]) {
         for (const { geometry } of meshes) geometry.dispose()
       }
       for (const material of [biscuit, icing, candy, pane, caneGlaze]) material.dispose()
