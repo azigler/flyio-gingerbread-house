@@ -17,6 +17,14 @@ const structural = new Set(['wall', 'plain wall', 'gable wall', 'roof slope', 'g
 const clamp = (x: number) => THREE.MathUtils.clamp(x, 0, 1)
 const ease = (x: number) => { const t = clamp(x); return t * t * (3 - 2 * t) }
 const angleDelta = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
+const pantryTints = new Map([
+  ['red icing', '#ee5761'], ['pink icing', '#ff91ae'], ['green icing', '#96c78c'],
+  ['chocolate', '#935e49'], ['white chocolate', '#ffe4bd'], ['royal icing', '#ffffff'],
+])
+function materialTint(name?: string) {
+  const label = name?.trim().toLowerCase() ?? ''
+  return pantryTints.get(label) ?? (/^#[0-9a-f]{6}$/.test(label) ? label : '#ffffff')
+}
 
 type Flight = {
   kind: 'drop' | 'slide'
@@ -73,6 +81,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   const landed = new Map<string, Piece>()
   const airborne = new Map<string, Flight>()
   const queue: { at: number; run: (when: number) => void }[] = []
+  const turns: { id: string; drop: number; side: Side; at: number; duration: number }[] = []
   const batches = new Map<readonly PartMesh[], THREE.InstancedMesh[]>()
   const samples: Sample[] = []
   const matrix = new THREE.Matrix4()
@@ -80,8 +89,10 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   const scale = new THREE.Vector3()
   const quat = new THREE.Quaternion()
   const ratios: number[] = []
+  const tint = new THREE.Color()
   const textureBytes = stage.textureBytes + parts.textureBytes + cocoa.textureBytes + contact.textureBytes
   let nextSlot = 0
+  let lastImpact = 0
   let clock = 0
   let stamp = 0
   let frame = 0
@@ -98,17 +109,17 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   let drag: { id: number; x: number; angle: number; moved: boolean } | undefined
   let onSide: ((side: Side) => void) | undefined
   let shown: Side = 'front'
-  let rotation = { from: frontAngle, to: frontAngle, at: 0 }
+  let rotation = { from: frontAngle, to: frontAngle, at: 0, duration: .48 }
   let bump: { where: THREE.Vector3; at: number; puffed: boolean } | undefined
 
   function orient(at: number) {
-    return THREE.MathUtils.lerp(rotation.from, rotation.to, ease((at - rotation.at) / .48))
+    return THREE.MathUtils.lerp(rotation.from, rotation.to, ease((at - rotation.at) / rotation.duration))
   }
 
-  function turn(to: Side, at: number) {
+  function turn(to: Side, at: number, duration = .48) {
     if (drag || shown === to) return
     const from = orient(at)
-    rotation = { from, to: from + angleDelta(from, frontAngle - sides.indexOf(to) * Math.PI / 2), at }
+    rotation = { from, to: from + angleDelta(from, frontAngle - sides.indexOf(to) * Math.PI / 2), at, duration }
     shown = to
   }
 
@@ -131,12 +142,19 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
         batches.set(definition, batch)
       }
       matrix.compose(position.fromArray(piece.pos), quat.fromArray(piece.quat), scale.fromArray(piece.size))
-      for (const mesh of batch) mesh.setMatrixAt(mesh.count++, matrix)
+      tint.set(materialTint(piece.material))
+      for (const mesh of batch) {
+        mesh.setColorAt(mesh.count, tint)
+        mesh.setMatrixAt(mesh.count++, matrix)
+      }
     }
     for (const meshes of batches.values()) {
       for (const mesh of meshes) {
         mesh.visible = mesh.count > 0
-        if (mesh.count) mesh.instanceMatrix.needsUpdate = true
+        if (mesh.count) {
+          mesh.instanceMatrix.needsUpdate = true
+          if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+        }
       }
     }
   }
@@ -145,6 +163,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     const group = new THREE.Group()
     for (const { geometry, material } of parts.prototype(piece.part)) {
       const surface = ghost ? ghostMaterial.clone() : material.clone()
+      if (!ghost && surface instanceof THREE.MeshStandardMaterial) surface.color.multiply(tint.set(materialTint(piece.material)))
       surface.transparent = true
       surface.depthWrite = !ghost
       const mesh = new THREE.Mesh(geometry, surface)
@@ -195,7 +214,18 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     const model = modelFor(piece)
     const ghost = kind === 'drop' ? modelFor(piece, true) : undefined
     airborne.set(piece.id, { kind, piece, model, ghost, from, fromSize, fromTurn, at, impact, end, puffed: false })
-    if (kind === 'drop') turn(piece.side, at)
+    if (kind === 'drop') {
+      const turnAt = Math.max(impact - .34, lastImpact)
+      turns.push({ id: piece.id, drop: at, side: piece.side, at: turnAt, duration: Math.max(.07, impact - turnAt) })
+      lastImpact = impact
+    }
+  }
+
+  function updateTurns(time: number) {
+    while (turns[0] && turns[0].at <= time + 1e-6) {
+      const next = turns.shift()!
+      if (airborne.get(next.id)?.at === next.drop) turn(next.side, next.at, next.duration)
+    }
   }
 
   function updateFlights(time: number) {
@@ -287,7 +317,8 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   function stop() {
     for (const id of airborne.keys()) finish(id)
     queue.length = 0
-    nextSlot = clock
+    nextSlot = lastImpact = clock
+    turns.length = 0
     powder.clear()
     nudge.visible = false
     bump = undefined
@@ -304,7 +335,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     stop()
     shown = state.sees
     const angle = frontAngle - sides.indexOf(shown) * Math.PI / 2
-    rotation = { from: angle, to: angle, at: clock }
+    rotation = { from: angle, to: angle, at: clock, duration: .48 }
     stage.board.rotation.y = angle
   }
 
@@ -372,11 +403,13 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     let keyMoves = airborne.size > 0
     while (queue[0] && queue[0].at <= time + 1e-6) {
       const job = queue.shift()!
+      updateTurns(job.at)
       updateFlights(job.at)
       updateBump(job.at)
       job.run(job.at)
       keyMoves = true
     }
+    updateTurns(time)
     updateFlights(time)
     updateBump(time)
     powder.update(time)
@@ -427,7 +460,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     if (!drag.moved && Math.abs(dx) < 6) return
     drag.moved = true
     const angle = drag.angle + .014 * dx
-    rotation = { from: angle, to: angle, at: clock }
+    rotation = { from: angle, to: angle, at: clock, duration: .48 }
   }
   function pointerEnd(event: PointerEvent) {
     if (!drag || drag.id !== event.pointerId) return
@@ -439,7 +472,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     const from = orient(clock)
     const old = shown
     shown = side
-    rotation = { from, to: from + angleDelta(from, frontAngle - sides.indexOf(side) * Math.PI / 2), at: clock }
+    rotation = { from, to: from + angleDelta(from, frontAngle - sides.indexOf(side) * Math.PI / 2), at: clock, duration: .48 }
     if (old !== side) onSide?.(side)
   }
 
@@ -522,8 +555,10 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
       for (const { geometry, material } of parts.prototype(part)) {
         const instanced = new THREE.InstancedMesh(geometry, material, 1)
         instanced.setMatrixAt(0, new THREE.Matrix4())
+        instanced.setColorAt(0, tint.set('#ffffff'))
         instanced.frustumCulled = false
         instanced.receiveShadow = instanced.castShadow = true
+        if (warmSet.children.length === 0) instanced.layers.enable(CONTACT_LAYER)
         warmSet.add(instanced)
         const fading = material.clone()
         fading.transparent = true
@@ -538,18 +573,22 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     const sugar = new THREE.Mesh(ghostShard, ghostMaterial)
     sugar.frustumCulled = false
     warmSet.add(sugar)
-    stage.world.add(warmSet)
+    stage.board.add(warmSet)
     await renderer.compileAsync(stage.world, stage.camera)
     if (disposed) {
       for (const material of copies) material.dispose()
       for (const object of warmSet.children) if (object instanceof THREE.InstancedMesh) object.dispose()
       return
     }
+    powder.puff(0, position.set(0, 0, 0), 1.4)
+    powder.update(.16)
+    contact.redraw(stage.world, renderer, true)
     const tiny = new THREE.WebGLRenderTarget(16, 16)
     renderer.setRenderTarget(tiny)
     renderer.render(stage.world, stage.camera)
     renderer.setRenderTarget(null)
     tiny.dispose()
+    powder.clear()
     warmSet.removeFromParent()
     for (const object of warmSet.children) if (object instanceof THREE.InstancedMesh) object.dispose()
     for (const material of copies) material.dispose()

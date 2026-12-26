@@ -279,7 +279,7 @@ export function createRoom() {
         float age = fract(position.y + time / mix(11.5,22.,position.z));
         float fall = clamp(age * 1.45, 0., 1.);
         float x = mix(.596,.906,position.x) + .008*sin(fall * 6. + position.y*12.) * sin(fall*1.57);
-        float y = mix(.90,.386,fall);
+        float y = mix(.90,.377,fall);
         float bars = smoothstep(.008,.014,abs(x-.750)) * smoothstep(.011,.022,abs(y-.652));
         alpha = bars * smoothstep(0.,.045,age) * (1.-smoothstep(.88,.997,age)) * mix(.28,.74,position.z);
         gl_Position = vec4(x*2.-1., (1.-band+band*y)*2.-1., .999, 1.);
