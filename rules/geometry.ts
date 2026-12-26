@@ -17,8 +17,30 @@ export const RULES = {
   12: { uprightAngle: 10, chimneyAngle: 15, facingDot: 0.985 },
 } as const
 
+export const CORRECTIONS = {
+  rule: 13,
+  stripParts: ['fairy lights', 'long drips', 'piped shells', 'red icing'] as readonly string[],
+  thickWall: 3,
+  boardSearchSteps: 24,
+  boardFitParts: ['snowy tree', 'pine tree'] as readonly string[],
+  wallEdgeParts: ['trim', 'light', 'drip', 'sweet'] as readonly string[],
+  roofEndInset: [0.25, 0.5, 1, 1.5, 2, 2.5, 3],
+  edgeDrop: [0.25, 0.5, 1, 1.5, 2, 2.5, 3, 4],
+  ridgeDrop: [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4],
+} as const
+
 export type Placement = Required<Pick<Fields, 'part' | 'on'>> &
-  Omit<Fields, 'part' | 'on'> & { id: string; row?: string; preserveHeight?: boolean }
+  Omit<Fields, 'part' | 'on'> & {
+    id: string
+    row?: string
+    preserveHeight?: boolean
+    keepWallFront?: boolean
+    fitOpening?: boolean
+    defaultRowFace?: boolean
+    seatSlope?: boolean
+    slopeMate?: string
+    hangFromEdge?: boolean
+  }
 type Failure = { why: Why; by?: string }
 type Patch = Pick<Fields, 'at' | 'turn' | 'size' | 'face'>
 type Frame = {
@@ -243,6 +265,10 @@ function planWall(order: Placement, size: Vec3, pieces: ReadonlyMap<string, Piec
     if (!order.preserveHeight) eave = eaveHeight(parallel)
   }
   const high = getPart(order.part)?.kind === 'gable' ? eave * 7 / 4 : eave
+  if (order.keepWallFront) {
+    const oldDepth = getPart(order.part)!.size[2]
+    pos = sub(pos, mul(normal, (size[2] - oldDepth) / 2))
+  }
   return { ...result, pos, size: [width, high, size[2]] }
 }
 
@@ -470,6 +496,40 @@ function frameOf(parent: Piece, face: Face): Frame {
   return { origin: add(parent.pos, mul(z, d / 2)), across: x, up: y, normal: z, width: w, length: h }
 }
 
+function opposingSlopes(a: Piece, b: Piece): boolean {
+  const [, , normalA] = axes(a.quat)
+  const [, , normalB] = axes(b.quat)
+  return a.id !== b.id && isSlope(b)
+    && dot(unit(horizontal(normalA)), unit(horizontal(normalB))) < -0.98
+    && length(sub(roofRidge(a), roofRidge(b))) <= RULES[5].seam + EPS
+}
+
+function slopeHeight(point: Vec3, frame: Frame): number | undefined {
+  if (frame.normal[1] <= EPS) return undefined
+  const y = point[1] - dot(sub(point, frame.origin), frame.normal) / frame.normal[1]
+  const relative = sub([point[0], y, point[2]], frame.origin)
+  if (Math.abs(dot(relative, frame.across)) > frame.width / 2 + EPS
+      || beyond(dot(relative, frame.up), 0, frame.length)) return undefined
+  return y
+}
+
+function seatOnSlopes(piece: Piece, parent: Piece, mate: Piece | undefined, chimney: boolean): number | undefined {
+  const frame = frameOf(parent, 'top')
+  const other = mate && opposingSlopes(parent, mate) ? frameOf(mate, 'top') : undefined
+  const [right, , front] = axes(piece.quat)
+  // A sample at the centre as well as the corners keeps detached slabs from
+  // bracketing an unsupported foot. The surface on either side closes the seam.
+  const points: Vec2[] = [[0, 0], [-1, -1], [-1, 1], [1, -1], [1, 1]]
+  let low = Infinity
+  for (const [x, z] of points) {
+    const point = add(piece.pos, add(mul(right, x * piece.size[0] / 2), mul(front, z * piece.size[2] / 2)))
+    const h = slopeHeight(point, frame) ?? (other && slopeHeight(point, other))
+    if (h === undefined) return undefined
+    low = Math.min(low, h)
+  }
+  return low - (chimney ? Math.min(RULES[7].chimneySeat, parent.size[2] / 2) : 0)
+}
+
 function genericPlacement(order: Placement, part: Part, parent: Piece | undefined, size: Vec3, disabledRule?: number): Piece {
   const face = order.face ?? (parent && part.wallMounted ? 'front' : 'top')
   const turn = order.turn ?? 0
@@ -506,6 +566,7 @@ function genericPlacement(order: Placement, part: Part, parent: Piece | undefine
     const front = unit(horizontal(frame.normal))
     quat = multiply(fromAxes(cross(UP, front), UP, front), axisAngle(UP, -turn))
     pos = add(anchor, mul(outward, size[2] / 2))
+    if (order.hangFromEdge) pos = sub(pos, mul(UP, size[1]))
   } else {
     quat = multiply(fromAxes(frame.across, frame.up, outward), axisAngle(FRONT, -turn))
     const proud = clamp(size[2] / 2, RULES[6].proudMin, RULES[6].proudMax)
@@ -556,13 +617,19 @@ function plan(order: Placement, pieces: ReadonlyMap<string, Piece>, disabledRule
       }
     }
   } else if (!parent && isPlanarWallPart(part)) {
-    if (disabledRule !== 9 && size[2] > 3) size[2] = part.size[2]
+    if (disabledRule !== 9 && !order.keepWallFront && size[2] > CORRECTIONS.thickWall) size[2] = part.size[2]
     piece = planWall(order, size, pieces, disabledRule !== 9)
   } else if (!parent && part.kind === 'tower') {
     const diameter = (size[0] + size[2]) / 2
     piece = genericPlacement({ ...order, face: 'top' }, part, undefined, [diameter, size[1], diameter], disabledRule)
   } else {
     piece = genericPlacement(order, part, parent, size, disabledRule)
+    if (order.seatSlope && parent && piece.face === 'top' && isSlope(parent)) {
+      const mate = order.slopeMate === undefined ? undefined : pieces.get(order.slopeMate)
+      const y = seatOnSlopes(piece, parent, mate, part.kind === 'chimney')
+      if (y === undefined) return { why: 'floating', by: parent.id }
+      piece.pos[1] = y
+    }
   }
   piece.part = part.name
   piece.pos = piece.pos.map(nonzero) as Vec3
@@ -626,11 +693,15 @@ function penetrates(A: Box, B: Box, a: Piece, b: Piece): boolean {
   return true
 }
 
-function obstructing(piece: Piece, part: Part, parent: Piece | undefined, pieces: ReadonlyMap<string, Piece>): Piece | undefined {
+function obstructing(
+  piece: Piece, part: Part, parent: Piece | undefined, pieces: ReadonlyMap<string, Piece>, slopeMate?: string,
+): Piece | undefined {
   if (part.soft || part.interior) return undefined
   const box = boxOf(piece)
   for (const candidate of pieces.values()) {
     if (candidate.id === piece.id || candidate.id === parent?.id) continue
+    // A seated chimney crosses the seam into the adjacent slab by design.
+    if (candidate.id === slopeMate && parent && opposingSlopes(parent, candidate)) continue
     const test = boxOf(candidate)
     if (!boundsOverlap(box, test)) continue
     const other = partOf(candidate)
@@ -771,8 +842,9 @@ function anchorCheck(piece: Piece, part: Part, parent: Piece, order: Placement):
   return undefined
 }
 
-function slopeCheck(piece: Piece, part: Part, parent: Piece | undefined): Failure | undefined {
+function slopeCheck(piece: Piece, part: Part, parent: Piece | undefined, seated?: boolean): Failure | undefined {
   if (!parent || !isSlope(parent) || piece.face !== 'top') return undefined
+  if (seated) return undefined
   const [, roofAlong, roofNormal] = axes(parent.quat)
   const rule = RULES[7]
   if (part.kind === 'chimney') {
@@ -792,6 +864,103 @@ function slopeCheck(piece: Piece, part: Part, parent: Piece | undefined): Failur
     }
   }
   return undefined
+}
+
+export function retrySupport(
+  order: Placement, pieces: ReadonlyMap<string, Piece>, failure: Failure,
+  tryExact: (candidate: Placement) => Piece | Failure,
+): Piece | undefined {
+  if (failure.why !== 'floating' && failure.why !== 'through') return undefined
+  const part = getPart(order.part)
+  const parent = pieces.get(order.on)
+  if (!parent || !part || part.family === 'opening') return undefined
+  const rawFace = order.face ?? (part.wallMounted ? 'front' : 'top')
+  const roof = rawFace === 'top' && isSlope(parent)
+  const attempts: Placement[] = []
+
+  if (roof && (part.kind === 'chimney' || part.kind === 'figure')) {
+    const frame = frameOf(parent, 'top')
+    const [x, y] = order.at ?? [0, frame.length / 2]
+    const mate = [...pieces.values()].find(piece => opposingSlopes(parent, piece))
+    const base = { ...order, seatSlope: true, ...(mate ? { slopeMate: mate.id } : {}) }
+    attempts.push(base)
+    const [w, , d] = pieceDimensions(part, order.size)
+    const radius = Math.hypot(w, d) / 2
+    const half = Math.max(0, frame.width / 2 - radius)
+    const margin = radius / Math.max(EPS, frame.normal[1])
+    attempts.push({
+      ...base,
+      at: [clamp(x, -half, half), clamp(y, margin, Math.max(margin, frame.length - (mate ? 0 : margin)))],
+    })
+  } else if (roof && order.row && order.at && failure.why === 'through' && failure.by) {
+    const blocker = pieces.get(failure.by)
+    if (blocker && isWall(blocker)) {
+      const [x, y] = order.at
+      for (const inset of CORRECTIONS.roofEndInset) {
+        attempts.push({ ...order, at: [Math.sign(x) * Math.max(0, Math.abs(x) - inset), y] })
+      }
+    }
+  } else if (isWall(parent) && CORRECTIONS.wallEdgeParts.includes(part.kind)) {
+    const face = order.defaultRowFace && rawFace === 'top' ? 'front' : rawFace
+    if (face !== 'top') {
+      const frame = frameOf(parent, face)
+      const isGable = (face === 'front' || face === 'back') && partOf(parent)?.kind === 'gable'
+      const eave = isGable ? eaveHeight(parent) : frame.length
+      const [x, y] = order.at ?? [0, 0]
+      const up = clamp(y, 0, frame.length)
+      const halfAt = (height: number) => frame.width / 2
+        * (height > eave ? (frame.length - height) / (frame.length - eave) : 1)
+      const candidate = (height: number): Placement => ({
+        ...order, face, at: [clamp(x, -halfAt(height), halfAt(height)), height],
+      })
+      attempts.push(candidate(up))
+      if (part.kind === 'drip') {
+        attempts.push({ ...candidate(up), hangFromEdge: true })
+        for (const drop of CORRECTIONS.edgeDrop) {
+          attempts.push({ ...candidate(Math.max(0, up - drop)), hangFromEdge: true })
+        }
+      }
+    }
+  }
+
+  for (const candidate of attempts) {
+    const result = tryExact(candidate)
+    if (!('why' in result)) return result
+  }
+  return undefined
+}
+
+/** Move a whole second ridge row down its own slab if the first row is in the way. */
+export function ridgeRowOffset(
+  candidates: Placement[], pieces: ReadonlyMap<string, Piece>, validate: (candidate: Placement) => Piece | Failure,
+): number {
+  const first = candidates[0]
+  if (!first || first.face !== 'top') return 0
+  const parent = pieces.get(first.on)
+  if (!parent || !isSlope(parent)) return 0
+  const mate = [...pieces.values()].find(piece => opposingSlopes(parent, piece))
+  if (!mate) return 0
+  const sweets = new Set<string>()
+  for (const piece of pieces.values()) {
+    if (piece.on === mate.id && piece.face === 'top' && partOf(piece)?.kind === 'sweet'
+        && Math.abs(dot(sub(piece.pos, roofRidge(mate)), axes(mate.quat)[1])) <= RULES[7].ridgeRange + EPS) {
+      sweets.add(piece.id)
+    }
+  }
+  if (!sweets.size) return 0
+  const touches = (failure: Failure) => failure.why === 'through' && failure.by !== undefined && sweets.has(failure.by)
+  if (!candidates.some(candidate => {
+    const result = validate(candidate)
+    return 'why' in result && touches(result)
+  })) return 0
+  for (const drop of CORRECTIONS.ridgeDrop) {
+    if (candidates.every(candidate => {
+      const [x, y] = candidate.at!
+      const result = validate({ ...candidate, at: [x, y - drop] })
+      return !('why' in result) || !touches(result)
+    })) return drop
+  }
+  return 0
 }
 
 /** Signed clearance from a flat support plane to the lowest contact point. */
@@ -853,10 +1022,10 @@ function insideHouse(piece: Piece, part: Part, pieces: ReadonlyMap<string, Piece
   return undefined
 }
 
-function scaleCheck(piece: Piece, part: Part, parent: Piece | undefined): Failure | undefined {
+function scaleCheck(piece: Piece, part: Part, parent: Piece | undefined, fitOpening = false): Failure | undefined {
   if (!roofKinds.has(part.kind) && !(wallKinds.has(part.kind) && piece.on === 'board')) {
     const [min, max] = RULES[11][part.family]
-    if (piece.size.some((value, i) => beyond(value / part.size[i]!, min, max))) {
+    if (piece.size.some((value, i) => beyond(value / part.size[i]!, fitOpening && i < 2 ? 0 : min, max))) {
       return { why: 'too_big', by: parent?.id }
     }
   }
@@ -887,18 +1056,18 @@ export function place(order: Placement, pieces: ReadonlyMap<string, Piece>, disa
     if (!flatContact(gap, disabledRule)) return { why: 'floating', by: parent?.id ?? 'board' }
   }
   if (disabledRule !== 8 && outsideBoard(piece, part)) return { why: 'off_board', by: 'board' }
-  const failure = (disabledRule === 11 ? undefined : scaleCheck(piece, part, parent))
+  const failure = (disabledRule === 11 ? undefined : scaleCheck(piece, part, parent, order.fitOpening))
     ?? (disabledRule === 12 ? undefined : orientationCheck(piece, part, parent))
     ?? (disabledRule === 3 || !parent || roofKinds.has(part.kind) ? undefined : anchorCheck(piece, part, parent, order))
     ?? (disabledRule === 6 ? undefined : openingCheck(piece, part, parent, pieces))
-    ?? (disabledRule === 7 ? undefined : slopeCheck(piece, part, parent))
+    ?? (disabledRule === 7 ? undefined : slopeCheck(piece, part, parent, order.seatSlope))
   if (failure) return failure
   if (disabledRule !== 10) {
     const interior = insideHouse(piece, part, pieces)
     if (interior) return { why: 'through', by: interior.id }
   }
   if (disabledRule !== 2) {
-    const other = obstructing(piece, part, parent, pieces)
+    const other = obstructing(piece, part, parent, pieces, order.slopeMate)
     if (other) {
       if (disabledRule !== 9) {
         const corner = towerCorner(piece, part, other, pieces)
@@ -915,8 +1084,188 @@ export function place(order: Placement, pieces: ReadonlyMap<string, Piece>, disa
   return piece
 }
 
+function fitSize(part: Part, order: Placement): Vec3 {
+  const [minimum, maximum] = RULES[11][part.family]
+  return pieceDimensions(part, order.size).map((value, axis) =>
+    clamp(value, part.size[axis]! * minimum, part.size[axis]! * maximum)) as Vec3
+}
+
+type Line = [a: number, b: number, c: number]
+
+function openingPositions(
+  order: Placement, parent: Piece, face: Face, part: Part, size: Vec3, pieces: ReadonlyMap<string, Piece>,
+): Vec2[] {
+  const frame = frameOf(parent, face)
+  const { edge, spacing } = RULES[6]
+  const half = frame.width / 2 - edge - size[0] / 2
+  const low = part.kind === 'door' ? 0 : edge
+  const high = part.kind === 'door' ? 0 : frame.length - edge - size[1]
+  if (half < -EPS || high < low - EPS) return []
+  const bounds: Line[] = [[1, 0, half], [-1, 0, half], [0, 1, high], [0, -1, -low]]
+  const eave = eaveHeight(parent)
+  if (partOf(parent)?.kind === 'gable' && frame.length > eave) {
+    const slope = frame.width / (2 * (frame.length - eave))
+    const inset = slope * (frame.length - size[1]) - edge - size[0] / 2
+    bounds.push([1, slope, inset], [-1, slope, inset])
+  }
+  const borders = [...bounds]
+  const blocked: [number, number, number, number][] = []
+  for (const other of pieces.values()) {
+    if (other.id === order.id || other.on !== parent.id || other.face !== face || partOf(other)?.family !== 'opening') continue
+    const box = boxOf(other)
+    const relative = sub(box.center, frame.origin)
+    const x = dot(relative, frame.across)
+    const y = dot(relative, frame.up) - size[1] / 2
+    const dx = radiusOn(box, frame.across) + size[0] / 2 + spacing
+    const dy = radiusOn(box, frame.up) + size[1] / 2 + spacing
+    blocked.push([x - dx, x + dx, y - dy, y + dy])
+    borders.push([1, 0, x - dx], [1, 0, x + dx], [0, 1, y - dy], [0, 1, y + dy])
+  }
+  const origin = order.at ?? [0, 0]
+  const points: Vec2[] = []
+  const consider = (x: number, y: number) => {
+    if (bounds.some(([a, b, c]) => a * x + b * y > c + EPS)) return
+    if (blocked.some(([left, right, bottom, top]) =>
+      x > left + EPS && x < right - EPS && y > bottom + EPS && y < top - EPS)) return
+    points.push([x, y])
+  }
+  consider(...origin)
+  for (let i = 0; i < borders.length; i++) {
+    const [a, b, c] = borders[i]!
+    const offset = (a * origin[0] + b * origin[1] - c) / (a * a + b * b)
+    consider(origin[0] - a * offset, origin[1] - b * offset)
+    for (let j = 0; j < i; j++) {
+      const [d, e, f] = borders[j]!
+      const det = a * e - b * d
+      if (Math.abs(det) > EPS) consider((c * e - b * f) / det, (a * f - c * d) / det)
+    }
+  }
+  const distance = ([x, y]: Vec2) => Math.hypot(x - origin[0], y - origin[1])
+  return points.sort((a, b) => distance(a) - distance(b))
+}
+
+function moveToBoard(order: Placement, part: Part, pieces: ReadonlyMap<string, Piece>, disabledRule?: number): Placement {
+  const at = order.at ?? [0, 0]
+  const inside = (candidate: Placement) => {
+    const planned = plan(candidate, pieces, disabledRule)
+    return 'piece' in planned && !outsideBoard(planned.piece, part)
+  }
+  // Interpolate from the board centre. Every trial measures the oriented
+  // footprint, so wide snowbanks keep more of their requested position.
+  const magnitude = Math.max(Math.abs(at[0]), Math.abs(at[1]))
+  const capped = magnitude > BOARD_RADIUS_CM ? mul([at[0] / magnitude, at[1] / magnitude, 0], BOARD_RADIUS_CM) : at
+  const [x, y] = capped
+  if (inside(order)) return order
+  if (inside({ ...order, at: [0, 0] })) {
+    let low = 0
+    let high = 1
+    for (let step = 0; step < CORRECTIONS.boardSearchSteps; step++) {
+      const ratio = (low + high) / 2
+      if (inside({ ...order, at: [x * ratio, y * ratio] })) low = ratio
+      else high = ratio
+    }
+    return { ...order, at: [x * low, y * low] }
+  }
+  const size = pieceDimensions(part, order.size)
+  // Snow can be wider than the whole board even at its centre.
+  const foot = Math.hypot(size[0], size[2])
+  const limit = 2 * (BOARD_RADIUS_CM - RULES[8].boardMargin) - EPS
+  if (!(foot > limit + EPS)) return order
+  return moveToBoard({ ...order, size: [size[0] * limit / foot, size[1], size[2] * limit / foot] },
+    part, pieces, disabledRule)
+}
+
+function sideWallOrder(order: Placement, size: Vec3, pieces: ReadonlyMap<string, Piece>): Placement {
+  const face = order.face
+  if (!face || face === 'top' || order.at?.some(value => value !== 0) || order.turn) return order
+  const [, , normal] = axes(axisAngle(UP, -wallSideTurn[face]))
+  let extent = -Infinity
+  for (const piece of pieces.values()) {
+    if (piece.on !== 'board' || !isPlanarWall(piece)) continue
+    const [across] = axes(piece.quat)
+    const projection = dot(piece.pos, normal) + Math.abs(dot(across, normal)) * piece.size[0] / 2
+    extent = Math.max(extent, projection)
+  }
+  if (!Number.isFinite(extent)) {
+    const radius = BOARD_RADIUS_CM - RULES[8].boardMargin
+    const half = Math.min(size[0] / 2, radius)
+    extent = Math.max(0, Math.sqrt(radius * radius - half * half) - size[2] / 2)
+  }
+  return { ...order, at: [normal[0] * extent, -normal[2] * extent] }
+}
+
+const correctedAnchors = new WeakMap<Piece, Placement>()
+
+export function realizedOrder(piece: Piece, requested: Placement): Placement {
+  return correctedAnchors.get(piece) ?? requested
+}
+
+/** Keep exact placements as the fast path. Retry only with bounded, validated edits. */
+export function correctPlacement(order: Placement, pieces: ReadonlyMap<string, Piece>, disabledRule?: number): Piece | Failure {
+  if (disabledRule !== undefined) return place(order, pieces, disabledRule)
+  const part = Object.hasOwn(PARTS, order.part) ? PARTS[order.part]! : getPart(order.part)
+  if (!part) return { why: 'no_such_part' }
+  const parent = pieces.get(order.on)
+  const tryExact = (candidate: Placement) => {
+    const placed = place(candidate, pieces)
+    if (!('why' in placed)) correctedAnchors.set(placed, candidate)
+    return placed
+  }
+  if (!parent && order.on === 'board' && isPlanarWallPart(part)) {
+    const size = pieceDimensions(part, order.size)
+    order = sideWallOrder(order, size, pieces)
+    order = { ...order, keepWallFront: size[2] > CORRECTIONS.thickWall }
+  }
+  const exact = tryExact(order)
+  if (!('why' in exact)) return exact
+  if (exact.why !== 'too_big' && exact.why !== 'floating' && exact.why !== 'through' && exact.why !== 'off_board') return exact
+  const shape = fitSize(part, order)
+  const fitted = exact.why === 'too_big' ? { ...order, size: shape } : order
+  const result = fitted === order ? exact : tryExact(fitted)
+  if (!('why' in result)) return result
+
+  if (part.family === 'opening' && parent && isWall(parent)) {
+    const face = order.face ?? 'front'
+    const alternatives: Face[] = face === 'top' ? ['front'] : [face]
+    if ((face === 'left' || face === 'right') && isPlanarWall(parent)
+        && frameOf(parent, face).width < shape[0] + 2 * RULES[6].edge) alternatives.push('front')
+    for (const candidateFace of alternatives) {
+      const frame = frameOf(parent, candidateFace)
+      const constrained: Vec3 = [
+        Math.min(shape[0], frame.width - 2 * RULES[6].edge),
+        Math.min(shape[1], eaveHeight(parent) * RULES[11].openingHeight, frame.length - (part.kind === 'door' ? 1 : 2) * RULES[6].edge),
+        shape[2],
+      ]
+      if (constrained[0] <= EPS || constrained[1] <= EPS) continue
+      for (const at of openingPositions(order, parent, candidateFace, part, constrained, pieces)) {
+        const corrected = tryExact({ ...order, face: candidateFace, turn: 0, size: constrained, fitOpening: true, at })
+        if (!('why' in corrected)) return corrected
+      }
+    }
+  }
+  const supported = retrySupport(fitted, pieces, result, tryExact)
+  if (supported) return supported
+  if (!parent && order.on === 'board' && result.why === 'off_board'
+      && (part.kind === 'snow' || CORRECTIONS.boardFitParts.includes(part.name) || wallKinds.has(part.kind))) {
+    return tryExact(moveToBoard(fitted, part, pieces))
+  }
+  if (parent && (fitted.face ?? (part.wallMounted ? 'front' : 'top')) === 'top' && !isSlope(parent)
+      && result.why === 'floating' && !wallKinds.has(part.kind) && !roofKinds.has(part.kind)) {
+    const frame = frameOf(parent, 'top')
+    const [x, y] = fitted.at ?? [0, 0]
+    const size = pieceDimensions(part, fitted.size)
+    const footprint = boxOf(genericPlacement(fitted, part, parent, size))
+    const halfX = Math.max(0, frame.width / 2 + RULES[3].edgeSlack - radiusOn(footprint, frame.across))
+    const halfY = Math.max(0, frame.length / 2 + RULES[3].edgeSlack - radiusOn(footprint, frame.up))
+    const corrected = tryExact({ ...fitted, at: [clamp(x, -halfX, halfX), clamp(y, -halfY, halfY)] })
+    if (!('why' in corrected)) return corrected
+  }
+  return result
+}
+
 export function segment(on: string, face: Face, along: Along, pieces: ReadonlyMap<string, Piece>): [Vec2, Vec2] | undefined {
   if (Array.isArray(along)) return along
+  if (along !== 'edge' && along !== 'eave' && along !== 'ridge') return undefined
   if (on === 'board') return along === 'edge' ? [[-20, -15], [20, -15]] : undefined
   const parent = pieces.get(on)
   if (!parent) return undefined
@@ -926,6 +1275,116 @@ export function segment(on: string, face: Face, along: Along, pieces: ReadonlyMa
   const end = Math.max(0, frame.width / 2 - 1)
   const up = along === 'ridge' ? frame.length : 0
   return [[-end, up], [end, up]]
+}
+
+export function rowPath(
+  on: string, face: Face, along: Along, pieces: ReadonlyMap<string, Piece>, disabledRule?: number,
+): Vec2[] | undefined {
+  const exact = segment(on, face, along, pieces)
+  if (exact || disabledRule === 13 || Array.isArray(along)) return exact
+  if (along === 'lower edge') return rowPath(on, face, 'eave', pieces, disabledRule)
+  if (on === 'board') {
+    switch (along) {
+      case 'front': return [[-20, -15], [20, -15]]
+      case 'back': return [[-20, 15], [20, 15]]
+      case 'left': return [[-15, -20], [-15, 20]]
+      case 'right': return [[15, -20], [15, 20]]
+      default: return undefined
+    }
+  }
+  const parent = pieces.get(on)
+  if (!parent) return undefined
+  const frame = frameOf(parent, face)
+  const upper = along === 'ridge' || along === 'gable edge' || along === 'upper edge' || along === 'arch' || along === 'top'
+  if (upper && isSlope(parent) && face === 'top') return segment(on, face, 'ridge', pieces)
+  if (face === 'top' || (!upper && along !== 'eave')) return undefined
+  const end = Math.max(0, frame.width / 2 - 1)
+  const gable = upper && (face === 'front' || face === 'back') && partOf(parent)?.kind === 'gable'
+  if (gable) return [[-end, eaveHeight(parent)], [0, frame.length], [end, eaveHeight(parent)]]
+  const up = upper ? frame.length : 0
+  return [[-end, up], [end, up]]
+}
+
+export function rowLength(path: Vec2[]): number {
+  let length = 0
+  for (let index = 1; index < path.length; index++) {
+    const [x, y] = path[index - 1]!
+    const [nextX, nextY] = path[index]!
+    length += Math.hypot(nextX - x, nextY - y)
+  }
+  return length
+}
+
+export function rowPoint(path: Vec2[], distance: number): Vec2 {
+  for (let index = 1; index < path.length; index++) {
+    const [x, y] = path[index - 1]!
+    const [nextX, nextY] = path[index]!
+    const length = Math.hypot(nextX - x, nextY - y)
+    if (length > 0 && distance <= length) {
+      const ratio = distance / length
+      return [x + ratio * (nextX - x), y + ratio * (nextY - y)]
+    }
+    distance -= length
+  }
+  return path.at(-1)!
+}
+
+/** The strip keeps one axis and one centre even when the support needs a fit. */
+export function stripLocations(
+  order: Placement, part: Part, pieces: ReadonlyMap<string, Piece>, width: number, memberSize: Vec3,
+): Placement[] {
+  const parent = pieces.get(order.on)
+  const face = order.face ?? (parent && (part.wallMounted || isPlanarWall(parent)) ? 'front' : 'top')
+  const angle = normTurn(order.turn ?? 0) * radians
+  if (!parent) {
+    const at = order.at ?? [0, 0]
+    const corners: Vec2[] = []
+    for (const x of [-width / 2, width / 2]) {
+      for (const y of [-memberSize[2] / 2, memberSize[2] / 2]) {
+        corners.push([x * Math.cos(angle) + y * Math.sin(angle), y * Math.cos(angle) - x * Math.sin(angle)])
+      }
+    }
+    const fits = (fraction: number) => corners.every(([x, y]) =>
+      Math.hypot(x + fraction * at[0], y + fraction * at[1]) <= BOARD_RADIUS_CM - RULES[8].boardMargin)
+    const variants: Placement[] = [{ ...order, face: 'top', at }]
+    if (!fits(1) && fits(0)) {
+      let low = 0
+      let high = 1
+      for (let pass = 0; pass < 24; pass++) {
+        const middle = (low + high) / 2
+        if (fits(middle)) low = middle
+        else high = middle
+      }
+      variants.push({ ...order, face: 'top', at: [low * at[0], low * at[1]] })
+    }
+    return variants
+  }
+  const slope = isSlope(parent)
+  const frame = frameOf(parent, face)
+  const at = order.at ?? [0, slope && face === 'top' ? frame.length / 2 : 0]
+  const variants: Placement[] = [{ ...order, face, at }]
+  // A long drip on the named side of a roof hangs from that panel's eave.
+  if (slope && face !== 'top' && part.kind === 'drip') {
+    variants.push({ ...order, face: 'top', at: [at[0], 0] })
+    return variants
+  }
+  const halfSpan = (width - memberSize[0]) / 2
+  const spanX = Math.abs(Math.cos(angle)) * halfSpan
+  const spanY = Math.abs(Math.sin(angle)) * halfSpan
+  const flatTop = face === 'top' && !slope
+  const bound = Math.max(0, frame.width / 2 - spanX - (flatTop ? memberSize[0] / 2 : 0))
+  const x = clamp(at[0], -bound, bound)
+  const lower = (flatTop ? -frame.length / 2 + memberSize[2] / 2 : 0) + spanY
+  let upper = (flatTop ? frame.length / 2 - memberSize[2] / 2 : frame.length) - spanY
+  if ((face === 'front' || face === 'back') && partOf(parent)?.kind === 'gable') {
+    const widthUsed = Math.min(1, (Math.abs(x) + spanX) * 2 / frame.width)
+    upper -= (frame.length - eaveHeight(parent)) * widthUsed
+  }
+  if (lower <= upper) {
+    const fitted: Vec2 = [x, clamp(at[1], lower, upper)]
+    if (fitted[0] !== at[0] || fitted[1] !== at[1]) variants.push({ ...order, face, at: fitted })
+  }
+  return variants
 }
 
 export function nearest(

@@ -7,7 +7,8 @@ export type Size = number | Vec3
 export type Face = 'top' | 'front' | 'back' | 'left' | 'right'
 export type Side = 'front' | 'back' | 'left' | 'right'
 /** Two points are [across, up] on a face, or [left-right, front-back] on the board. */
-export type Along = 'ridge' | 'eave' | 'edge' | [Vec2, Vec2]
+export type Along = 'ridge' | 'eave' | 'edge' | 'lower edge' | 'gable edge'
+  | 'upper edge' | 'arch' | 'top' | Side | [Vec2, Vec2]
 
 export interface Fields {
   part?: string
