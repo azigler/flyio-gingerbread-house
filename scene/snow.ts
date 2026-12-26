@@ -3,13 +3,37 @@ import { BOARD_RADIUS_CM, getPart } from '../rules/parts.ts'
 import type { Piece } from '../rules/types.ts'
 import { boardDrifts, isBoardSnow } from './drifts.ts'
 import { randomStream } from './room.ts'
-import { BOARD_TOP_Y } from './stage.ts'
+import { BOARD_TOP_RADIUS, BOARD_TOP_Y } from './stage.ts'
 
 const diameter = 2 * BOARD_RADIUS_CM
 const sectors = 72
 const topRings = 22
 const rim = [[.62, .94], [.21, .69], [.035, .28], [0, 0]] as const
 const mapSize = 256
+const spokes = Array.from({ length: sectors }, (_, slice) => {
+  const angle = slice * Math.PI * 2 / sectors
+  const edge = 27.45 + .38 * Math.sin(5 * angle + 1.1)
+    + .26 * Math.sin(11 * angle - .7) + .13 * Math.sin(19 * angle + 2)
+  return { dx: Math.cos(angle), dz: Math.sin(angle), edge }
+})
+const narrowestRim = Math.min(...spokes.map(({ edge }) => edge))
+
+function rimAroundSeats(seats: readonly Piece[]) {
+  const nearRim = seats.map(({ pos: [x, , z] }) => ({
+    x, z, reach: Math.min(BOARD_TOP_RADIUS - .10, Math.hypot(x, z) + 1.52),
+  })).filter(({ reach }) => reach > narrowestRim)
+  return spokes.map(({ dx, dz, edge }) => {
+    let extension = 0
+    for (const seat of nearRim) {
+      if (seat.reach <= edge || seat.x * dx + seat.z * dz < 0) continue
+      const across = Math.abs(seat.x * dz - seat.z * dx)
+      // Cover both spokes bracketing the foot, then curve back into the rim.
+      const blend = 1 - THREE.MathUtils.smoothstep(across, 1.7, 5.5)
+      extension = Math.max(extension, (seat.reach - edge) * blend)
+    }
+    return extension
+  })
+}
 
 function hillHeight(x: number, z: number) {
   // Low, broad drifts, with shallower ridges between them.
@@ -27,12 +51,10 @@ function surface() {
   for (let ring = 1; ring <= topRings + rim.length; ring++) {
     const [inset, weight] = rim[ring - topRings - 1] ?? [1.24, 1]
     for (let slice = 0; slice < sectors; slice++) {
-      const angle = slice * Math.PI * 2 / sectors
-      const edge = 27.45 + .38 * Math.sin(5 * angle + 1.1)
-        + .26 * Math.sin(11 * angle - .7) + .13 * Math.sin(19 * angle + 2)
+      const { dx, dz, edge } = spokes[slice]!
       const radius = (edge - inset) * Math.min(1, ring / topRings)
-      const x = radius * Math.cos(angle)
-      const z = radius * Math.sin(angle)
+      const x = radius * dx
+      const z = radius * dz
       coords.push(x, hillHeight(x, z), z)
       edgeWeight.push(weight)
       uvs.push(.5 + x / diameter, .5 - z / diameter)
@@ -44,9 +66,38 @@ function surface() {
   }
   const positions = new THREE.Float32BufferAttribute(coords, 3).setUsage(THREE.DynamicDrawUsage)
   geometry.setAttribute('position', positions)
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+  const uv = new THREE.Float32BufferAttribute(uvs, 2).setUsage(THREE.DynamicDrawUsage)
+  geometry.setAttribute('uv', uv)
   geometry.setIndex(indices)
-  return { geometry, positions, base: new Float32Array(coords), edgeWeight }
+  const base = new Float32Array(coords)
+  let extensions = spokes.map(() => 0)
+
+  function extendRim(seats: readonly Piece[]) {
+    const next = rimAroundSeats(seats)
+    if (next.every((stretch, i) => stretch === extensions[i])) return false
+    for (let ring = topRings - 4; ring <= topRings + rim.length; ring++) {
+      const fraction = THREE.MathUtils.smoothstep(ring, topRings - 5, topRings)
+      for (let slice = 0; slice < sectors; slice++) {
+        if (next[slice] === extensions[slice]) continue
+        const i = 1 + (ring - 1) * sectors + slice
+        const { dx, dz } = spokes[slice]!
+        const shift = next[slice]! * fraction
+        const x = coords[i * 3]! + shift * dx
+        const z = coords[i * 3 + 2]! + shift * dz
+        base[i * 3] = x
+        base[i * 3 + 1] = hillHeight(x, z)
+        base[i * 3 + 2] = z
+        positions.setX(i, x)
+        positions.setZ(i, z)
+        uv.setXY(i, .5 + x / diameter, .5 - z / diameter)
+      }
+    }
+    uv.needsUpdate = true
+    extensions = next
+    return true
+  }
+
+  return { geometry, positions, base, edgeWeight, extendRim }
 }
 
 function mapCanvas() {
@@ -114,7 +165,7 @@ function spill(ctx: CanvasRenderingContext2D, pieces: Piece[]) {
 
 /** A board-local cover. The snow deforms around pieces at their rule-given heights. */
 export function createSnow(board: THREE.Group, materialTint: (name?: string) => string) {
-  const { geometry, positions, base, edgeWeight } = surface()
+  const { geometry, positions, base, edgeWeight, extendRim } = surface()
   const colors = new THREE.Float32BufferAttribute(new Float32Array(3 * positions.count), 3)
     .setUsage(THREE.DynamicDrawUsage)
   geometry.setAttribute('color', colors)
@@ -163,6 +214,7 @@ export function createSnow(board: THREE.Group, materialTint: (name?: string) => 
     relief.fill(1)
     pressed.fill(0)
     const driftIds = new Set(settled.filter(isBoardSnow).map(piece => piece.id))
+    const resized = extendRim(settled.filter(piece => driftIds.has(piece.on)))
     for (const piece of settled) {
       if (driftIds.has(piece.on)) {
         // In the middle of a drift this makes a cup. On its shoulder it
@@ -199,6 +251,7 @@ export function createSnow(board: THREE.Group, materialTint: (name?: string) => 
     }
     positions.needsUpdate = true
     colors.needsUpdate = true
+    if (resized) geometry.computeBoundingSphere()
     geometry.computeVertexNormals()
     spill(light.ctx, settled)
     light.map.needsUpdate = true
