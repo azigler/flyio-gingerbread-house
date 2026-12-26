@@ -1,4 +1,4 @@
-// Every word on the page is Santa's. The lines marked with a number are from the ten that Zig approved, word for word.
+// Every word on the page is Santa's. The lines marked with a number are approved word for word.
 // The others are written in the same voice; another model edited them on December 26.
 
 export const SANTA = {
