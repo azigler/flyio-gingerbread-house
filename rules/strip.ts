@@ -7,9 +7,9 @@ type Member = { piece: Piece; order: Placement }
 type Failure = { why: Why; by?: string }
 
 export function stripSize(order: Placement, disabledRule?: number): Vec3 | undefined {
-  if (disabledRule === 13 || disabledRule === 11 || order.size === undefined) return undefined
+  if (disabledRule !== undefined || order.size === undefined) return undefined
   const part = getPart(order.part)
-  if (!part || !(CORRECTIONS.stripParts as readonly string[]).includes(part.name)) return undefined
+  if (!part || !CORRECTIONS.stripParts.includes(part.name)) return undefined
   const size = Array.isArray(order.size) ? order.size : part.size.map(value => value * (order.size as number))
   const [min, max] = RULES[11][part.family]
   const width = size[0]!
@@ -36,10 +36,10 @@ export function buildStrip(
   const count = Math.ceil(size[0] / (part.size[0] * max))
   if (count > available) return { why: 'full' }
   const ids = Array.from({ length: count }, (_, index) => memberId(order.id, index))
+  const reserved = new Set(ids)
   for (const piece of pieces.values()) {
-    for (const id of ids) {
-      if (piece.id === id || piece.row === id) return { why: 'id_taken', by: id }
-    }
+    if (reserved.has(piece.id)) return { why: 'id_taken', by: piece.id }
+    if (piece.row && reserved.has(piece.row)) return { why: 'id_taken', by: piece.row }
   }
   const memberSize: Vec3 = [size[0] / count, size[1], size[2]]
   let failure: Failure = { why: 'floating', by: order.on }

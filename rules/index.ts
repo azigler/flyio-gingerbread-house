@@ -1,5 +1,5 @@
 import {
-  CORRECTIONS, correctPlacement, eaveHeight, joinedWalls, matchEave, nearest, place, project, realizedOrder,
+  CORRECTIONS, correctPlacement, eaveHeight, insetRoofRow, joinedWalls, matchEave, nearest, place, project, realizedOrder,
   relatedRoofs, ridgeRowOffset, rowLength, rowPath, rowPoint, RULES,
 } from './geometry.ts'
 import type { Placement } from './geometry.ts'
@@ -297,10 +297,13 @@ class RulesHouse implements House {
     }
     const drop = order.along === 'ridge' && this.disabledRule === undefined
       ? ridgeRowOffset(candidates, this.pieces, candidate => place(candidate, this.pieces)) : 0
+    if (drop) {
+      for (const candidate of candidates) candidate.at = [candidate.at![0], candidate.at![1] - drop]
+    }
+    const adjusted = this.disabledRule === undefined ? insetRoofRow(candidates, this.pieces) : candidates
     const built: Piece[] = []
     const skips: Refusal[] = []
-    for (const candidate of candidates) {
-      if (drop) candidate.at = [candidate.at![0], candidate.at![1] - drop]
+    for (const candidate of adjusted) {
       const result = this.add(candidate, false)
       if ('why' in result) {
         skips.push(result)
@@ -325,6 +328,7 @@ class RulesHouse implements House {
     if (old.strip) return this.changeStrip(order, old.strip)
     const { op, ...delta } = order
     const entry = { ...old.order, ...delta }
+    if (!old.piece.row && stripSize(entry, this.disabledRule)) return this.changeStrip(order, old.order)
     const geometryEdited = delta.on !== undefined || delta.face !== undefined || delta.at !== undefined
       || delta.turn !== undefined || delta.size !== undefined
     const targetPart = delta.part === undefined ? undefined : getPart(delta.part)
@@ -412,7 +416,8 @@ class RulesHouse implements House {
   private changeStrip(order: Extract<Order, { op: 'change' }>, source: Placement): Answer {
     const { op, ...delta } = order
     const entry = { ...source, ...delta }
-    const ids = Array.from(this.pieces.values()).filter(piece => piece.row === order.id).map(piece => piece.id)
+    const ids = Array.from(this.pieces.values())
+      .filter(piece => piece.id === order.id || piece.row === order.id).map(piece => piece.id)
     const roots = new Set(ids)
     const dependents = this.descendants([...ids])
     const remaining = new Map(this.pieces)
@@ -428,14 +433,16 @@ class RulesHouse implements House {
     if (!Array.isArray(built)) return refused(op, built.why, order.id, built.by)
     for (const { piece } of built) roots.delete(piece.id)
     const gone = [...roots]
+    const pieces = built.map(member => member.piece).filter(piece => {
+      const old = this.pieces.get(piece.id)
+      return !old || changed(old, piece)
+    })
+    if (!pieces.length && !gone.length) return placed(op, order.id)
     for (const id of gone) {
       this.standing.delete(id)
       this.pieces.delete(id)
     }
-    const pieces: Piece[] = []
     for (const member of built) {
-      const old = this.pieces.get(member.piece.id)
-      if (!old || changed(old, member.piece)) pieces.push(member.piece)
       if (member.piece.id === order.id && size === undefined) this.standing.delete(order.id)
       this.keep(member.piece, member.order, member.piece.id === order.id && size ? entry : undefined)
       remaining.set(member.piece.id, member.piece)

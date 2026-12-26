@@ -892,14 +892,6 @@ export function retrySupport(
       ...base,
       at: [clamp(x, -half, half), clamp(y, margin, Math.max(margin, frame.length - (mate ? 0 : margin)))],
     })
-  } else if (roof && order.row && order.at && failure.why === 'through' && failure.by) {
-    const blocker = pieces.get(failure.by)
-    if (blocker && isWall(blocker)) {
-      const [x, y] = order.at
-      for (const inset of CORRECTIONS.roofEndInset) {
-        attempts.push({ ...order, at: [Math.sign(x) * Math.max(0, Math.abs(x) - inset), y] })
-      }
-    }
   } else if (isWall(parent) && CORRECTIONS.wallEdgeParts.includes(part.kind)) {
     const face = order.defaultRowFace && rawFace === 'top' ? 'front' : rawFace
     if (face !== 'top') {
@@ -961,6 +953,49 @@ export function ridgeRowOffset(
     })) return drop
   }
   return 0
+}
+
+/** Keep spacing even when one of a roof row's ends needs room above the wall. */
+export function insetRoofRow(candidates: Placement[], pieces: ReadonlyMap<string, Piece>): Placement[] {
+  const first = candidates[0]
+  const last = candidates.at(-1)
+  const parent = first && pieces.get(first.on)
+  if (!first || !last || first === last || first.face !== 'top' || !parent || !isSlope(parent)) return candidates
+  const [ax, ay] = first.at!
+  const [bx, by] = last.at!
+  const span = Math.hypot(bx - ax, by - ay)
+  if (span <= EPS) return candidates
+
+  const endInset = (from: Placement, to: Placement): number | undefined => {
+    const result = place(from, pieces)
+    if (!('why' in result)) return 0
+    const blocker = result.by && pieces.get(result.by)
+    if (result.why !== 'through' || !blocker || !isWall(blocker)) return undefined
+    const [x, y] = from.at!
+    const [u, v] = to.at!
+    for (const inset of CORRECTIONS.roofEndInset) {
+      if (inset >= span) break
+      const at: Vec2 = [x + (u - x) * inset / span, y + (v - y) * inset / span]
+      if (!('why' in place({ ...from, at }, pieces))) return inset
+    }
+    return undefined
+  }
+  const begin = endInset(first, last)
+  const end = endInset(last, first)
+  if (begin === undefined || end === undefined || begin + end >= span || begin + end === 0) return candidates
+  const trial = new Map(pieces)
+  const inset = candidates.map(candidate => {
+    const [x, y] = candidate.at!
+    const fraction = Math.hypot(x - ax, y - ay) / span
+    const delta = (begin * (1 - fraction) - end * fraction) / span
+    return { ...candidate, at: [x + (bx - ax) * delta, y + (by - ay) * delta] as Vec2 }
+  })
+  for (const candidate of inset) {
+    const result = place(candidate, trial)
+    if ('why' in result) return candidates
+    trial.set(candidate.id, result)
+  }
+  return inset
 }
 
 /** Signed clearance from a flat support plane to the lowest contact point. */
@@ -1281,7 +1316,7 @@ export function rowPath(
   on: string, face: Face, along: Along, pieces: ReadonlyMap<string, Piece>, disabledRule?: number,
 ): Vec2[] | undefined {
   const exact = segment(on, face, along, pieces)
-  if (exact || disabledRule === 13 || Array.isArray(along)) return exact
+  if (exact || disabledRule === CORRECTIONS.rule || Array.isArray(along)) return exact
   if (along === 'lower edge') return rowPath(on, face, 'eave', pieces, disabledRule)
   if (on === 'board') {
     switch (along) {
@@ -1383,6 +1418,9 @@ export function stripLocations(
   if (lower <= upper) {
     const fitted: Vec2 = [x, clamp(at[1], lower, upper)]
     if (fitted[0] !== at[0] || fitted[1] !== at[1]) variants.push({ ...order, face, at: fitted })
+    if (face !== 'top' && part.kind === 'drip' && fitted[1] >= memberSize[1] + spanY) {
+      variants.push({ ...order, face, at: fitted, hangFromEdge: true })
+    }
   }
   return variants
 }
