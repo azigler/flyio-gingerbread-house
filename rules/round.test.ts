@@ -23,7 +23,7 @@ const near = (a: number, b: number, tolerance = 1e-6) => assert.ok(Math.abs(a - 
 
 function contact(p: Piece, parent: Piece, hanging = false) {
   const back = turned([0, hanging ? p.size[1] : 0, -p.size[2] / 2], p.quat)
-  const [x, y, z] = p.pos.map((v, i) => v + back[i]! - parent.pos[i]!) as Vec3
+  const [x, y, z] = ([0, 1, 2] as const).map(i => p.pos[i] + back[i] - parent.pos[i]) as Vec3
   const slope = parent.id === 'cone' ? parent.size[0] / (2 * parent.size[1]) : 0
   const radius = Math.hypot(x, z)
   assert.ok(y >= -1e-6 && y <= parent.size[1] + 1e-6)
@@ -39,15 +39,19 @@ function ring(h: House, count: number, hanging = false) {
   const pieces = h.state().pieces
   const members = pieces.filter(p => p.row === 'row')
   assert.equal(members.length, count)
-  const parent = pieces.find(p => p.id === members[0]!.on)!
+  const parent = pieces.find(p => p.id === members[0]?.on)
+  assert.ok(parent)
   const points = members.map(p => contact(p, parent, hanging))
   const angles = points.map(p => p.angle).sort((a, b) => a - b)
-  angles.push(angles[0]! + 2 * Math.PI)
-  points.forEach(({ y }, i) => {
-    near(y, points[0]!.y)
-    near(angles[i + 1]! - angles[i]!, 2 * Math.PI / count)
-  })
-  return points[0]!.y
+  const [first] = points
+  assert.ok(first && angles[0] !== undefined)
+  let previous = Math.max(...angles) - 2 * Math.PI
+  for (const angle of angles) {
+    near(angle - previous, 2 * Math.PI / count)
+    previous = angle
+  }
+  for (const point of points) near(point.y, first.y)
+  return first.y
 }
 
 test('a cone top add, short top row and implicit ridge each place just the tip sweet', () => {
@@ -60,7 +64,7 @@ test('a cone top add, short top row and implicit ridge each place just the tip s
     const answer = place(castle(), order)
     assert.equal(answer.refused, undefined)
     assert.deepEqual(answer.pieces.map(p => p.pos), [[0, 32, 0]])
-    assert.equal(answer.pieces[0]!.face, 'top')
+    assert.equal(answer.pieces[0]?.face, 'top')
   }
 })
 
@@ -74,12 +78,14 @@ test('cone drips hang from the rim all the way around, including past the tower 
 test('a short icing arc and four side adds follow the local wall and the cone slope', () => {
   const h = castle()
   const [tower, cone] = h.state().pieces
+  assert.ok(tower && cone)
   const arc = place(h, { ...row, on: 'tower', face: 'front', part: 'red icing', along: [[-4, 4], [4, 4]], count: 2 })
   assert.equal(arc.pieces.length, 2)
-  arc.pieces.forEach((p, i) => near(contact(p, tower!).angle, (i ? 4 : -4) / 5))
+  for (const [i, p] of arc.pieces.entries()) near(contact(p, tower).angle, (i ? 4 : -4) / 5)
   for (const [i, face] of (['front', 'right', 'back', 'left'] as const).entries()) {
     const [sweet] = place(h, { op: 'add', id: face, on: 'cone', part: row.part, face, at: [1, 5] }).pieces
-    const { angle, y } = contact(sweet!, cone!)
+    assert.ok(sweet)
+    const { angle, y } = contact(sweet, cone)
     near(y, 5)
     near(Math.cos(angle - i * Math.PI / 2), Math.cos(1 / 3))
   }
@@ -108,10 +114,13 @@ test('a wall 1 cm away, a sweet and the board edge cut out only the blocked memb
     if (obstacle === 'sweet') place(h, { op: 'add', id: 'sweet', on: 'tower', part: row.part, face: 'front', at: [0, 4] })
     const answer = place(h, { ...row, on: 'tower', face: 'front', along: [[-5, 4], [5, 4]], count: 8 })
     assert.ok(answer.pieces.length >= 5 && answer.pieces.length < 8)
-    assert.equal(answer.pieces.length + answer.refused!.length, 8)
-    assert.ok(answer.refused!.every(r => r.by === obstacle))
+    assert.ok(answer.refused)
+    assert.equal(answer.pieces.length + answer.refused.length, 8)
+    assert.ok(answer.refused.every(r => r.by === obstacle))
+    const [tower] = h.state().pieces
+    assert.ok(tower)
     for (const p of answer.pieces) {
-      contact(p, h.state().pieces[0]!)
+      contact(p, tower)
       for (const x of [-1, 1]) for (const z of [-1, 1]) {
         const [dx, , dz] = turned([x, 0, z], p.quat)
         if (obstacle === 'wall') assert.ok(p.pos[2] + dz <= 6.000001)
@@ -128,7 +137,7 @@ test('a ring follows a move and resize, removal and undo after remix', () => {
   const remix = openHouse(before)
   place(remix, { op: 'change', id: 'tower', at: [7, 2], size: [12, 20, 12] }, 3)
   near(ring(remix, 8), 0)
-  assert.deepEqual(remix.state().pieces[1]!.pos, [7, 20, -2])
+  assert.deepEqual(remix.state().pieces[1]?.pos, [7, 20, -2])
   place(remix, { op: 'remove', id: 'tower' }, 4)
   assert.equal(remix.state().pieces.length, 0)
   remix.undo()
@@ -142,7 +151,7 @@ test('an old floating row survives reload and a new ring in the same wish', () =
   const old = structuredClone(before)
   old.wishes.push({ wish: 2, orders: [{ ...row, along: 'ridge' }] })
   for (const [i, x] of [-5, 0, 5].entries()) old.pieces.push({
-    id: 'row.' + (i + 1), part: row.part, on: 'cone', row: 'row', face: 'front', side: 'front',
+    id: `row.${i + 1}`, part: row.part, on: 'cone', row: 'row', face: 'front', side: 'front',
     pos: [x, 32, 7], size: [2, 2, 2], quat: [0, 0, 0, 1],
   })
   const h = openHouse(old)
@@ -157,7 +166,7 @@ test('an old floating row survives reload and a new ring in the same wish', () =
 test('Santa gives the first sweet in face coordinates and the village hides the far side', () => {
   const h = castle()
   place(h, { ...row, face: 'right', along: [[-2, 4], [2, 4]], count: 2 })
-  const line = JSON.parse(house(h.state()).split('\n').at(-1)!)
+  const line = JSON.parse(house(h.state()).split('\n').at(-1) ?? '')
   assert.deepEqual([line.face, line.at, line.row_of], ['right', [-2, 4], 2])
   const village = castle()
   place(village, { ...row, on: 'tower', along: [[-5, 4], [5, 4]], count: 8 })
