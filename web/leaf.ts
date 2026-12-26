@@ -194,7 +194,10 @@ export class LeafView implements Leaf {
     const button = (text: string, run: () => void, more = '') => make('button', { type: 'button', class: `link ${more}`, click: run }, text)
     const kids = this.busy
       ? [make('p'), button(SANTA.stop, () => this.onStop(), 'red')]
-      : [this.pieces ? button(SANTA.setOut, () => this.onSetOut(), 'red') : null, this.pieces ? button(SANTA.newBoard, () => this.onFresh()) : null, this.canGoBack() ? button(SANTA.putBack, () => this.onBack()) : null].filter((k) => k !== null)
+      : this.pieces
+        ? [button(SANTA.setOut, () => this.onSetOut(), 'red'), button(SANTA.newBoard, () => this.onFresh())]
+        : []
+    if (this.canGoBack()) kids.push(button(SANTA.putBack, () => this.onBack()))
     const focused = this.aside.contains(document.activeElement)
     this.aside.replaceChildren(...kids)
     this.aside.hidden = !kids.length

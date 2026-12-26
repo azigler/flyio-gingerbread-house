@@ -217,7 +217,14 @@ for (const [name, [width, height, touch]] of Object.entries(sizes)) {
   await page.waitForFunction(() => document.querySelector('#village')?.hasAttribute('hidden'))
   await page.waitForTimeout(900)
   await shot('12-brought')
-  assert.ok(await page.getByRole('button', { name: 'Bring back the house I had before' }).isVisible())
+  const back = page.getByRole('button', { name: 'Bring back the house I had before' })
+  assert.ok(await back.isVisible())
+  await page.getByRole('button', { name: 'Start on a fresh board' }).click()
+  await page.getByText('I’ve put your other house', { exact: false }).waitFor()
+  assert.ok(await back.isVisible())
+  await back.click()
+  await page.getByText('There we are, I had it in the cupboard', { exact: false }).waitFor()
+  await rest()
 
   // The second finger cannot release the first one.
   const talk = page.locator('#talk')
