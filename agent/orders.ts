@@ -8,10 +8,11 @@ export function unsafe(text: string) {
 // The kitchen decides geometry. Keep unrelated model output off the wire and out of saved wishes.
 const fields = ['part', 'on', 'face', 'at', 'turn', 'size', 'material', 'text']
 const keys = new Map([
-    ['undo', []], ['clear', []], ['show', ['id']], ['remove', ['id']],
-    ['add', ['id', ...fields]], ['change', ['id', ...fields]],
-    ['row', ['id', 'part', 'on', 'face', 'size', 'material', 'turn', 'along', 'count', 'gap']],
-  ])
+  ['undo', []], ['clear', []], ['show', ['id']], ['remove', ['id']],
+  ['add', ['id', ...fields]], ['change', ['id', ...fields]],
+  ['row', ['id', 'part', 'on', 'face', 'size', 'material', 'turn', 'along', 'count', 'gap']],
+])
+
 function vector(value: unknown, length: number) {
   return Array.isArray(value) && value.length === length && value.every(Number.isFinite)
 }
@@ -41,16 +42,35 @@ function order(line: string): Order {
 export async function readOrders(stream: AsyncIterable<string>, speak: (s: string) => void,
   apply: (o: Order) => void, repair = false) {
   let buffer = '', spoken = '', count = 0
-  let orders = repair, broken = false
+  let orders = repair, broken = false, sent = 0
+  // Screen complete sentences before speaking. A period in Mrs. Claus isn't a pause.
+  function speech(line: string, final: boolean) {
+    if (line.length > 600 || unsafe(line) || /^(?:[{[\-*#]|\d+[.)])|\x60|\b[a-z]+-[a-z]+-[a-z.\d]+\b/.test(line)) {
+      broken = true
+      return
+    }
+    const ends = [...line.matchAll(/(?<!\bMrs?)(?<!\bDr)[.!?]+(?=\s|$)/gi)]
+    const first = ends[0], second = ends[1]
+    if (second && line.slice(second.index + second[0].length).trim()) {
+      broken = true
+      return
+    }
+    if (final && !/\p{L}/u.test(line)) { broken = true; return }
+    if (!sent && first && first.index + first[0].length < line.length) {
+      sent = first.index + first[0].length
+      speak(line.slice(0, sent))
+    }
+    if (final && sent < line.length) speak(line.slice(sent))
+  }
   function parse(line: string) {
     if (!line || broken) return
     if (!orders) {
       if (line === '---' && spoken) {
         orders = true
-        speak(spoken)
+        speech(spoken, true)
         return
       }
-      if (spoken || line.length > 600 || unsafe(line) || !/[\p{L}]/u.test(line) || /^[{[\-*#]/.test(line)) {
+      if (spoken) {
         broken = true
         return
       }
@@ -71,6 +91,7 @@ export async function readOrders(stream: AsyncIterable<string>, speak: (s: strin
     buffer = lines.pop()!
     if (buffer.length > 4096) broken = true
     for (const line of lines) parse(line.trim())
+    if (!orders && !spoken && !broken) speech(buffer.trimStart(), false)
   }
   parse(buffer.trim())
   if (broken || !orders) throw Error('Incomplete answer')
