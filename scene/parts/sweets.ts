@@ -148,3 +148,136 @@ export function applyGroup2({ register, candy, icing }: PartTools) {
     material: candy,
   })
 }
+
+function knot() {
+  // One path crosses at the center to form the three openings. Height at
+  // each crossing gives the strand space to go under the next pass.
+  const shape = piping([
+    [-0.26, 0.64, -0.22], [-0.07, 0.61, 0.04], [0.13, 0.64, 0.28], [0.32, 0.56, 0.38],
+    [0.43, 0.45, 0.21], [0.43, 0.43, -0.13], [0.27, 0.40, -0.36], [0, 0.36, -0.39],
+    [-0.28, 0.42, -0.35], [-0.43, 0.47, -0.12], [-0.43, 0.49, 0.22], [-0.29, 0.53, 0.38],
+    [-0.11, 0.50, 0.27], [0.08, 0.52, 0.04], [0.28, 0.65, -0.22],
+  ], 0.058, 0, 1.06, 24, 5)
+  const position = shape.getAttribute('position')
+  // Crossings remain low enough for a soft biscuit lying flat.
+  for (let i = 0; i < position.count; i++) {
+    position.setY(i, (position.getY(i) - 0.305) * 2.25)
+  }
+  shape.computeVertexNormals()
+  return pigmented(shape, (_x, y) => y > 0.55 ? '#b87545' : y > 0.23 ? '#a45b34' : '#814127', 0.09)
+}
+
+function candyButton() {
+  const tablet = lathe([[0, 0], [0.36, 0], [0.49, 0.26], [0.50, 0.64], [0.39, 0.94], [0, 1]], 12)
+  return merged([
+    pigmented(tablet, (_x, y) => y > 0.63 ? '#db5656' : '#a33349', 0.07),
+    ...[-0.14, 0.14].map(x => pigmented(blob(x, 0.97, 0.05, 0.058, 0.029, 0.064, 6), '#843146')),
+  ])
+}
+
+function cinnamonStick() {
+  const bark = new THREE.CylinderGeometry(0.46, 0.49, 0.985, 10, 1, true).translate(0, 0.493, 0)
+  const roll: [number, number, number][] = []
+  for (let step = 0; step <= 12; step++) {
+    const angle = step * 0.78
+    const radius = 0.45 - step * 0.028
+    roll.push([Math.cos(angle) * radius, 0.984 - step * 0.002, Math.sin(angle) * radius])
+  }
+  return merged([
+    pigmented(bark, (_x, _y, _z, u) => Math.cos(u * Math.PI * 8) > 0.35 ? '#79402a' : '#a15e37', 0.11),
+    pigmented(new THREE.CircleGeometry(0.45, 10).rotateX(-Math.PI / 2).translate(0, 0.966, 0), '#593023'),
+    pigmented(new THREE.CircleGeometry(0.49, 10).rotateX(Math.PI / 2), '#623421'),
+    pigmented(piping(roll, 0.047, 0, 1, 13, 4).translate(0, -0.032, 0), '#c07e48', 0.1),
+    pigmented(piping([
+      [-0.25, 0.03, 0.41], [-0.27, 0.23, 0.40], [-0.20, 0.59, 0.435], [-0.23, 0.97, 0.412],
+    ], 0.053, 0, 1, 5, 4), '#673521', 0.09),
+  ])
+}
+
+function licoriceTwist() {
+  const twist = merged([0, 1, 2].map(strand => {
+    const helix: [number, number, number][] = []
+    for (let step = 0; step <= 15; step++) {
+      const fraction = step / 15
+      const theta = fraction * Math.PI * 3.4 + strand * Math.PI * 2 / 3
+      const radius = 0.29 * Math.min(1, 0.52 + fraction * 6, 0.58 + (1 - fraction) * 6)
+      helix.push([Math.cos(theta) * radius, 0.085 + fraction * 0.86, Math.sin(theta) * radius])
+    }
+    const rope = piping(helix, 0.207, 0, 1, 14, 4)
+    return pigmented(rope, (_x, y) => {
+      if (y < 0.15) return '#442233'
+      return strand === 1 ? '#793d52' : '#51253d'
+    }, 0.11)
+  }))
+  twist.computeBoundingBox()
+  const bounds = twist.boundingBox!
+  return twist.translate(0, -bounds.min.y, 0).scale(1, 1 / (bounds.max.y - bounds.min.y), 1)
+}
+
+function marshmallow() {
+  const pillow = new THREE.BoxGeometry(1, 1, 1, 5, 5, 5)
+  const position = pillow.getAttribute('position')
+  const normal = pillow.getAttribute('normal')
+  const center = new THREE.Vector3()
+  const vector = new THREE.Vector3()
+  for (let i = 0; i < position.count; i++) {
+    vector.fromBufferAttribute(position, i)
+    center.copy(vector).clampScalar(-0.30, 0.30)
+    vector.sub(center).normalize()
+    normal.setXYZ(i, vector.x, vector.y, vector.z)
+    vector.multiplyScalar(0.197).add(center)
+    position.setXYZ(i, vector.x * (1 + 0.06 * vector.y), vector.y + 0.5, vector.z)
+  }
+  return pigmented(pillow, (_x, y) => y < 0.14 ? '#e7bdac' : y < 0.5 ? '#fae3d4' : '#fff2e1', 0.05)
+}
+
+function curls() {
+  const scroll = (direction: number) => {
+    const points: [number, number, number][] = []
+    for (let step = 0; step <= 10; step++) {
+      const t = step / 10
+      const theta = -0.43 + t * Math.PI * 1.91
+      const radius = 0.22 - t * 0.18
+      const x = direction * (0.245 + radius * Math.cos(theta))
+      points.push([x, 0.53 + radius * 1.84 * Math.sin(theta), 0.16 + 0.045 * Math.cos(theta)])
+    }
+    return pigmented(piping(points, 0.048, 0, 2.2, 12, 5), ivory, 0.08)
+  }
+  return merged([scroll(-1), scroll(1), pigmented(piping([
+    [-0.47, 0.33, 0.05], [-0.23, 0.15, 0.052], [0.02, 0.25, 0.04], [0.22, 0.15, 0.06], [0.47, 0.37, 0.08],
+  ], 0.052, 0, 2.8, 8, 5), '#f1d2b8', 0.10)])
+}
+
+function loops() {
+  const points: [number, number, number][] = []
+  for (let sample = 0; sample <= 24; sample++) {
+    const t = sample / 24
+    const phase = t * 6 * Math.PI
+    points.push([0.92 * t - 0.46 + 0.080 * Math.sin(phase), 0.48 - 0.36 * Math.cos(phase), 0.062 * Math.sin(phase)])
+  }
+  return pigmented(piping(points, 0.041, 0, 3.15, 24, 5), '#ffe4bc', 0.08)
+}
+
+function redIcing() {
+  return pigmented(piping([
+    [-0.45, 0.25, 0.025], [-0.37, 0.65, 0.052], [-0.25, 0.60, 0.029],
+    [-0.13, 0.26, 0.015], [0.00, 0.24, 0.044], [0.12, 0.65, 0.047],
+    [0.24, 0.67, 0.053], [0.38, 0.33, 0.018], [0.45, 0.24, 0.09],
+  ], 0.056, 0, 5.2, 13, 5), (_x, y) => y < 0.30 ? '#ad273d' : '#d94b55', 0.09)
+}
+
+export function applyGroup3({ register, candy, icing }: PartTools) {
+  const pretzel = knot()
+  register('pretzel', { geometry: pretzel, material: icing })
+  const fence = [-.325, 0, .325].map((x, i) => pretzel.clone()
+    .rotateX(-Math.PI / 2).scale(.36, .93, .77).rotateZ(i === 1 ? .08 : -.045)
+    .translate(x, .457 + .012 * (i % 2), .35))
+  register('pretzel fence', { geometry: merged(fence), material: icing })
+  register('candy buttons', { geometry: candyButton(), material: candy })
+  register('cinnamon stick', { geometry: cinnamonStick(), material: icing })
+  register('licorice twist', { geometry: licoriceTwist(), material: candy })
+  register('marshmallow', { geometry: marshmallow(), material: icing })
+  register('curls', { geometry: curls(), material: icing })
+  register('red icing', { geometry: redIcing(), material: icing })
+  register('loops', { geometry: loops(), material: icing })
+}

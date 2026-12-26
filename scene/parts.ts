@@ -4,9 +4,9 @@ import type { PartGroup } from '../rules/parts.ts'
 import { mouse, snowman } from './parts/figures.ts'
 import { arched, blob, merged, outline, pigmented, piping, plate, rounded } from './parts/geometry.ts'
 import type { PartMesh, PartTools, Pigment } from './parts/geometry.ts'
-import { group1Lights, group2Lights } from './parts/lights.ts'
-import { applyGroup1 as group1Structures, applyGroup2 as group2Structures } from './parts/structures.ts'
-import { applyGroup1 as group1Sweets, applyGroup2 as group2Sweets } from './parts/sweets.ts'
+import { group1Lights, group2Lights, hearthGlow } from './parts/lights.ts'
+import { applyGroup1 as group1Structures, applyGroup2 as group2Structures, applyGroup3 as group3Structures } from './parts/structures.ts'
+import { applyGroup1 as group1Sweets, applyGroup2 as group2Sweets, applyGroup3 as group3Sweets } from './parts/sweets.ts'
 
 export type { PartMesh } from './parts/geometry.ts'
 
@@ -270,43 +270,49 @@ export function createParts() {
   }
   register('candy cane', { geometry: cane, material: caneGlaze })
 
-  const pine: THREE.BufferGeometry[] = [
-    pigmented(new THREE.CylinderGeometry(0.085, 0.11, 0.155, 8).translate(0, 0.0775, 0), '#7a4a32', 0.13),
-  ]
-  for (let tier = 0; tier < 6; tier++) {
-    const vertices: number[] = []
-    const uvs: number[] = []
-    const indices: number[] = []
-    const radius = 0.49 - tier * 0.067
-    const y = 0.107 + tier * 0.136
-    const sectors = 18
-    const rings: [number, number][] = [[0.16, 0], [0.99, 0.029], [0.78, 0.084], [0.35, 0.178], [0.065, tier === 5 ? 0.212 : 0.238]]
-    for (let ring = 0; ring < rings.length; ring++) {
-      const [r, rise] = rings[ring] ?? [0, 0]
-      for (let sector = 0; sector <= sectors; sector++) {
-        const theta = sector / sectors * Math.PI * 2 + tier * 0.27
-        const branch = radius * r * (0.89 + Math.cos(theta * 9 + tier * 4) * 0.106 + 0.033 * Math.cos(theta * 3))
-        vertices.push(Math.cos(theta) * branch, y + rise + Math.cos(theta * 9) * 0.011 * r, Math.sin(theta) * branch)
-        uvs.push(sector / sectors, ring / (rings.length - 1))
-        if (ring < rings.length - 1 && sector < sectors) {
-          const a = ring * (sectors + 1) + sector
-          const b = a + sectors + 1
-          indices.push(a, b, a + 1, b, b + 1, a + 1)
+  function tree(snowy: boolean) {
+    const pine: THREE.BufferGeometry[] = [
+      pigmented(new THREE.CylinderGeometry(0.085, 0.11, 0.155, 8).translate(0, 0.0775, 0), '#7a4a32', 0.13),
+    ]
+    const tiers = snowy ? 6 : 5
+    for (let tier = 0; tier < tiers; tier++) {
+      const vertices: number[] = []
+      const uvs: number[] = []
+      const indices: number[] = []
+      const radius = 0.49 - tier * 0.067
+      const y = 0.107 + tier * (snowy ? 0.136 : 0.163)
+      const sectors = snowy ? 18 : 14
+      const rings: [number, number][] = [[0.16, 0], [0.99, 0.029], [0.78, 0.084], [0.35, 0.178], [0.065, tier === tiers - 1 ? (snowy ? 0.212 : 0.241) : 0.238]]
+      for (let ring = 0; ring < rings.length; ring++) {
+        const [r, rise] = rings[ring] ?? [0, 0]
+        for (let sector = 0; sector <= sectors; sector++) {
+          const theta = sector / sectors * Math.PI * 2 + tier * 0.27
+          const branch = radius * r * (0.89 + Math.cos(theta * (snowy ? 9 : 7) + tier * 4) * 0.106 + 0.033 * Math.cos(theta * 3))
+          vertices.push(Math.cos(theta) * branch, y + rise + Math.cos(theta * (snowy ? 9 : 7)) * 0.011 * r, Math.sin(theta) * branch)
+          uvs.push(sector / sectors, ring / (rings.length - 1))
+          if (ring < rings.length - 1 && sector < sectors) {
+            const a = ring * (sectors + 1) + sector
+            const b = a + sectors + 1
+            indices.push(a, b, a + 1, b, b + 1, a + 1)
+          }
         }
       }
+      const geometry = new THREE.BufferGeometry().setIndex(indices)
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
+      geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+      geometry.computeVertexNormals()
+      pine.push(pigmented(geometry, (x, height, z, u) => {
+        const rise = height - y
+        const snow = Math.sin(u * 36 + tier * 4) * 0.038 + Math.cos(u * 18) * 0.018
+        if (!snowy) return rise < .045 ? '#24463a' : rise > .129 ? '#628154' : '#41674c'
+        return rise + snow > 0.13 || (rise > 0.045 && (x + z) < -0.35)
+          ? '#e8e4da' : rise < 0.033 ? '#25473d' : '#537659'
+      }, 0.16))
     }
-    const geometry = new THREE.BufferGeometry().setIndex(indices)
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
-    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
-    geometry.computeVertexNormals()
-    pine.push(pigmented(geometry, (x, height, z, u) => {
-      const rise = height - y
-      const snow = Math.sin(u * 36 + tier * 4) * 0.038 + Math.cos(u * 18) * 0.018
-      return rise + snow > 0.13 || (rise > 0.045 && (x + z) < -0.35)
-        ? '#e8e4da' : rise < 0.033 ? '#25473d' : '#537659'
-    }, 0.16))
+    return merged(pine)
   }
-  register('snowy tree', { geometry: merged(pine), material: icing })
+  register('snowy tree', { geometry: tree(true), material: icing })
+  register('pine tree', { geometry: tree(false), material: icing })
 
   const baker = new THREE.Shape()
     .moveTo(-0.151, 0.625)
@@ -328,8 +334,10 @@ export function createParts() {
     material: biscuit,
   }, {
     geometry: merged([
-      pigmented(blob(-0.114, 0.795, 0.384, 0.052, 0.033, 0.052), '#3a231e'),
-      pigmented(blob(0.125, 0.786, 0.384, 0.046, 0.035, 0.052), '#3a231e'),
+      pigmented(blob(-0.114, 0.795, 0.372, 0.067, 0.044, 0.058), '#f5d8b9'),
+      pigmented(blob(-0.114, 0.795, 0.415, 0.042, 0.027, 0.032), '#3a231e'),
+      pigmented(blob(0.125, 0.786, 0.372, 0.063, 0.046, 0.058), '#f5d8b9'),
+      pigmented(blob(0.125, 0.786, 0.415, 0.039, 0.029, 0.031), '#3a231e'),
       pigmented(piping([[-0.103, 0.723, 0], [-0.025, 0.692, 0], [0.059, 0.695, 0], [0.135, 0.73, 0]], 0.024, 0.402, 2.2, 10), '#ffead2', 0.10),
       pigmented(piping([[-0.19, 0.875, 0], [-0.105, 0.91, 0], [-0.010, 0.928, 0], [0.078, 0.904, 0], [0.152, 0.918, 0]], 0.021, 0.356, 2.1, 13), cream, 0.10),
       pigmented(piping([[-0.415, 0.508, 0], [-0.384, 0.545, 0], [-0.402, 0.579, 0]], 0.018, 0.378, 2.1, 8), cream, 0.10),
@@ -351,6 +359,9 @@ export function createParts() {
   const flame = group2Lights(pantry)
   group2Structures(pantry)
   group2Sweets(pantry)
+  group3Structures(pantry)
+  group3Sweets(pantry)
+  hearthGlow(pantry)
 
   const aliases = new Map([
     ['wall', 'plain wall'],

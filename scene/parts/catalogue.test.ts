@@ -24,6 +24,8 @@ test('pantry shapes', t => {
       const missing = Object.keys(PARTS).filter(name => !parts.keys.includes(name))
       t.diagnostic(`Parts using the neutral sweet (${missing.length}): ${missing.join(', ') || 'none'}`)
       assert.deepEqual(parts.missing, missing)
+      assert.notEqual(parts.prototype('future candy'), parts.prototype('plain wall'))
+      assert.equal(parts.prototype('future candy'), parts.prototype('another future candy'))
       assert(parts.keys.includes('plain wall'), 'the test sees the wall prototype')
       assert.equal(parts.prototype('wall'), parts.prototype('plain wall'))
       assert.equal(parts.prototype('mouse'), parts.prototype('mouse, red scarf'))
@@ -47,6 +49,7 @@ test('pantry shapes', t => {
         assert(footprint.every(value => value > 0 && value < 1.71), `${name} is the size of a small sweet`)
         assert(Math.abs(bounds.min.y) < 1e-6, `${name} rests on its foot`)
       }
+      assert.deepEqual(missing, [], 'every pantry entry has an authored shape')
     } finally {
       parts.dispose()
     }

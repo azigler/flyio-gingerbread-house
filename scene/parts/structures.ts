@@ -276,3 +276,38 @@ export function applyGroup2({ register, icing, biscuit }: PartTools) {
   register('waffle cone', { geometry: waffleCone(), material: biscuit })
   register('barn door', { geometry: barnDoor(), material: icing })
 }
+
+export function applyGroup3({ register, biscuit, candy }: PartTools) {
+  const stairs = outline([
+    [-.487, .014], [.486, .014], [.486, .572], [.373, .572], [.373, .672],
+    [.251, .672], [.251, .77], [.136, .77], [.136, .875], [.068, .875],
+    [.068, .987], [-.071, .987], [-.071, .88], [-.149, .88], [-.149, .772],
+    [-.265, .772], [-.265, .677], [-.375, .677], [-.375, .576], [-.486, .576],
+  ])
+  register('stepped front', {
+    geometry: pigmented(plate(stairs, 1, 0, .013, .12, 1),
+      (_x, _y, z) => Math.abs(z) > .45 ? '#b97146' : '#9d512b', .13, true),
+    material: biscuit,
+  })
+
+  const colors = ['#c44256', '#ebad42', '#88a947', '#8755a7', '#427f95']
+  const tiles = [roofBase('#b0754f', .22)]
+  for (let row = 0; row < 5; row++) {
+    for (let column = 0; column < 5; column++) {
+      const color = colors[(column * 3 + row * 2) % colors.length]!
+      const x = (column - 2) * .194 + Math.cos(row * 4 + column) * .006
+      const y = (row + .5) * .198 + Math.sin(column * 4 + row) * .008
+      const edge: Point[] = Array.from({ length: 8 }, (_, sector) => {
+        const angle = sector * Math.PI / 4
+        return [x + Math.cos(angle) * .075, y + Math.sin(angle) * .068, .222]
+      })
+      const top: Point = [x + .006, y - .005, .46]
+      const faces: Point[] = []
+      for (let sector = 0; sector < edge.length; sector++) {
+        faces.push(edge[sector]!, edge[(sector + 1) % edge.length]!, top)
+      }
+      tiles.push(pigmented(triangles(faces), color, .09))
+    }
+  }
+  register('candy button tiles', { geometry: merged(tiles), material: candy })
+}

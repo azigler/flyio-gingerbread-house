@@ -4,7 +4,7 @@ import type { Scene } from './types.ts'
 import { createCocoa } from './cocoa.ts'
 import { CONTACT_LAYER, createContact } from './contact.ts'
 import { createParts } from './parts.ts'
-import type { PartMesh } from './parts.ts'
+import { createPartBatches } from './parts/batches.ts'
 import { createPowder } from './powder.ts'
 import { CLOTH_Y, createStage } from './stage.ts'
 
@@ -82,9 +82,8 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   const airborne = new Map<string, Flight>()
   const queue: { at: number; run: (when: number) => void }[] = []
   const turns: { id: string; drop: number; side: Side; at: number }[] = []
-  const batches = new Map<readonly PartMesh[], THREE.InstancedMesh[]>()
+  const batches = createPartBatches(stage.board, CONTACT_LAYER, parts.prototype, materialTint)
   const samples: Sample[] = []
-  const matrix = new THREE.Matrix4()
   const position = new THREE.Vector3()
   const scale = new THREE.Vector3()
   const quat = new THREE.Quaternion()
@@ -122,42 +121,6 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     const duration = Math.max(.76, Math.abs(delta) / 1.52)
     rotation = { from, to: from + delta, at, duration }
     shown = to
-  }
-
-  function refreshBatches() {
-    for (const meshes of batches.values()) for (const mesh of meshes) mesh.count = 0
-    for (const piece of landed.values()) {
-      const definition = parts.prototype(piece.part)
-      let batch = batches.get(definition)
-      if (!batch) {
-        batch = definition.map(({ geometry, material }) => {
-          const mesh = new THREE.InstancedMesh(geometry, material, 256)
-          mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-          mesh.count = 0
-          mesh.castShadow = mesh.receiveShadow = true
-          mesh.frustumCulled = false
-          mesh.layers.enable(CONTACT_LAYER)
-          stage.board.add(mesh)
-          return mesh
-        })
-        batches.set(definition, batch)
-      }
-      matrix.compose(position.fromArray(piece.pos), quat.fromArray(piece.quat), scale.fromArray(piece.size))
-      tint.set(materialTint(piece.material))
-      for (const mesh of batch) {
-        mesh.setColorAt(mesh.count, tint)
-        mesh.setMatrixAt(mesh.count++, matrix)
-      }
-    }
-    for (const meshes of batches.values()) {
-      for (const mesh of meshes) {
-        mesh.visible = mesh.count > 0
-        if (mesh.count) {
-          mesh.instanceMatrix.needsUpdate = true
-          if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
-        }
-      }
-    }
   }
 
   function modelFor(piece: Piece, ghost = false) {
@@ -329,7 +292,6 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     bump = undefined
     landed.clear()
     for (const [id, piece] of desired) landed.set(id, piece)
-    refreshBatches()
     contactDirty = true
     stage.key.shadow.needsUpdate = true
   }
@@ -423,7 +385,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
       stage.board.rotation.y = angle
       keyMoves = true
     }
-    if (contactDirty) refreshBatches()
+    if (contactDirty) batches.update(landed.values())
     if (keyMoves || contactDirty) stage.key.shadow.needsUpdate = true
     parts.update(time)
     stage.update(time)
@@ -541,7 +503,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
       canvas.removeEventListener('webglcontextrestored', restore)
       if (window.scene === api) delete window.scene
       for (const id of airborne.keys()) finish(id)
-      for (const meshes of batches.values()) for (const mesh of meshes) mesh.dispose()
+      batches.dispose()
       nudge.geometry.dispose()
       ghostTint.dispose()
       ghostMaterial.dispose()

@@ -101,3 +101,19 @@ export function group2Lights({ register, icing, glow }: PartTools) {
   })
   return flame
 }
+
+export function hearthGlow({ register, icing, glow }: PartTools) {
+  const coal = [
+    pigmented(blob(-.25, .17, .15, .24, .17, .2, 7), '#604038', .23),
+    pigmented(blob(.23, .14, -.04, .25, .14, .23, 7), '#573936', .20),
+    pigmented(blob(-.07, .18, -.22, .25, .18, .23, 7), '#735145', .24),
+  ]
+  const tongues = [
+    pigmented(blob(-.2, .36, 0, .139, .3, .136, 7).rotateZ(.15), '#e17d38', .12),
+    pigmented(blob(.04, .538, .018, .163, .425, .191, 8).rotateZ(-.12), '#efab48', .12),
+    pigmented(blob(.222, .34, .092, .122, .265, .122, 6).rotateZ(-.18), '#ec8d37', .12),
+  ]
+  register('hearth glow', { geometry: merged(coal), material: icing }, {
+    geometry: merged(tongues), material: glow,
+  })
+}
