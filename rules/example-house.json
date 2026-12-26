@@ -1,0 +1,32 @@
+{
+  "about": "Twelve orders and their answers, worked out by hand. The rules may find better numbers; then this file changes, not the rules.",
+  "wish": 1,
+  "orders": [
+    {"op": "add", "id": "front", "part": "gable wall", "on": "board", "face": "top", "at": [0, -9], "turn": 0, "size": [24, 28, 1]},
+    {"op": "add", "id": "back", "part": "gable wall", "on": "board", "face": "top", "at": [0, 9], "turn": 180, "size": [24, 28, 1]},
+    {"op": "add", "id": "left", "part": "plain wall", "on": "board", "face": "top", "at": [-12, 0], "turn": 90, "size": [18, 16, 1]},
+    {"op": "add", "id": "right", "part": "plain wall", "on": "board", "face": "top", "at": [12, 0], "turn": 270, "size": [18, 16, 1]},
+    {"op": "add", "id": "left-roof", "part": "ginger shingles", "on": "left", "face": "top", "at": [0, 16], "turn": 90, "size": [20, 18, 1]},
+    {"op": "add", "id": "right-roof", "part": "ginger shingles", "on": "right", "face": "top", "at": [0, 16], "turn": 270, "size": [20, 18, 1]},
+    {"op": "add", "id": "front-door", "part": "arched door", "on": "front", "face": "front", "at": [0, 0], "turn": 0, "size": [5, 9, 1]},
+    {"op": "add", "id": "front-window-left", "part": "sugar window", "on": "front", "face": "front", "at": [-7, 6], "turn": 0, "size": [4, 5, 1]},
+    {"op": "add", "id": "front-window-right", "part": "sugar window", "on": "front", "face": "front", "at": [7, 6], "turn": 0, "size": [4, 5, 1]},
+    {"op": "row", "id": "ridge-gumdrops", "part": ["lemon gumdrop", "cherry gumdrop"], "on": "left-roof", "along": "ridge", "gap": 3},
+    {"op": "add", "id": "snowman", "part": "snowman", "on": "board", "face": "top", "at": [12, -18], "turn": 0, "size": 1},
+    {"op": "add", "id": "tip", "part": "waffle cone", "on": "left-roof", "face": "top", "at": [0, 8]}
+  ],
+  "answers": [
+    {"status": "placed", "op": "add", "id": "front", "pieces": [{"id": "front", "part": "gable wall", "on": "board", "face": "top", "pos": [0.0, 0.0, 9.0], "quat": [0.0, 0.0, 0.0, 1.0], "size": [24, 28, 1], "side": "front"}], "moved": [], "gone": []},
+    {"status": "placed", "op": "add", "id": "back", "pieces": [{"id": "back", "part": "gable wall", "on": "board", "face": "top", "pos": [0.0, 0.0, -9.0], "quat": [0.0, -1.0, 0.0, 0.0], "size": [24, 28, 1], "side": "back"}], "moved": [], "gone": []},
+    {"status": "placed", "op": "add", "id": "left", "pieces": [{"id": "left", "part": "plain wall", "on": "board", "face": "top", "pos": [-12.0, 0.0, 0.0], "quat": [0.0, -0.7071, 0.0, 0.7071], "size": [18, 16, 1], "side": "left"}], "moved": [], "gone": []},
+    {"status": "placed", "op": "add", "id": "right", "pieces": [{"id": "right", "part": "plain wall", "on": "board", "face": "top", "pos": [12.0, 0.0, 0.0], "quat": [0.0, -0.7071, 0.0, -0.7071], "size": [18, 16, 1], "side": "right"}], "moved": [], "gone": []},
+    {"status": "placed", "op": "add", "id": "left-roof", "pieces": [{"id": "left-roof", "part": "ginger shingles", "on": "left", "face": "top", "pos": [-13.5, 14.5, 0.0], "quat": [-0.2706, -0.6533, -0.2706, 0.6533], "size": [20, 19.09, 1], "side": "left"}], "moved": [], "gone": []},
+    {"status": "placed", "op": "add", "id": "right-roof", "pieces": [{"id": "right-roof", "part": "ginger shingles", "on": "right", "face": "top", "pos": [13.5, 14.5, 0.0], "quat": [0.2706, -0.6533, -0.2706, -0.6533], "size": [20, 19.09, 1], "side": "right"}], "moved": [], "gone": []},
+    {"status": "placed", "op": "add", "id": "front-door", "pieces": [{"id": "front-door", "part": "arched door", "on": "front", "face": "front", "pos": [0.0, 0.0, 9.5], "quat": [0.0, 0.0, 0.0, 1.0], "size": [5, 9, 1], "side": "front"}], "moved": [], "gone": []},
+    {"status": "placed", "op": "add", "id": "front-window-left", "pieces": [{"id": "front-window-left", "part": "sugar window", "on": "front", "face": "front", "pos": [-7.0, 6.0, 9.5], "quat": [0.0, 0.0, 0.0, 1.0], "size": [4, 5, 1], "side": "front"}], "moved": [], "gone": []},
+    {"status": "placed", "op": "add", "id": "front-window-right", "pieces": [{"id": "front-window-right", "part": "sugar window", "on": "front", "face": "front", "pos": [7.0, 6.0, 9.5], "quat": [0.0, 0.0, 0.0, 1.0], "size": [4, 5, 1], "side": "front"}], "moved": [], "gone": []},
+    {"status": "placed", "op": "row", "id": "ridge-gumdrops", "pieces": [{"id": "ridge-gumdrops.1", "row": "ridge-gumdrops", "part": "lemon gumdrop", "on": "left-roof", "face": "top", "pos": [0.0, 28.0, 9.0], "quat": [0.0, 0.0, 0.0, 1.0], "size": [2, 2, 2], "side": "left"}, {"id": "ridge-gumdrops.2", "row": "ridge-gumdrops", "part": "cherry gumdrop", "on": "left-roof", "face": "top", "pos": [0.0, 28.0, 6.0], "quat": [0.0, 0.0, 0.0, 1.0], "size": [2, 2, 2], "side": "left"}, {"id": "ridge-gumdrops.3", "row": "ridge-gumdrops", "part": "lemon gumdrop", "on": "left-roof", "face": "top", "pos": [0.0, 28.0, 3.0], "quat": [0.0, 0.0, 0.0, 1.0], "size": [2, 2, 2], "side": "left"}, {"id": "ridge-gumdrops.4", "row": "ridge-gumdrops", "part": "cherry gumdrop", "on": "left-roof", "face": "top", "pos": [0.0, 28.0, 0.0], "quat": [0.0, 0.0, 0.0, 1.0], "size": [2, 2, 2], "side": "left"}, {"id": "ridge-gumdrops.5", "row": "ridge-gumdrops", "part": "lemon gumdrop", "on": "left-roof", "face": "top", "pos": [0.0, 28.0, -3.0], "quat": [0.0, 0.0, 0.0, 1.0], "size": [2, 2, 2], "side": "left"}, {"id": "ridge-gumdrops.6", "row": "ridge-gumdrops", "part": "cherry gumdrop", "on": "left-roof", "face": "top", "pos": [0.0, 28.0, -6.0], "quat": [0.0, 0.0, 0.0, 1.0], "size": [2, 2, 2], "side": "left"}, {"id": "ridge-gumdrops.7", "row": "ridge-gumdrops", "part": "lemon gumdrop", "on": "left-roof", "face": "top", "pos": [0.0, 28.0, -9.0], "quat": [0.0, 0.0, 0.0, 1.0], "size": [2, 2, 2], "side": "left"}], "moved": [], "gone": []},
+    {"status": "placed", "op": "add", "id": "snowman", "pieces": [{"id": "snowman", "part": "snowman", "on": "board", "face": "top", "pos": [12.0, 0.0, 18.0], "quat": [0.0, 0.0, 0.0, 1.0], "size": [6, 10, 6], "side": "front"}], "moved": [], "gone": []},
+    {"status": "refused", "op": "add", "id": "tip", "why": "wrong_roof", "by": "left-roof"}
+  ]
+}
