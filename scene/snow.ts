@@ -186,11 +186,17 @@ function softenSnowShadows(material: THREE.MeshStandardMaterial) {
           if (any(lessThan(coord.xy, vec2(0.0))) ||
               any(greaterThan(coord.xy, vec2(1.0))) || coord.z > 1.0) return 1.0;
           vec2 stepSize = radius * 2.8 / mapSize;
+          // Turn the taps per pixel so fine roof detail cannot line up with
+          // a row of samples and reappear as a repeating edge.
+          float angle = PI2 * interleavedGradientNoise(gl_FragCoord.xy);
+          float cosine = cos(angle);
+          float sine = sin(angle);
+          mat2 rotateTap = mat2(cosine, sine, -sine, cosine);
           float sum = 0.0;
           for (int row = 0; row < 4; row++) {
             for (int col = 0; col < 4; col++) {
               vec2 cell = vec2(float(col), float(row)) - 1.5;
-              vec2 offset = mat2(.96, .28, -.28, .96) * cell;
+              vec2 offset = rotateTap * cell;
               vec2 weight = vec2(1.0) - abs(cell) * .35;
               sum += texture(depthMap, vec3(coord.xy + offset * stepSize, coord.z)) * weight.x * weight.y;
             }
