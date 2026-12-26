@@ -427,3 +427,32 @@ test('village pagination has a stable cursor and our own houses stay visible', a
   assert.equal(last.houses[0].id, entries[0]!.id)
   assert.equal(last.next, undefined)
 })
+
+test('a wish from another address cannot pass an earlier wish waiting for this house', async () => {
+  const hold = suspended(fakeReply)
+  const seen: string[] = []
+  const { call, create } = kitchen((...args) => {
+    const messages = JSON.parse(String(args[1])).messages
+    seen.push(JSON.parse(messages.at(-1).content).visitor)
+    return hold.gateway(...args)
+  })
+  const one = await create(), two = await create()
+  const a = await call(one + '/say', { text: 'first' })
+  const b = await call(two + '/say', { text: 'second' })
+  const c = await call(two + '/say', { text: 'third' }, { 'fly-client-ip': '192.0.2.1' })
+  assert.deepEqual(seen, ['first'])
+  hold.release()
+  for (const response of [a, b, c]) await done(response)
+  assert.deepEqual(seen.slice(0, 3), ['first', 'second', 'third'])
+})
+
+test('unbuilt writing icing stays out of the published house', async () => {
+  const { call, create } = kitchen(fakes('How about a peppermint instead?\n---\n' +
+    '{"op":"add","id":"sign","on":"board","part":"peppermint","text":"Private words"}'))
+  const path = await create()
+  const end = await done(await call(path + '/say', { text: 'Private words' }))
+  assert.equal(end.refused[0]?.why, 'not_yet')
+  const post = await call('village', { house: path.slice(7), name: 'Snow', by: 'Baker' })
+  assert.equal(post.status, 200)
+  assert.doesNotMatch(await post.text(), /Private words/)
+})

@@ -24,6 +24,7 @@ export async function turn(store: Store, gateway: Gateway, saved: Saved, wish: W
       if (!settle) { line = "My ears need a little rest. Would you type your wish for me?"; return }
       const heard = await listen(gateway, wish.audio, wish.type, signal)
       settle(heard.seconds)
+      if (heard.seconds > 30.5) { line = "Could you tell me a little at a time? I can hear half a minute at once."; return }
       text = heard.text
     } else text = wish.text.trim()
     signal.throwIfAborted()

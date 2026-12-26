@@ -11,11 +11,16 @@ export class Queue {
     this.drain()
   }
 
-  drain() {
+  private drain() {
+    // An earlier turn for a house can itself be waiting on a busy address.
+    const blocked = new Set<string>()
     for (const job of [...this.waiting]) {
       const aborted = job.controller.signal.aborted
-      if (!aborted && (this.running.size >= 3 || [...this.running].some(other =>
-        other.address === job.address || other.house === job.house))) continue
+      if (!aborted && (blocked.has(job.house) || this.running.size >= 3 || [...this.running].some(other =>
+        other.address === job.address || other.house === job.house))) {
+        blocked.add(job.house)
+        continue
+      }
       this.waiting.splice(this.waiting.indexOf(job), 1)
       if (!aborted) this.running.add(job)
       void job.run().finally(() => {
@@ -26,7 +31,8 @@ export class Queue {
   }
 
   stop(id: string) {
-    for (const job of this.running) if (job.house === id) job.controller.abort()
+    const first = [...this.running, ...this.waiting].find(job => job.house === id)
+    first?.controller.abort()
   }
 
   shutdown() {

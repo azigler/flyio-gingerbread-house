@@ -3,7 +3,7 @@ import { complete, type Gateway } from '../agent/connectors.ts'
 import { unsafe } from '../agent/orders.ts'
 import { flour, oven } from '../agent/santa.ts'
 import { Queue } from './queue.ts'
-import type { Store } from './store.ts'
+import type { Saved, Store } from './store.ts'
 import { openHouse } from './rules.ts'
 import { turn, type Wish } from './turn.ts'
 import { GUEST_HEADER, type HouseReply, type SayLine, type Trouble } from './wire.ts'
@@ -96,7 +96,7 @@ export function bakery(store: Store, gateway: Gateway, wake = (): number | undef
       return json({ ok: true })
     }
     const house = id && group === 'houses' ? store.house(id, guest) : undefined
-    function reply({ id, rev, state }: HouseReply | NonNullable<typeof house>) {
+    function reply({ id, rev, state }: Saved) {
       const open = !!store.model()
       return json({ id, rev, state, open, line: open ? undefined : flour } satisfies HouseReply)
     }
@@ -111,6 +111,7 @@ export function bakery(store: Store, gateway: Gateway, wake = (): number | undef
     const audio = type === 'audio/ogg' || type === 'audio/mp4' || type === 'audio/webm'
     if (audio ? !house : (type && type !== 'application/json')) return trouble('bad_request')
     const bytes = await readBody(req, audio ? limit : 16_384)
+    if (queue.closed || req.signal.aborted) return json({ error: 'closed', line: oven }, 503)
     if (!bytes) return trouble('too_big')
     let body
     try { body = audio || !bytes.length ? {} : JSON.parse(bytes.toString()) }
@@ -124,6 +125,7 @@ export function bakery(store: Store, gateway: Gateway, wake = (): number | undef
       if (!saved) return trouble('not_found')
       if (!store.admit(address, 'post')) return trouble('too_many')
       const pair = await names(store, gateway, name.trim(), by.trim(), AbortSignal.any([req.signal, shutdown.signal]))
+      if (queue.closed || req.signal.aborted) return json({ error: 'closed', line: oven }, 503)
       return json(store.publish(saved.state, ...pair))
     }
     if (!house) {
@@ -151,7 +153,7 @@ export function bakery(store: Store, gateway: Gateway, wake = (): number | undef
           if (!cancelled) out.enqueue(encoder.encode(JSON.stringify(line) + '\n'))
         }
         if (queue.running.size >= 3)
-          send({ t: 'say', rev: house.rev, text: "Let me find you a spot at the table. I'll be right with you!" })
+          send({ t: 'say', rev: house.rev, text: "Let me find you a spot at the table. I'll be right with you! " })
         req.signal.addEventListener('abort', () => controller.abort(), { once: true })
         queue.add({ house: house.id, address, controller, async run() {
           try {

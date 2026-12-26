@@ -24,6 +24,7 @@ function order(line: string): Order {
   const allowed = keys.get(o?.op)
   if (!allowed || Object.keys(o).some(key => key !== 'op' && !allowed.includes(key))
     || (allowed.includes('id') && (typeof o.id !== 'string' || !id.test(o.id)))
+    || (o.id !== undefined && unsafe(o.id))
     || (o.on !== undefined && (typeof o.on !== 'string' || !id.test(o.on)))
     || (o.at !== undefined && !vector(o.at, 2))
     || (o.size !== undefined && !Number.isFinite(o.size) && !vector(o.size, 3))
@@ -89,8 +90,11 @@ export async function readOrders(stream: AsyncIterable<string>, speak: (s: strin
     buffer += delta
     const lines = buffer.split('\n')
     buffer = lines.pop()!
+    for (const line of lines) {
+      if (line.length > 4096) broken = true
+      parse(line.trim())
+    }
     if (buffer.length > 4096) broken = true
-    for (const line of lines) parse(line.trim())
     if (!orders && !spoken && !broken) speech(buffer.trimStart(), false)
   }
   parse(buffer.trim())
