@@ -1,6 +1,6 @@
 import {
   BufferGeometry, CircleGeometry, Color, CubicBezierCurve3, Float32BufferAttribute,
-  Group, LatheGeometry, Mesh, MeshStandardMaterial, PlaneGeometry, ShaderMaterial,
+  Group, LatheGeometry, MathUtils, Mesh, MeshStandardMaterial, PlaneGeometry, ShaderMaterial,
   TubeGeometry, Vector2, Vector3,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -166,14 +166,14 @@ function steam() {
   return { wisps, material }
 }
 
-export function createCocoa(clothY: number) {
+export function createCocoa(clothY: number, sink: number) {
   const group = new Group()
   group.name = 'Hot cocoa'
-  const base = clothY - 0.12
+  const base = -sink
   const mug = stoneware()
   const drink = cocoaSurface()
   const sweets = marshmallows()
-  const shadow = clothShadow(clothY)
+  const shadow = clothShadow(0)
   const { wisps, material } = steam()
   for (const mesh of [mug, drink, sweets]) mesh.position.y = base
   wisps.position.set(0.18, base + 8.55, 0)
@@ -182,6 +182,14 @@ export function createCocoa(clothY: number) {
   return {
     group,
     textureBytes: 0,
+    arrange(wide: number, landscape: boolean) {
+      const size = MathUtils.lerp(landscape ? .83 : .74, 1, wide)
+      const x = MathUtils.lerp(landscape ? 22.4 : 20.3, 38, wide)
+      const z = MathUtils.lerp(landscape ? 28.8 : 30.5, 15, wide)
+      group.position.set(x, clothY, z)
+      group.scale.setScalar(size)
+      group.rotation.y = MathUtils.lerp(-.36, -.14, wide)
+    },
     update(timeSeconds: number) {
       material.uniforms.time!.value = timeSeconds
     },

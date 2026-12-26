@@ -2,11 +2,14 @@ import * as THREE from 'three'
 import type { Answer, Piece, Refusal, Side, State } from '../rules/types.ts'
 import type { Scene } from './types.ts'
 import { createCocoa } from './cocoa.ts'
-import { CONTACT_LAYER, createContact } from './contact.ts'
+import { createContact } from './contact.ts'
 import { createParts } from './parts.ts'
 import { createPartBatches } from './parts/batches.ts'
+import { getPart } from '../rules/parts.ts'
+import { finishPastry } from './materials.ts'
 import { createPowder } from './powder.ts'
-import { CLOTH_Y, createStage } from './stage.ts'
+import { CLOTH_SINK, CLOTH_Y, createStage } from './stage.ts'
+import { createSnow } from './snow.ts'
 
 const sides: Side[] = ['front', 'right', 'back', 'left']
 const frontAngle = -.31
@@ -58,9 +61,10 @@ declare global {
 export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' })
   const stage = createStage()
-  const parts = createParts()
-  const cocoa = createCocoa(CLOTH_Y)
-  const contact = createContact(stage.board)
+  const parts = finishPastry(createParts())
+  const cocoa = createCocoa(CLOTH_Y, CLOTH_SINK)
+  const snow = createSnow(stage.board)
+  const contact = createContact(stage.board, snow.geometry)
   const powder = createPowder()
   const ghostMaterial = new THREE.MeshBasicMaterial({
     color: '#f8cea1', transparent: true, opacity: 0, depthWrite: false, toneMapped: false,
@@ -82,8 +86,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   const airborne = new Map<string, Flight>()
   const queue: { at: number; run: (when: number) => void }[] = []
   const turns: { id: string; drop: number; side: Side; at: number }[] = []
-  const definitionFor = (piece: Piece) => parts.prototype(piece.part)
-  const batches = createPartBatches(stage.board, CONTACT_LAYER, definitionFor, materialTint)
+  const batches = createPartBatches(stage.board, undefined, definitionFor, materialTint)
   const slides = createPartBatches(stage.board, undefined, definitionFor, materialTint)
   const samples: Sample[] = []
   const position = new THREE.Vector3()
@@ -91,7 +94,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   const quat = new THREE.Quaternion()
   const ratios: number[] = []
   const tint = new THREE.Color()
-  const textureBytes = stage.textureBytes + parts.textureBytes + cocoa.textureBytes + contact.textureBytes
+  const textureBytes = stage.textureBytes + parts.textureBytes + cocoa.textureBytes + contact.textureBytes + snow.textureBytes
   let nextSlot = 0
   let clock = 0
   let stamp = 0
@@ -125,6 +128,12 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     const duration = Math.max(.76, Math.abs(delta) / 1.52)
     rotation = { from, to: from + delta, at, duration }
     shown = to
+  }
+
+  function definitionFor(piece: Piece) {
+    const parent = landed.get(piece.on) ?? desired.get(piece.on)
+    const roofing = getPart(piece.part)?.kind === 'roof'
+    return parts.prototype(piece.part, !(roofing && parent && getPart(parent.part)?.kind === 'roof'))
   }
 
   function modelFor(piece: Piece, ghost = false) {
@@ -323,8 +332,8 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     renderer.setPixelRatio(ratio)
     renderer.setSize(w, h, false)
     const desk = stage.resize(w, h, canvas.height)
-    cocoa.group.position.set(THREE.MathUtils.lerp(20.2, 38, desk), 0, THREE.MathUtils.lerp(27, 15, desk))
-    cocoa.group.rotation.y = -.14
+    const landscape = window.matchMedia('(orientation: landscape)').matches
+    cocoa.arrange(desk, landscape)
     powder.resize(canvas.height)
   }
 
@@ -398,7 +407,10 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     // batches together while keeping sliding parts out of the contact bake.
     const dense = sliding ? batches.exceedsTriangleBudget([...landed.values(), ...moving]) : undefined
     if (sliding !== wasSliding || dense !== wasDense) contactDirty = true
-    if (contactDirty) batches.update(landed.values(), sliding, dense)
+    if (contactDirty) {
+      batches.update(landed.values(), sliding, dense)
+      snow.refresh(landed.values())
+    }
     if (sliding || wasSliding) slides.update(moving, sliding, dense)
     wasSliding = sliding
     wasDense = dense
@@ -408,7 +420,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     cocoa.update(time)
     const submittedAt = performance.now()
     if (contactDirty) {
-      contact.redraw(stage.world, renderer, landed.size > 0)
+      contact.redraw(landed.values())
       contactDirty = false
     }
     renderer.render(stage.world, stage.camera)
@@ -525,6 +537,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
       ghostTint.dispose()
       ghostMaterial.dispose()
       contact.dispose()
+      snow.dispose()
       parts.dispose()
       cocoa.dispose()
       powder.dispose()
@@ -536,6 +549,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   load(empty)
 
   async function warm() {
+    if (disposed) return
     const warmSet = new THREE.Group()
     const copies: THREE.Material[] = []
     for (const part of parts.keys) {
@@ -545,7 +559,6 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
         instanced.setColorAt(0, tint.set('#ffffff'))
         instanced.frustumCulled = false
         instanced.receiveShadow = instanced.castShadow = true
-        if (warmSet.children.length === 0) instanced.layers.enable(CONTACT_LAYER)
         warmSet.add(instanced)
         const fading = material.clone()
         fading.transparent = true
@@ -573,7 +586,6 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     }
     powder.puff(0, position.set(0, 0, 0), 1.4)
     powder.update(.16)
-    contact.redraw(stage.world, renderer, true)
     const tiny = new THREE.WebGLRenderTarget(16, 16)
     renderer.setRenderTarget(tiny)
     renderer.render(stage.world, stage.camera)
