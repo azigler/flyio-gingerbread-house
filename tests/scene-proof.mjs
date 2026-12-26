@@ -35,12 +35,13 @@ const sizes = [
 ]
 const normalViews = sizes.map(([file, viewport]) => ({ row: 4, name: file, file, viewport, check: 'join' }))
 const phoneRuntime = { row: 11, name: 'Phone runtime', file: 'phone-runtime', viewport: phone, check: 'runtime' }
+const fullBakery = { row: 11, name: '250-piece bakery', file: 'bakery-250', viewport: phone, check: 'stress' }
 const scenarios = {
   join: normalViews,
   benchmark: houses.map(([row, name, file]) => ({ row, name, file, viewport: phone })),
-  stress: [{ row: 11, name: '250-piece bakery', file: 'bakery-250', viewport: phone }],
+  stress: [fullBakery],
   runtime: [phoneRuntime],
-  release: [...normalViews, phoneRuntime],
+  release: [...normalViews, phoneRuntime, fullBakery],
 }[mode]
 await mkdir(evidence, { recursive: true })
 
@@ -152,27 +153,29 @@ async function capture(browser, origin, { row, name, file, viewport, check = mod
     requests.push(`${route.request().method()} ${url.href}`)
     await route.abort()
   })
-  await context.addInitScript((instrumentDraws) => {
+  await context.addInitScript(({ instrumentDraws, slow }) => {
     localStorage.setItem('ginger.house', 'bench')
     localStorage.setItem('ginger.tour', '1')
     if (!instrumentDraws) return
     window.proofDraws = 0
-    let lastSlowTick
-    const schedule = requestAnimationFrame.bind(window)
-    window.requestAnimationFrame = (callback) => schedule((now) => {
-      const ratio = window.scene?.pixelRatio
-      if (ratio) {
-        const sample = window.proofRatio ??= { start: ratio, lowest: ratio, injected: 0 }
-        sample.lowest = Math.min(sample.lowest, ratio)
-        if (ratio === sample.start && sample.injected < 24 && now !== lastSlowTick) {
-          lastSlowTick = now
-          sample.injected++
-          const until = performance.now() + 55
-          while (performance.now() < until) { /* simulate a busy phone */ }
+    if (slow) {
+      let lastSlowTick
+      const schedule = requestAnimationFrame.bind(window)
+      window.requestAnimationFrame = (callback) => schedule((now) => {
+        const ratio = window.scene?.pixelRatio
+        if (ratio) {
+          const sample = window.proofRatio ??= { start: ratio, lowest: ratio, injected: 0 }
+          sample.lowest = Math.min(sample.lowest, ratio)
+          if (ratio === sample.start && sample.injected < 24 && now !== lastSlowTick) {
+            lastSlowTick = now
+            sample.injected++
+            const until = performance.now() + 55
+            while (performance.now() < until) { /* simulate a busy phone */ }
+          }
         }
-      }
-      callback(now)
-    })
+        callback(now)
+      })
+    }
     for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) {
       const draw = WebGL2RenderingContext.prototype[name]
       WebGL2RenderingContext.prototype[name] = function (...args) {
@@ -180,7 +183,7 @@ async function capture(browser, origin, { row, name, file, viewport, check = mod
         return draw.apply(this, args)
       }
     }
-  }, check === 'runtime' || check === 'stress')
+  }, { instrumentDraws: check === 'runtime' || check === 'stress', slow: check === 'runtime' })
   const page = await context.newPage()
   const consoleLines = watchConsole(page)
   try {
@@ -238,7 +241,7 @@ async function capture(browser, origin, { row, name, file, viewport, check = mod
     if (check === 'runtime') runtime = await checkRuntime(page, state)
     if (check === 'stress') runtime = { restoredPieces: await checkRestore(page, state.pieces.length) }
     if (runtime) {
-      await canvas.screenshot({ path: resolve(evidence, 'restored.png'), scale: 'css', timeout: 30_000 })
+      await canvas.screenshot({ path: resolve(evidence, file + '-restored.png'), scale: 'css', timeout: 30_000 })
     }
     for (const request of requests) findings.push(`Unexpected request ${request}`)
     const contextMessages = runtime ? [

@@ -580,8 +580,8 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
       geometries.add(object.geometry)
       for (const material of [object.material].flat()) materials.add(material)
     })
-    // Shader warm-up also uploads pastry meshes that may never enter a batch.
-    for (const part of parts.keys) {
+    // Include the warmed pantry and the shared fallback for unknown saved parts.
+    for (const part of [...parts.keys, '']) {
       for (const { geometry, material } of [...parts.prototype(part), ...parts.prototype(part, false)]) {
         geometries.add(geometry)
         materials.add(material)
