@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { BOARD_RADIUS_CM, getPart } from '../rules/parts.ts'
 import type { Piece } from '../rules/types.ts'
+import { BOARD_TOP_RADIUS, BOARD_TOP_Y } from './stage.ts'
 
 const size = 256
 const pixelsPerCm = size / (2 * BOARD_RADIUS_CM)
@@ -16,8 +17,20 @@ export function createContact(board: THREE.Group, surface: THREE.BufferGeometry)
     map, depthWrite: false, transparent: true, toneMapped: false,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   })
-  const imprint = new THREE.Mesh(surface, material)
-  imprint.renderOrder = 1
+  const imprint = new THREE.Group()
+  // Continue the same contact map onto the strip of bare wood beyond the snow.
+  const rim = new THREE.RingGeometry(26.66, BOARD_TOP_RADIUS, 96).rotateX(-Math.PI / 2)
+  const xy = rim.getAttribute('uv')
+  const point = rim.getAttribute('position')
+  const diameter = 2 * BOARD_RADIUS_CM
+  for (let i = 0; i < xy.count; i++) {
+    xy.setXY(i, .5 + point.getX(i) / diameter, .5 - point.getZ(i) / diameter)
+  }
+  const rimImprint = new THREE.Mesh(rim, material)
+  rimImprint.position.y = BOARD_TOP_Y + .001
+  const snowImprint = new THREE.Mesh(surface, material)
+  snowImprint.renderOrder = rimImprint.renderOrder = 1
+  imprint.add(snowImprint, rimImprint)
   imprint.visible = false
   board.add(imprint)
   const q = new THREE.Quaternion()
@@ -53,6 +66,7 @@ export function createContact(board: THREE.Group, surface: THREE.BufferGeometry)
     },
     dispose() {
       imprint.removeFromParent()
+      rim.dispose()
       material.dispose()
       map.dispose()
     },

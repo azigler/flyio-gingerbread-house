@@ -4,6 +4,8 @@ import { createRoom, randomStream } from './room.ts'
 import { createClothMaterial } from './cloth.ts'
 
 export const BOARD_RADIUS = BOARD_RADIUS_CM
+export const BOARD_TOP_RADIUS = BOARD_RADIUS_CM - .37
+export const BOARD_TOP_Y = -.04
 export const CLOTH_Y = -3.25
 export const CLOTH_SINK = .12
 
@@ -82,9 +84,9 @@ export function createStage() {
     [29.60, -.04],
   ].map(([r, y]) => new THREE.Vector2(r, y))
   const side = new THREE.Mesh(new THREE.LatheGeometry(profile, 96), new THREE.MeshStandardMaterial({ map: boardWood, roughness: .61 }))
-  const top = new THREE.Mesh(new THREE.CircleGeometry(29.63, 96), new THREE.MeshStandardMaterial({ map: boardWood, roughness: .83 }))
+  const top = new THREE.Mesh(new THREE.CircleGeometry(BOARD_TOP_RADIUS, 96), new THREE.MeshStandardMaterial({ map: boardWood, roughness: .83 }))
   top.rotation.x = -Math.PI / 2
-  top.position.y = -.04
+  top.position.y = BOARD_TOP_Y
   top.receiveShadow = true
   board.add(side, top)
   world.add(board)
@@ -99,6 +101,7 @@ export function createStage() {
   key.shadow.camera.far = 151
   key.shadow.bias = -.00022
   key.shadow.normalBias = .11
+  key.shadow.radius = 2.6
   key.shadow.autoUpdate = false
   key.shadow.needsUpdate = true
   const windowLight = new THREE.DirectionalLight('#a0c9ff', 2.4)

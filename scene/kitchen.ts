@@ -159,7 +159,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
       matrix.compose(position.fromArray(piece.pos), quat.fromArray(piece.quat), scale.fromArray(piece.size))
       tint.set(materialTint(piece.material))
       for (const mesh of batch) {
-        mesh.castShadow = castsShadow
+        mesh.castShadow = castsShadow || (mesh.count > 0 && mesh.castShadow)
         mesh.setColorAt(mesh.count, tint)
         mesh.setMatrixAt(mesh.count++, matrix)
       }

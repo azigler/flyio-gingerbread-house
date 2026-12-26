@@ -32,7 +32,7 @@ export function createClothMaterial() {
   map.colorSpace = THREE.SRGBColorSpace
   map.wrapS = map.wrapT = THREE.RepeatWrapping
   map.anisotropy = 4
-  map.repeat.set(26, 19)
+  map.repeat.set(34, 24)
 
   const material = new THREE.MeshStandardMaterial({ map, roughness: .96 })
   material.onBeforeCompile = (shader) => {

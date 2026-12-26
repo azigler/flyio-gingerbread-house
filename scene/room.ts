@@ -49,7 +49,7 @@ function brickOpening(ctx: CanvasRenderingContext2D) {
 function paintHearth(ctx: CanvasRenderingContext2D) {
   const rng = randomStream(4927)
   glow(ctx, 175, 401, 124, 64, '#87331d')
-  glow(ctx, 175, 418, 112, 20, '#f4541a')
+  glow(ctx, 175, 422, 112, 22, '#f4541a')
   for (let i = 0; i < 62; i++) {
     const x = 81 + rng() * 187
     const y = 409 + rng() * 16
@@ -60,7 +60,7 @@ function paintHearth(ctx: CanvasRenderingContext2D) {
     ctx.fill()
   }
   for (const [x, y, length, angle] of [
-    [100, 404, 112, .075], [146, 402, 93, .14], [116, 416, 137, -.13],
+    [100, 404, 112, .075], [146, 402, 93, .14], [113, 422, 137, -.069],
   ] as const) {
     ctx.save()
     ctx.translate(x, y)
