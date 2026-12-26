@@ -1,14 +1,15 @@
 import * as THREE from 'three'
-import { BOARD_RADIUS } from './stage.ts'
+import { BOARD_RADIUS_CM } from '../rules/parts.ts'
 
 export const CONTACT_LAYER = 2
 const size = 256
 
 /** Sample the nearest underside in board coordinates, then soften the result. */
-export function createContact(board: THREE.Group) {
+export function createContact(board: THREE.Group, surface: THREE.BufferGeometry) {
   const shadow = new THREE.WebGLRenderTarget(size, size)
   const scratch = new THREE.WebGLRenderTarget(size, size, { depthBuffer: false })
-  const camera = new THREE.OrthographicCamera(-BOARD_RADIUS, BOARD_RADIUS, BOARD_RADIUS, -BOARD_RADIUS, .1, 100)
+  const radius = BOARD_RADIUS_CM
+  const camera = new THREE.OrthographicCamera(-radius, radius, radius, -radius, .1, 100)
   camera.position.set(0, -10, 0)
   camera.up.set(0, 0, 1)
   camera.lookAt(0, 0, 0)
@@ -62,14 +63,15 @@ export function createContact(board: THREE.Group) {
   quad.frustumCulled = false
   blurWorld.add(quad)
   const blurCamera = new THREE.Camera()
-  const slab = new THREE.CircleGeometry(28.71, 96)
   const composite = new THREE.ShaderMaterial({
     depthWrite: false, transparent: true, toneMapped: false,
-    uniforms: { image: { value: shadow.texture } },
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    uniforms: { image: { value: shadow.texture }, diameter: { value: 2 * radius } },
     vertexShader: /* glsl */ `
       varying vec2 mapUv;
+      uniform float diameter;
       void main() {
-        mapUv = position.xy / 60. + .5;
+        mapUv = position.xz / diameter + .5;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
       }
     `,
@@ -77,15 +79,13 @@ export function createContact(board: THREE.Group) {
       varying vec2 mapUv;
       uniform sampler2D image;
       void main() {
-        float a = texture2D(image, vec2(mapUv.x, 1.-mapUv.y)).r;
-        gl_FragColor = vec4(.065,.023,.013,a);
+        float a = texture2D(image, mapUv).r;
+        gl_FragColor = vec4(.14,.11,.13,a * .84);
         #include <colorspace_fragment>
       }
     `,
   })
-  const imprint = new THREE.Mesh(slab, composite)
-  imprint.position.y = .015
-  imprint.rotation.x = -Math.PI / 2
+  const imprint = new THREE.Mesh(surface, composite)
   imprint.renderOrder = 1
   imprint.visible = false
   board.add(imprint)
@@ -114,9 +114,10 @@ export function createContact(board: THREE.Group) {
       renderer.shadowMap.enabled = shadows
     },
     dispose() {
+      imprint.removeFromParent()
+      camera.removeFromParent()
       shadow.dispose()
       scratch.dispose()
-      slab.dispose()
       composite.dispose()
       depth.dispose()
       blur.dispose()
