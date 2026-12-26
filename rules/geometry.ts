@@ -121,6 +121,7 @@ function fromAxes(x: Vec3, y: Vec3, z: Vec3): Quat {
 }
 
 function axes(quat: Quat): Basis {
+  if (quat[3] === 1 && quat[0] === 0 && quat[1] === 0 && quat[2] === 0) return [RIGHT, UP, FRONT]
   return [rotate(quat, RIGHT), rotate(quat, UP), rotate(quat, FRONT)]
 }
 
@@ -1105,11 +1106,11 @@ export function place(
   const { piece, part, parent } = candidate
   if (!piece.pos.every(Number.isFinite) || !piece.quat.every(Number.isFinite)) return { why: 'floating', by: parent?.id }
   if (disabledRule !== 4 && !parent && piece.face !== 'top') return { why: 'floating', by: 'board' }
-  if ((!parent || (piece.face === 'top' && !isSlope(parent) && !roofKinds.has(part.kind))) && disabledRule !== 4) {
+  // Board plans have a level foot at y=0 by construction. Only a child
+  // can need a projected contact check against a supporting top surface.
+  if (parent && piece.face === 'top' && !isSlope(parent) && !roofKinds.has(part.kind) && disabledRule !== 4) {
     const box = boxOf(piece)
-    const frame = parent && frameOf(parent, 'top')
-    const normal = frame?.normal ?? UP
-    const origin = frame?.origin ?? [0, 0, 0]
+    const { normal, origin } = frameOf(parent, 'top')
     const gap = dot(sub(box.center, origin), normal) - radiusOn(box, normal)
     if (!flatContact(gap, disabledRule)) return { why: 'floating', by: parent?.id ?? 'board' }
   }
@@ -1278,18 +1279,23 @@ export function correctPlacement(order: Placement, pieces: ReadonlyMap<string, P
   const part = Object.hasOwn(PARTS, order.part) ? PARTS[order.part]! : getPart(order.part)
   if (!part) return { why: 'no_such_part' }
   const parent = pieces.get(order.on)
+  const original = order
+  if (!parent && order.on === 'board' && isPlanarWallPart(part)) {
+    const size = pieceDimensions(part, order.size)
+    order = sideWallOrder(order, size, pieces)
+    const keepFront = size[2] > CORRECTIONS.thickWall
+    if (keepFront !== (order.keepWallFront ?? false)) order = { ...order, keepWallFront: keepFront }
+  }
+  const exact = place(order, pieces)
+  if (!('why' in exact)) {
+    if (order !== original) correctedAnchors.set(exact, order)
+    return exact
+  }
   const tryExact = (candidate: Placement) => {
     const placed = place(candidate, pieces)
     if (!('why' in placed)) correctedAnchors.set(placed, candidate)
     return placed
   }
-  if (!parent && order.on === 'board' && isPlanarWallPart(part)) {
-    const size = pieceDimensions(part, order.size)
-    order = sideWallOrder(order, size, pieces)
-    order = { ...order, keepWallFront: size[2] > CORRECTIONS.thickWall }
-  }
-  const exact = tryExact(order)
-  if (!('why' in exact)) return exact
   if (exact.why === 'wrong_roof' && parent && isSlope(parent) && part.kind === 'roof'
       && (order.face === undefined || order.face === 'top') && Array.isArray(order.size)) {
     return tryExact({ ...order, cladStripe: true })
