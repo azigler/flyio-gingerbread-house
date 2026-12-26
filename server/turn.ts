@@ -17,6 +17,7 @@ export function fullBoard(saved: Saved) {
 export async function turn(store: Store, gateway: Gateway, saved: Saved, wish: Wish, signal: AbortSignal,
   send: (line: SayLine) => void, slept?: number, open = openHouse) {
   const refused: Rejection[] = []
+  let unreadable = 0
   const skipped: Rejection['answer'][] = []
   let line: string | undefined
   let listening = 'audio' in wish
@@ -79,10 +80,10 @@ export async function turn(store: Store, gateway: Gateway, saved: Saved, wish: W
           refused.splice(refused.indexOf(item), 1)
         }
         place(order)
-      }, !!repair)
+      }, !!repair, () => { unreadable++ })
     }
     const santa = await round(messages)
-    if (!santa) return
+    if (santa === undefined) return
     const fix = refused.filter(({ answer }) => ['no_such_part', 'wrong_roof', 'id_taken'].includes(answer.why))
     if (fix.length) {
       await round([...prompt(house.state(), saved.history, text), { role: 'assistant', content: santa },
@@ -91,12 +92,14 @@ export async function turn(store: Store, gateway: Gateway, saved: Saved, wish: W
     saved.history = [...saved.history, { visitor: text, santa }].slice(-6)
     store.save(saved)
     // A few drops missing in a long row is nothing to say sorry for.
-    if (refused.length) line ??= "I couldn't quite get everything to stick. Shall we try a little more icing?"
+    if (refused.length || unreadable) line ??= "I couldn't quite get everything to stick. Shall we try a little more icing?"
   } catch {
     if (!signal.aborted) line = listening ? mixer : oven
   } finally {
     const open = !!store.model()
+    const failures = [...refused.map(item => item.answer), ...skipped].map(({ id, why }) => ({ id, why }))
+    for (let i = 0; i < unreadable; i++) failures.push({ id: undefined, why: 'bad_order' })
     send({ t: 'done', rev: saved.rev, pieces: saved.state.pieces.length,
-      refused: [...refused.map(item => item.answer), ...skipped].map(({ id, why }) => ({ id, why })), line: line ?? (open ? undefined : flour), open })
+      refused: failures, line: line ?? (open ? undefined : flour), open })
   }
 }

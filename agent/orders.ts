@@ -2,15 +2,15 @@ import type { Order } from '../rules/types.ts'
 
 const id = /^[a-z0-9.-]{1,40}$/
 export function unsafe(text: string) {
-  return /[<>@]|https?:|www\.|\d(?:[\s().+-]*\d){5}|\d+\s+.*\b(street|road|avenue|lane|drive|st|rd|ave|ln)\b|\b(fuck\w*|shit\w*|bitch|asshole|cunt|dick|porn|nigger)\b/i.test(text.normalize('NFKC'))
+  return /[<>@]|https?:|www\.|\d(?:[\s().+-]*\d){6}|\d+\s+(?:[\p{L}\p{N}.'-]+\s+){0,2}(street|road|avenue|lane|drive|rd|ave|ln)\b|\b(fuck\w*|shit\w*|bitch|asshole|cunt|dick|porn|nigger)\b/iu.test(text.normalize('NFKC'))
 }
 
 // The kitchen decides geometry. Keep unrelated model output off the wire and out of saved wishes.
-const fields = ['part', 'on', 'face', 'at', 'turn', 'size', 'material', 'text']
+const fields = ['part', 'on', 'face', 'at', 'turn', 'size', 'text']
 const keys = new Map([
   ['undo', []], ['clear', []], ['show', ['id']], ['remove', ['id']],
   ['add', ['id', ...fields]], ['change', ['id', ...fields]],
-  ['row', ['id', 'part', 'on', 'face', 'size', 'material', 'turn', 'along', 'count', 'gap']],
+  ['row', ['id', 'part', 'on', 'face', 'size', 'turn', 'along', 'count', 'gap']],
 ])
 
 function vector(value: unknown, length: number) {
@@ -23,16 +23,22 @@ function word(value: unknown) {
 export function readOrder(line: string): Order | undefined {
   let raw: unknown
   try { raw = JSON.parse(line.replace(/^[-*\s`]+|[\s`,;]+$/g, '')) } catch { return }
+  return orderFrom(raw)
+}
+
+function orderFrom(raw: unknown): Order | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return
   const o = raw as Record<string, unknown>
-  const allowed = keys.get(String(o.op))
+  if (typeof o.op !== 'string') return
+  const allowed = keys.get(o.op)
   if (!allowed) return
   const kept: Record<string, unknown> = { op: o.op }
   for (const key of allowed) {
     let value = o[key]
     if (value === undefined || value === null) continue
     if (key === 'id' || key === 'on') {
-      value = String(value).toLowerCase().replace(/[^a-z0-9.-]+/g, '-').slice(0, 40)
+      if (typeof value !== 'string') return
+      value = value.toLowerCase().replace(/[^a-z0-9.-]+/g, '-').slice(0, 40)
       if (!id.test(value as string) || unsafe(value as string)) return
     } else if (key === 'at') {
       if (!vector(value, 2)) continue
@@ -63,7 +69,7 @@ const mostSentences = 3
  * A bad sentence or a bad line is left out. It never ends the turn: the visitor keeps all that was good.
  */
 export async function readOrders(stream: AsyncIterable<string>, speak: (s: string) => void,
-  apply: (o: Order) => void, repair = false) {
+  apply: (o: Order) => void, repair = false, refuse: () => void = () => {}) {
   let buffer = '', spoken = '', sentences = 0, count = 0
   let orders = repair
   function say(sentence: string) {
@@ -86,27 +92,79 @@ export async function readOrders(stream: AsyncIterable<string>, speak: (s: strin
     if (final && text.trim()) { say(text); return '' }
     return text
   }
-  function parse(line: string) {
-    if (orders || line.startsWith('{')) {
-      orders = true
-      if (!line || /^[-`]+(json)?$/.test(line) || count >= 40) return
-      const next = readOrder(line)
-      if (!next) return
-      count++
-      apply(next)
-    } else if (/^-{3,}$/.test(line)) orders = true
-    else talk(line, true)
+  let pending = '', depth = 0, bad = 0
+  function reject() {
+    pending = ''
+    depth = 0
+    if (bad++ < 40) refuse()
   }
+  function accept(json: string) {
+    let raw
+    try { raw = JSON.parse(json) } catch { reject(); return }
+    const batch = Array.isArray(raw) ? raw : Array.isArray(raw?.orders) ? raw.orders : [raw]
+    for (const item of batch) {
+      if (count >= 40) break
+      const order = orderFrom(item)
+      if (!order) { reject(); continue }
+      count++
+      apply(order)
+    }
+  }
+  function parse(line: string) {
+    if (!line || count >= 40) return
+    if (line.length + pending.length > 65_536) {
+      if (depth || /^[{\[]/.test(line)) reject()
+      return
+    }
+    if (/^(-{3,}|`{3,}(?:json)?)$/i.test(line)) { orders = true; return }
+    if (!orders && !/^[{\[]/.test(line)) { talk(line, true); return }
+    orders = true
+    // A fresh object cannot follow a truncated field in an outer object.
+    if (depth === 1 && pending.startsWith('{') && !pending.trimEnd().endsWith(':') && line.startsWith('{')) reject()
+    let quoted = false
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i]!
+      if (!depth && c !== '{' && c !== '[') {
+        if (/[-*\s`,;]/.test(c)) continue
+        return
+      }
+      pending += c
+      if (quoted) {
+        if (c === '\\') pending += line[++i] ?? ''
+        else if (c === '"') quoted = false
+      } else if (c === '"') quoted = true
+      else if (c === '{' || c === '[') depth++
+      else if (c === '}' || c === ']') {
+        if (--depth === 0) {
+          accept(pending)
+          pending = ''
+        }
+      }
+    }
+    // A literal newline inside a string is invalid JSON. Recover on the next line.
+    if (quoted) reject()
+    else if (depth) pending += '\n'
+  }
+  let oversized = false
   for await (const delta of stream) {
     buffer += delta
     const lines = buffer.split('\n')
     buffer = lines.pop()!
-    for (const line of lines) if (line.length <= 4096) parse(line.trim())
-    // A line without an end is never an order. Keep reading: the last event of the stream carries the cost.
-    if (buffer.length > 4096) buffer = ''
-    if (!orders && !/^\s*[-{]/.test(buffer)) buffer = talk(buffer, false)
+    for (const line of lines) {
+      if (!oversized) parse(line.trim())
+      oversized = false
+    }
+    // Drain the stream for usage even after the order or line limit.
+    const orderLine = orders || /^\s*[-`{\[]/.test(buffer)
+    if (buffer.length > (orderLine ? 65_536 : 4096)) {
+      if (!oversized && (depth || /^\s*[{\[]/.test(buffer))) reject()
+      oversized = true
+      buffer = ''
+    }
+    if (!oversized && !orderLine) buffer = talk(buffer, false)
   }
-  if (buffer.trim()) parse(buffer.trim())
-  if (!spoken && !count) throw Error('Nothing to use in the answer')
+  if (!oversized && buffer.trim()) parse(buffer.trim())
+  if (depth) reject()
+  if (!repair && !spoken && !count && !bad) throw Error('Nothing to use in the answer')
   return spoken
 }
