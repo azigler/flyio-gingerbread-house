@@ -111,6 +111,8 @@ export interface State {
     seesBefore?: Side
     /** Initial orders restored under the rules that produced a legacy save. */
     legacyOrders?: number
+    /** End of the prefix restored with the placement rules before the small-house fit. */
+    previousFitOrders?: number
   }[]
   /** Placements for drawing. Load reconstructs the house and undo from its wishes. */
   pieces: Piece[]

@@ -32,6 +32,9 @@ export const CORRECTIONS = {
   edgeDrop: [0.25, 0.5, 1, 1.5, 2, 2.5, 3, 4],
   ridgeDrop: [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4],
   occupiedCornerSnap: 3,
+  windowMinimum: 2.5,
+  doorMinimumHeight: 4,
+  stepReach: 3,
 } as const
 
 export type Placement = Required<Pick<Fields, 'part' | 'on'>> &
@@ -46,6 +49,8 @@ export type Placement = Required<Pick<Fields, 'part' | 'on'>> &
     seatSlope?: boolean
     slopeMate?: string
     hangFromEdge?: boolean
+    step?: number
+    previousFit?: boolean
   }
 type Failure = { why: Why; by?: string }
 type Patch = Pick<Fields, 'at' | 'turn' | 'size' | 'face'>
@@ -459,6 +464,23 @@ function planSlope(order: Placement, parent: Piece, size: Vec3, pieces: Readonly
   if (paired && (!opposite || paired.on === opposite.id)) {
     ridge = roofRidge(paired)
     width = paired.size[0]
+  } else if (!order.previousFit) {
+    // Expose the stepped biscuit's full depth as a ledge. A normal gable
+    // keeps its overhang. The other roof half inherits this ridge and width.
+    let left = -width / 2
+    let right = width / 2
+    for (const wall of pieces.values()) {
+      if (wall.part !== 'stepped front' || (wall !== parent && !wallsJoin(parent, wall))) continue
+      const outwardAlongRidge = dot(axes(wall.quat)[2], across)
+      if (Math.abs(outwardAlongRidge) < 0.98) continue
+      const inner = dot(sub(wall.pos, ridge), across) - outwardAlongRidge * wall.size[2] / 2
+      if (outwardAlongRidge > 0) right = Math.min(right, inner)
+      else left = Math.max(left, inner)
+    }
+    if (right - left > EPS && right - left < width - EPS) {
+      ridge = add(ridge, mul(across, (left + right) / 2))
+      width = right - left
+    }
   }
 
   // The upper faces meet at the ridge. Solve against the underside at the
@@ -516,6 +538,69 @@ function frameOf(parent: Piece, face: Face): Frame {
   return { origin: add(parent.pos, mul(z, d / 2)), across: x, up: y, normal: z, width: w, length: h }
 }
 
+// These ledges follow the stepped front's painted outline.
+function stepLedges(parent: Piece): [left: number, right: number, height: number][] {
+  const [width, height] = parent.size
+  const eave = eaveHeight(parent)
+  const middle = (eave + height) / 2
+  return [
+    [-width / 2, -width / 3.2, eave], [-width / 3.2, -width / 7, middle],
+    [-width / 7, width / 7, height],
+    [width / 7, width / 3.2, middle], [width / 3.2, width / 2, eave],
+  ]
+}
+
+function nearestStep(parent: Piece, [x, y]: Vec2, row = false): number {
+  let closest = -1
+  let distance = Infinity
+  for (const [index, [left, right, height]] of stepLedges(parent).entries()) {
+    const error = Math.hypot(x - (row ? (left + right) / 2 : clamp(x, left, right)), y - height)
+    if (error < distance) {
+      distance = error
+      closest = index
+    }
+  }
+  return closest
+}
+
+/** Seat a horizontal row on one ledge, keeping the order and spacing of its sweets. */
+export function seatStepRow(candidates: Placement[], pieces: ReadonlyMap<string, Piece>): Placement[] {
+  const first = candidates[0]
+  const last = candidates.at(-1)
+  const parent = first && pieces.get(first.on)
+  if (!first?.at || !last?.at || parent?.part !== 'stepped front'
+      || (first.face !== 'front' && !first.defaultRowFace)) return candidates
+  const [ax, ay] = first.at
+  const [bx, by] = last.at
+  if (Math.abs(ay - by) > EPS || ay < eaveHeight(parent) - CORRECTIONS.stepReach
+      || Math.abs((ax + bx) / 2) > parent.size[0] / 2
+      || candidates.some(candidate => getPart(candidate.part)?.kind !== 'sweet')) return candidates
+  const step = nearestStep(parent, [(ax + bx) / 2, ay], true)
+  const [left, right] = stepLedges(parent)[step]!
+  const available = right - left
+  const sizes = candidates.map(candidate => fitSize(getPart(candidate.part)!, candidate))
+  const minWidths = candidates.map(candidate => getPart(candidate.part)!.size[0] * RULES[11].decoration[0])
+  const minWidth = Math.max(...minWidths)
+  const width = Math.min(available / candidates.length, Math.max(...sizes.map(size => size[0])))
+  if (width < minWidth - EPS) return candidates
+  const spacing = Math.max(width, Math.min(
+    Math.abs(bx - ax) / Math.max(1, candidates.length - 1),
+    (available - width) / Math.max(1, candidates.length - 1),
+  ))
+  const span = spacing * (candidates.length - 1)
+  const center = clamp((ax + bx) / 2, left + (span + width) / 2, right - (span + width) / 2)
+  return candidates.map((candidate, index) => {
+    const size = sizes[index]!
+    const scale = Math.min(1, width / size[0])
+    const part = getPart(candidate.part)!
+    return {
+      ...candidate, face: 'front', step, turn: 0,
+      at: [center + (bx < ax ? -1 : 1) * (index * spacing - span / 2), ay],
+      size: size.map((value, axis) => Math.max(value * scale, part.size[axis]! * RULES[11].decoration[0])) as Vec3,
+    }
+  })
+}
+
 function opposingSlopes(a: Piece, b: Piece): boolean {
   const [, , normalA] = axes(a.quat)
   const [, , normalB] = axes(b.quat)
@@ -569,7 +654,14 @@ function genericPlacement(order: Placement, part: Part, parent: Piece | undefine
   let pos = anchor
   let quat: Quat
 
-  if (face === 'top' && (!isRoofTop || part.gravity || part.kind === 'chimney' || ridgeSweet)) {
+  const step = order.step === undefined || parent.part !== 'stepped front' || face !== 'front'
+    || part.kind !== 'sweet' ? undefined : stepLedges(parent)[order.step]
+  if (step) {
+    // Put the centre of the foot on the front edge of the ledge. The
+    // candy may overhang the thin biscuit, but still touches the ledge.
+    pos = add(anchor, mul(frame.up, step[2] - up))
+    quat = parent.quat
+  } else if (face === 'top' && (!isRoofTop || part.gravity || part.kind === 'chimney' || ridgeSweet)) {
     const [parentRight] = axes(parent.quat)
     const levelRight = unit(horizontal(parentRight))
     const facing = cross(levelRight, UP)
@@ -829,6 +921,11 @@ function anchorCheck(piece: Piece, part: Part, parent: Piece, order: Placement):
   const [x, y] = order.at ?? [0, isRoofTop ? frame.length / 2 : 0]
   const rule = RULES[3]
   if (part.family === 'opening') return undefined
+  if (order.step !== undefined && parent.part === 'stepped front' && piece.face === 'front' && part.kind === 'sweet') {
+    const step = stepLedges(parent)[order.step]
+    if (step && x - piece.size[0] / 2 >= step[0] - EPS && x + piece.size[0] / 2 <= step[1] + EPS) return undefined
+    return { why: 'floating', by: parent.id }
+  }
   const low = top && !isRoofTop ? -frame.length / 2 : 0
   const high = top && !isRoofTop ? frame.length / 2 : frame.length
   const gableEnd = (piece.face === 'front' || piece.face === 'back') && partOf(parent)?.kind === 'gable'
@@ -900,6 +997,18 @@ export function retrySupport(
   const rawFace = order.face ?? (part.wallMounted ? 'front' : 'top')
   const roof = rawFace === 'top' && isSlope(parent)
   const attempts: Placement[] = []
+
+  if (!order.previousFit && part.name === 'fairy lights' && rawFace !== 'top' && !isWall(parent) && !isSlope(parent)) {
+    const [x] = order.at ?? [0, 0]
+    const frame = frameOf(parent, 'top')
+    const [w, , d] = pieceDimensions(part, order.size)
+    const halfX = Math.max(0, (frame.width - w) / 2)
+    const halfY = Math.max(0, (frame.length - d) / 2)
+    const at: Vec2 = rawFace === 'left' || rawFace === 'right'
+      ? [rawFace === 'left' ? -halfX : halfX, clamp(x, -halfY, halfY)]
+      : [clamp(rawFace === 'back' ? -x : x, -halfX, halfX), rawFace === 'back' ? halfY : -halfY]
+    attempts.push({ ...order, face: 'top', at })
+  }
 
   if (roof && (part.kind === 'chimney' || part.kind === 'figure')) {
     const frame = frameOf(parent, 'top')
@@ -1080,14 +1189,19 @@ function insideHouse(piece: Piece, part: Part, pieces: ReadonlyMap<string, Piece
   return undefined
 }
 
-function scaleCheck(piece: Piece, part: Part, parent: Piece | undefined, fitOpening = false): Failure | undefined {
+function scaleCheck(piece: Piece, part: Part, parent: Piece | undefined, fitOpening = false, previousFit = false): Failure | undefined {
   if (!roofKinds.has(part.kind) && !(wallKinds.has(part.kind) && piece.on === 'board')) {
     const [min, max] = RULES[11][part.family]
     if (piece.size.some((value, i) => beyond(value / part.size[i]!, fitOpening && i < 2 ? 0 : min, max))) {
       return { why: 'too_big', by: parent?.id }
     }
   }
-  if (part.family === 'opening' && parent && piece.size[1] > eaveHeight(parent) * RULES[11].openingHeight + EPS) {
+  if (part.family === 'opening' && parent && (
+    piece.size[1] > eaveHeight(parent) * RULES[11].openingHeight + EPS
+    || (fitOpening && !previousFit && (part.kind === 'door'
+      ? piece.size[1] < CORRECTIONS.doorMinimumHeight - EPS
+      : Math.min(piece.size[0], piece.size[1]) < CORRECTIONS.windowMinimum - EPS))
+  )) {
     return { why: 'too_big', by: parent.id }
   }
   return undefined
@@ -1116,7 +1230,7 @@ export function place(
     if (!flatContact(gap, disabledRule)) return { why: 'floating', by: parent?.id ?? 'board' }
   }
   if (disabledRule !== 8 && outsideBoard(piece, part)) return { why: 'off_board', by: 'board' }
-  const failure = (disabledRule === 11 ? undefined : scaleCheck(piece, part, parent, order.fitOpening))
+  const failure = (disabledRule === 11 ? undefined : scaleCheck(piece, part, parent, order.fitOpening, order.previousFit))
     ?? (disabledRule === 12 ? undefined : orientationCheck(piece, part, parent))
     ?? (disabledRule === 3 || !parent || roofKinds.has(part.kind) ? undefined : anchorCheck(piece, part, parent, order))
     ?? (disabledRule === 6 ? undefined : openingCheck(piece, part, parent, pieces))
@@ -1218,6 +1332,27 @@ function openingPositions(
   return points.sort((a, b) => a.distance - b.distance).map(candidate => candidate.at)
 }
 
+function fitWindow(
+  order: Placement, size: Vec3, minimumScale: number, tryExact: (candidate: Placement) => Piece | Failure,
+): Piece | undefined {
+  const atScale = (scale: number) => tryExact({ ...order, size: [size[0] * scale, size[1] * scale, size[2]] })
+  const smallest = atScale(minimumScale)
+  if ('why' in smallest) return undefined
+  let best = smallest
+  let low = minimumScale
+  let high = 1
+  for (let pass = 0; pass < 10; pass++) {
+    const middle = (low + high) / 2
+    const result = atScale(middle)
+    if ('why' in result) high = middle
+    else {
+      best = result
+      low = middle
+    }
+  }
+  return best
+}
+
 function moveToBoard(order: Placement, part: Part, pieces: ReadonlyMap<string, Piece>, disabledRule?: number): Placement {
   const at = order.at ?? [0, 0]
   const inside = (candidate: Placement) => {
@@ -1287,6 +1422,20 @@ export function correctPlacement(order: Placement, pieces: ReadonlyMap<string, P
     const keepFront = size[2] > CORRECTIONS.thickWall
     if (keepFront !== (order.keepWallFront ?? false)) order = { ...order, keepWallFront: keepFront }
   }
+  if (!order.previousFit && parent?.part === 'stepped front' && part.kind === 'sweet'
+      && order.step === undefined && !order.row && order.at
+      && (order.face === 'front' || (order.face === undefined && order.at[1] > parent.size[2] / 2))) {
+    const step = nearestStep(parent, order.at)
+    const ledge = stepLedges(parent)[step]
+    if (ledge && Math.abs(order.at[1] - ledge[2]) <= CORRECTIONS.stepReach) {
+      const seated = { ...order, face: 'front' as const, step, size: fitSize(part, order), turn: 0 }
+      const placed = place(seated, pieces)
+      if (!('why' in placed)) {
+        correctedAnchors.set(placed, seated)
+        return placed
+      }
+    }
+  }
   const exact = place(order, pieces)
   if (!('why' in exact)) {
     if (order !== original) correctedAnchors.set(exact, order)
@@ -1307,8 +1456,12 @@ export function correctPlacement(order: Placement, pieces: ReadonlyMap<string, P
   const requested = pieceDimensions(part, order.size)
   const fitted = checksSize && shape.some((value, axis) => value !== requested[axis])
     ? { ...order, size: shape } : order
-  const result = fitted === order ? exact : tryExact(fitted)
+  let result = fitted === order ? exact : tryExact(fitted)
   if (!('why' in result)) return result
+  if (!order.previousFit && part.name === 'fairy lights' && order.on === 'board' && order.face !== 'top') {
+    result = tryExact({ ...fitted, face: 'top' })
+    if (!('why' in result)) return result
+  }
 
   let face = order.face ?? 'front'
   // A side wall's exterior is its local front. A model can address it by
@@ -1323,18 +1476,43 @@ export function correctPlacement(order: Placement, pieces: ReadonlyMap<string, P
       Math.min(shape[1], eaveHeight(parent) * RULES[11].openingHeight, frame.length - inset),
       shape[2],
     ]
-    if (constrained[0] > EPS && constrained[1] > EPS) {
-      for (const at of openingPositions(order, parent, face, part, constrained, pieces)) {
-        const corrected = tryExact({ ...order, face, turn: 0, size: constrained, fitOpening: true, at })
+    const opening = { ...order, face, turn: 0, fitOpening: true }
+    const minimumScale = CORRECTIONS.windowMinimum / Math.min(shape[0], shape[1])
+    const window = part.kind === 'window' && !order.previousFit
+    if (window && minimumScale <= 1) {
+      const wanted = tryExact({ ...opening, size: shape })
+      if (!('why' in wanted)) return wanted
+      const smaller = fitWindow(opening, shape, minimumScale, tryExact)
+      if (smaller) return smaller
+    }
+    const findOpening = (size: Vec3) => {
+      for (const at of openingPositions(order, parent, face, part, size, pieces)) {
+        const corrected = tryExact({ ...opening, size, at })
         if (!('why' in corrected)) return corrected
+      }
+      return undefined
+    }
+    const full = window ? shape : constrained
+    if (full[0] > EPS && full[1] > EPS
+        && (order.previousFit || full[1] >= (window ? CORRECTIONS.windowMinimum : CORRECTIONS.doorMinimumHeight))) {
+      const moved = findOpening(full)
+      if (moved) return moved
+    }
+    if (window && minimumScale < 1) {
+      const smallest: Vec3 = [shape[0] * minimumScale, shape[1] * minimumScale, shape[2]]
+      const moved = findOpening(smallest)
+      if (moved) {
+        const at = realizedOrder(moved, opening).at
+        return fitWindow({ ...opening, at }, shape, minimumScale, tryExact) ?? moved
       }
     }
   }
   const supported = retrySupport(fitted, pieces, result, tryExact)
   if (supported) return supported
   if (!parent && order.on === 'board' && result.why === 'off_board'
-      && (part.kind === 'snow' || CORRECTIONS.boardFitParts.includes(part.name) || wallKinds.has(part.kind))) {
-    const moved = moveToBoard(fitted, part, pieces)
+      && (part.kind === 'snow' || CORRECTIONS.boardFitParts.includes(part.name) || wallKinds.has(part.kind)
+        || (!order.previousFit && part.name === 'fairy lights'))) {
+    const moved = moveToBoard(part.name === 'fairy lights' ? { ...fitted, face: 'top' } : fitted, part, pieces)
     const attempt = tryExact(moved)
     if (!('why' in attempt)) return attempt
     if (attempt.why === 'through') {
@@ -1383,6 +1561,27 @@ export function segment(on: string, face: Face, along: Along, pieces: ReadonlyMa
   const end = Math.max(0, frame.width / 2 - 1)
   const up = along === 'ridge' ? frame.length : 0
   return [[-end, up], [end, up]]
+}
+
+export function flatLightPath(order: Placement, along: Along, pieces: ReadonlyMap<string, Piece>): Vec2[] | undefined {
+  const parent = pieces.get(order.on)
+  const part = getPart(order.part)
+  if (!parent || isWall(parent) || isSlope(parent) || part?.name !== 'fairy lights'
+      || (order.face !== undefined && order.face !== 'top')) return undefined
+  const [width, , depth] = fitSize(part, order)
+  const angle = normTurn(order.turn ?? 0) * radians
+  const cosine = Math.abs(Math.cos(angle))
+  const sine = Math.abs(Math.sin(angle))
+  const halfX = Math.max(0, (parent.size[0] - width * cosine - depth * sine) / 2)
+  const halfY = Math.max(0, (parent.size[2] - width * sine - depth * cosine) / 2)
+  switch (along) {
+    case 'edge':
+    case 'front': return [[-halfX, -halfY], [halfX, -halfY]]
+    case 'back': return [[-halfX, halfY], [halfX, halfY]]
+    case 'left': return [[-halfX, -halfY], [-halfX, halfY]]
+    case 'right': return [[halfX, -halfY], [halfX, halfY]]
+    default: return undefined
+  }
 }
 
 export function rowPath(
@@ -1519,6 +1718,8 @@ export function nearest(
   const old = place(order, pieces, disabledRule, true)
   if (!part || !('why' in old)
       || old.why === 'wrong_roof' || old.why === 'no_parent' || old.why === 'no_such_part') return undefined
+  if (!order.previousFit && parent && part.kind === 'door'
+      && eaveHeight(parent) * RULES[11].openingHeight < CORRECTIONS.doorMinimumHeight - EPS) return undefined
   const face = order.face ?? (parent && part.wallMounted ? 'front' : 'top')
   const frame = parent && frameOf(parent, face)
   const base = order.at ?? [0, parent && isSlope(parent) && face === 'top' ? parent.size[1] / 2 : 0]
