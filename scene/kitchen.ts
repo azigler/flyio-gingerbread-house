@@ -40,12 +40,12 @@ type Flight = {
   puffed: boolean
 }
 
-type Sample = { at: number; ms: number; js: number }
+type Sample = { at: number; ms: number; js: number; submit: number }
 interface Readout {
   readonly partsDrawn: number
   readonly partsInAir: number
   readonly partsQueued: number
-  readonly frameTime5s: { meanMs: number; p95Ms: number; jsMeanMs: number; samples: number }
+  readonly frameTime5s: { meanMs: number; p95Ms: number; jsMeanMs: number; submitMeanMs: number; samples: number }
   readonly calls: number
   readonly triangles: number
   readonly textureBytes: number
@@ -424,21 +424,22 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
       stage.board.rotation.y = angle
       keyMoves = true
     }
-    if (contactDirty) {
-      refreshBatches()
-      contact.redraw(stage.world, renderer, landed.size > 0)
-      contactDirty = false
-      keyMoves = true
-    }
-    if (keyMoves) stage.key.shadow.needsUpdate = true
+    if (contactDirty) refreshBatches()
+    if (keyMoves || contactDirty) stage.key.shadow.needsUpdate = true
     stage.update(time)
     cocoa.update(time)
+    const submittedAt = performance.now()
+    if (contactDirty) {
+      contact.redraw(stage.world, renderer, landed.size > 0)
+      contactDirty = false
+    }
     renderer.render(stage.world, stage.camera)
+    const submit = performance.now() - submittedAt
+    const js = submittedAt - started
     calls = renderer.info.render.calls
     triangles = renderer.info.render.triangles
-    const js = performance.now() - started
     if (dt > 0) {
-      samples.push({ at: time, ms: dt * 1000, js })
+      samples.push({ at: time, ms: dt * 1000, js, submit })
       while (samples[0] && samples[0].at < time - 5) samples.shift()
     }
     return { t: time, js, calls, triangles }
@@ -524,6 +525,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
         meanMs: samples.reduce((sum, item) => sum + item.ms, 0) / Math.max(1, n),
         p95Ms: sorted[Math.floor(.95 * n)] ?? 0,
         jsMeanMs: samples.reduce((sum, item) => sum + item.js, 0) / Math.max(1, n),
+        submitMeanMs: samples.reduce((sum, item) => sum + item.submit, 0) / Math.max(1, n),
       }
     },
     dispose() {
@@ -580,7 +582,11 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     sugar.frustumCulled = false
     warmSet.add(sugar)
     stage.board.add(warmSet)
-    await renderer.compileAsync(stage.world, stage.camera)
+    if (renderer.extensions.has('KHR_parallel_shader_compile')) {
+      await renderer.compileAsync(stage.world, stage.camera)
+    } else {
+      renderer.compile(stage.world, stage.camera)
+    }
     if (disposed) {
       for (const material of copies) material.dispose()
       for (const object of warmSet.children) if (object instanceof THREE.InstancedMesh) object.dispose()

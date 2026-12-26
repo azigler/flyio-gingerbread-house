@@ -23,7 +23,7 @@ function napkin() {
   const ctx = paint(256)
   const rng = randomStream(8061)
   const pixels = ctx.createImageData(256, 256)
-  const shades = [[206, 159, 137], [161, 84, 69], [117, 49, 42]]
+  const shades = [[190, 148, 133], [143, 78, 68], [110, 52, 50]]
   for (let y = 0; y < 256; y++) {
     for (let x = 0; x < 256; x++) {
       const stripe = Number(x >= 128) + Number(y >= 128)
@@ -40,7 +40,7 @@ function napkin() {
   ctx.putImageData(pixels, 0, 0)
   const map = texture(ctx)
   map.wrapS = map.wrapT = THREE.RepeatWrapping
-  map.repeat.set(24, 17)
+  map.repeat.set(37, 27)
   return map
 }
 
@@ -142,7 +142,7 @@ export function createStage() {
   key.shadow.normalBias = .11
   key.shadow.autoUpdate = false
   key.shadow.needsUpdate = true
-  const windowLight = new THREE.DirectionalLight('#adcaff', 1.65)
+  const windowLight = new THREE.DirectionalLight('#adcaff', 1.95)
   windowLight.position.set(34, 39, -43)
   const roomFill = new THREE.HemisphereLight('#fce2cd', '#775144', 1.53)
   const fire = new THREE.PointLight('#ffae78', 770, 115, 2)
