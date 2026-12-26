@@ -113,6 +113,11 @@ async function checkRuntime(page, state) {
   })
   await page.waitForFunction((draws) => window.proofDraws > draws, hidden)
 
+  return { focus, governedRatio, hiddenDraws: 0, restoredPieces: await checkRestore(page, count) }
+}
+
+async function checkRestore(page, count) {
+  const readDraws = () => page.evaluate(() => window.proofDraws)
   await page.evaluate(() => {
     const gl = document.querySelector('#table').getContext('webgl2')
     window.proofContext = gl.getExtension('WEBGL_lose_context')
@@ -129,7 +134,7 @@ async function checkRuntime(page, state) {
     document.querySelector('#table').dataset.sceneState === 'ready' && window.scene.partsDrawn === expected, count)
   const restored = await readDraws()
   await page.waitForFunction((draws) => window.proofDraws > draws, restored)
-  return { focus, governedRatio, hiddenDraws: 0, restoredPieces: count }
+  return count
 }
 
 async function capture(browser, origin, { row, name, file, viewport }) {
@@ -164,7 +169,7 @@ async function capture(browser, origin, { row, name, file, viewport }) {
         return draw.apply(this, args)
       }
     }
-  }, mode === 'runtime')
+  }, mode === 'runtime' || mode === 'stress')
   const page = await context.newPage()
   const consoleLines = watchConsole(page)
   try {
@@ -218,7 +223,9 @@ async function capture(browser, origin, { row, name, file, viewport }) {
       if (readout.maxCalls > 90) findings.push(`Draw-call budget exceeded (${readout.maxCalls}).`)
       if (readout.maxTriangles > 150000) findings.push(`Triangle budget exceeded (${readout.maxTriangles}).`)
     }
-    const runtime = mode === 'runtime' ? await checkRuntime(page, state) : undefined
+    let runtime
+    if (mode === 'runtime') runtime = await checkRuntime(page, state)
+    if (mode === 'stress') runtime = { restoredPieces: await checkRestore(page, state.pieces.length) }
     if (runtime) {
       await canvas.screenshot({ path: resolve(evidence, 'restored.png'), scale: 'css', timeout: 30_000 })
     }
