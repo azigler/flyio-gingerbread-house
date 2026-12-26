@@ -2,28 +2,38 @@ import * as THREE from 'three'
 import { BOARD_RADIUS_CM, getPart } from '../rules/parts.ts'
 import type { Piece } from '../rules/types.ts'
 import { randomStream } from './room.ts'
+import { BOARD_TOP_Y } from './stage.ts'
 
 const diameter = 2 * BOARD_RADIUS_CM
 const sectors = 72
-const rings = 21
+const topRings = 22
+const rim = [[.62, .94], [.21, .69], [.035, .28], [0, 0]] as const
 const mapSize = 256
-const bankHeight = .48
+
+function hillHeight(x: number, z: number) {
+  // Low, broad drifts, with shallower ridges between them.
+  return .71 + .075 * Math.sin(x * .27 + z * .23)
+    + .050 * Math.cos(x * -.41 + z * .13 + .8)
+    + .018 * Math.cos(x * .54 + z * .60)
+}
 
 function surface() {
   const geometry = new THREE.BufferGeometry()
-  const coords = [0, 0, 0]
+  const coords = [0, hillHeight(0, 0), 0]
   const uvs = [.5, .5]
+  const edgeWeight = [1]
   const indices: number[] = []
-  for (let ring = 1; ring <= rings; ring++) {
+  for (let ring = 1; ring <= topRings + rim.length; ring++) {
+    const [inset, weight] = rim[ring - topRings - 1] ?? [1.24, 1]
     for (let slice = 0; slice < sectors; slice++) {
       const angle = slice * Math.PI * 2 / sectors
-      const edge = 27.52 + .34 * Math.sin(5 * angle + 1.1)
-        + .21 * Math.sin(11 * angle - .7) + .14 * Math.sin(19 * angle + 2)
-      const lip = ring === rings ? 0 : ring === rings - 1 ? .42 : .96
-      const radius = (edge - lip) * Math.min(1, ring / (rings - 2))
+      const edge = 27.45 + .38 * Math.sin(5 * angle + 1.1)
+        + .26 * Math.sin(11 * angle - .7) + .13 * Math.sin(19 * angle + 2)
+      const radius = (edge - inset) * Math.min(1, ring / topRings)
       const x = radius * Math.cos(angle)
       const z = radius * Math.sin(angle)
-      coords.push(x, ring === rings ? -.03 : ring === rings - 1 ? -.012 : 0, z)
+      coords.push(x, hillHeight(x, z), z)
+      edgeWeight.push(weight)
       uvs.push(.5 + x / diameter, .5 - z / diameter)
       const here = 1 + (ring - 1) * sectors + slice
       const next = 1 + (ring - 1) * sectors + (slice + 1) % sectors
@@ -35,8 +45,7 @@ function surface() {
   geometry.setAttribute('position', positions)
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
   geometry.setIndex(indices)
-  geometry.computeVertexNormals()
-  return { geometry, positions, base: new Float32Array(coords) }
+  return { geometry, positions, base: new Float32Array(coords), edgeWeight }
 }
 
 function mapCanvas() {
@@ -50,20 +59,16 @@ function mapCanvas() {
 
 function powderMap() {
   const { ctx, map } = mapCanvas()
+  // Red drives the grain's height. A few harder grains catch the two lights.
+  map.colorSpace = THREE.NoColorSpace
   map.anisotropy = 4
   const rng = randomStream(8826)
   const grain = ctx.createImageData(mapSize, mapSize)
-  for (let y = 0; y < mapSize; y++) {
-    for (let x = 0; x < mapSize; x++) {
-      const drift = Math.sin(x * .098 + y * .21) * Math.sin(y * .17) * 4
-        + Math.cos(x * .33 - y * .39) * Math.sin(x * .26 + y * .33) * 3
-      const shade = drift + (rng() - .58) * 11 + (rng() > .96 ? 6 : 0)
-      const i = 4 * (y * mapSize + x)
-      grain.data[i] = 241 + shade
-      grain.data[i + 1] = 244 + shade
-      grain.data[i + 2] = 249 + shade
-      grain.data[i + 3] = 255
-    }
+  for (let i = 0; i < grain.data.length; i += 4) {
+    const crystal = rng() > .977
+    grain.data[i] = 113 + rng() * 40 + (crystal ? 65 : 0)
+    grain.data[i + 1] = crystal ? 46 + rng() * 50 : 220 + rng() * 31
+    grain.data[i + 3] = 255
   }
   ctx.putImageData(grain, 0, 0)
   return map
@@ -106,13 +111,14 @@ function spill(ctx: CanvasRenderingContext2D, pieces: Piece[]) {
   }
 }
 
-/** A board-local cover. Its main surface meets the rules' zero-height feet. */
+/** A board-local cover. The snow deforms around pieces at their rule-given heights. */
 export function createSnow(board: THREE.Group) {
-  const { geometry, positions, base } = surface()
-  const diffuse = powderMap()
+  const { geometry, positions, base, edgeWeight } = surface()
+  const grain = powderMap()
   const light = mapCanvas()
   const material = new THREE.MeshStandardMaterial({
-    map: diffuse, bumpMap: diffuse, bumpScale: .065, roughness: .90, emissive: 0xffffff, emissiveMap: light.map, emissiveIntensity: .56,
+    color: '#f1f4fa', bumpMap: grain, bumpScale: .11, roughnessMap: grain, roughness: .95,
+    emissive: 0xffffff, emissiveMap: light.map, emissiveIntensity: .56,
   })
   const mesh = new THREE.Mesh(geometry, material)
   mesh.receiveShadow = true
@@ -120,56 +126,65 @@ export function createSnow(board: THREE.Group) {
 
   const banks = new Float32Array(positions.count)
   const relief = new Float32Array(positions.count)
-  const margin = 1.45
-  const bankReach = 2.65
+  const pressed = new Float32Array(positions.count)
 
-  function blendBank(piece: Piece, protect: boolean) {
+  function blendFoot(piece: Piece, footprintFraction: number, reach: number, margin: number, sink?: number) {
     const { x, z, dx, dz } = projection(piece)
-    const wide = piece.size[0] * .5
-    const deep = piece.size[2] * .5
-    const border = protect ? margin * 2 : bankReach
-    const limit = Math.hypot(wide, deep) + border
-    // The two rim rings form a fixed soft edge against the board.
-    for (let vertex = 0; vertex <= (rings - 2) * sectors; vertex++) {
-      const slot = 3 * vertex
+    const wide = piece.size[0] * footprintFraction
+    const deep = piece.size[2] * footprintFraction
+    const limit = Math.hypot(wide, deep) + reach
+    for (let i = 0; i < positions.count; i++) {
+      const slot = 3 * i
       const px = base[slot]! - x
       const pz = base[slot + 2]! - z
-      if (Math.abs(px) > limit || Math.abs(pz) > limit || (protect && !banks[vertex])) continue
-      const lengthwise = Math.max(0, Math.abs(px * dz - pz * dx) - wide)
-      const outward = Math.max(0, Math.abs(px * dx + pz * dz) - deep)
-      const distance = Math.hypot(lengthwise, outward)
-      if (protect) {
-        relief[vertex] = Math.min(relief[vertex]!, THREE.MathUtils.smoothstep(distance, margin, border))
-      } else {
-        const wobble = .88 + .12 * Math.sin(base[slot]! * 3.1 + base[slot + 2]! * 2.4)
-        const top = bankHeight * wobble * (1 - THREE.MathUtils.smoothstep(distance, 0, border))
-        banks[vertex] = Math.max(banks[vertex]!, top)
+      if (Math.abs(px) > limit || Math.abs(pz) > limit || edgeWeight[i] === 0) continue
+      const along = Math.max(0, Math.abs(px * dz - pz * dx) - wide)
+      const across = Math.max(0, Math.abs(px * dx + pz * dz) - deep)
+      const distance = Math.hypot(along, across)
+      const blend = THREE.MathUtils.smoothstep(distance, margin, reach)
+      if (sink === undefined) {
+        const ripple = .94 + .06 * Math.sin(base[slot]! * 1.6 + base[slot + 2]! * 1.4)
+        banks[i] = Math.max(banks[i]!, .29 * ripple * (1 - blend))
+      } else if (blend < relief[i]!) {
+        relief[i] = blend
+        pressed[i] = sink
       }
     }
   }
 
   function refresh(pieces: Iterable<Piece>) {
     const settled = [...pieces]
-    const feet = settled.filter(piece => piece.on === 'board')
-    const isWall = (piece: Piece) => {
-      const kind = getPart(piece.part)?.kind
-      return kind === 'wall' || kind === 'gable' || kind === 'tower'
-    }
     banks.fill(0)
     relief.fill(1)
-    for (const piece of feet) if (isWall(piece)) blendBank(piece, false)
+    pressed.fill(0)
     for (const piece of settled) {
-      if (piece.pos[1] < .2 && !isWall(piece)) blendBank(piece, true)
+      if (piece.on !== 'board' || piece.pos[1] > .2) continue
+      const part = getPart(piece.part)
+      if (part?.kind === 'wall' || part?.kind === 'gable' || part?.kind === 'tower') {
+        blendFoot(piece, .5, 3.0, .18)
+      } else if (part?.group === 'figures') {
+        // A tree's broad catalogue footprint describes its branches, not its trunk.
+        const tree = part.name === 'snowy tree' || part.name === 'pine tree'
+        blendFoot(piece, tree ? .16 : .35, 2.45, 0)
+      } else if (part?.kind === 'sweet' || (part?.kind !== 'snow' && piece.size[1] < 2.55)) {
+        // Spread the depression across enough samples to reach small feet even
+        // when the piece lies between vertices at the outside of the board.
+        const sink = piece.pos[1] + Math.min(.16, piece.size[1] * .16)
+        blendFoot(piece, .5, 2.85, 1.3, sink)
+      }
     }
-    for (let i = 0; i < positions.count; i++) positions.setY(i, base[3 * i + 1]! + banks[i]! * relief[i]!)
+    for (let i = 0; i < positions.count; i++) {
+      const unpressed = base[3 * i + 1]! + banks[i]!
+      const top = THREE.MathUtils.lerp(pressed[i]!, unpressed, relief[i]!)
+      positions.setY(i, THREE.MathUtils.lerp(BOARD_TOP_Y - .006, top, edgeWeight[i]!))
+    }
     positions.needsUpdate = true
     geometry.computeVertexNormals()
     spill(light.ctx, settled)
     light.map.needsUpdate = true
   }
 
-  spill(light.ctx, [])
-  light.map.needsUpdate = true
+  refresh([])
   return {
     geometry, refresh,
     textureBytes: Math.ceil(2 * mapSize ** 2 * 4 * 4 / 3),
@@ -177,7 +192,7 @@ export function createSnow(board: THREE.Group) {
       mesh.removeFromParent()
       geometry.dispose()
       material.dispose()
-      diffuse.dispose()
+      grain.dispose()
       light.map.dispose()
     },
   }
