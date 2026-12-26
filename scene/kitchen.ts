@@ -425,6 +425,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     }
     if (contactDirty) refreshBatches()
     if (keyMoves || contactDirty) stage.key.shadow.needsUpdate = true
+    parts.update(time)
     stage.update(time)
     cocoa.update(time)
     const submittedAt = performance.now()

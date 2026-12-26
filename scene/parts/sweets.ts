@@ -122,3 +122,29 @@ export function applyGroup1({ register, candy, icing }: PartTools) {
   register('piped shells', { geometry: pipedShells(), material: icing })
   register('long drips', { geometry: longDrips(), material: icing })
 }
+
+function deepSnow() {
+  const snow = lathe([[0, 0], [0.40, 0], [0.50, 0.25], [0.46, 0.65], [0.33, 0.93], [0.14, 0.99], [0, 0.96]], 22)
+  const position = snow.getAttribute('position')
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i)
+    const y = position.getY(i)
+    const z = position.getZ(i)
+    const theta = Math.atan2(z, x)
+    const ripple = 0.90 + 0.061 * Math.sin(theta * 5 + 0.34) + 0.039 * Math.cos(theta * 7)
+    const smallBank = 0.21 * Math.sin(theta * 3 + 0.8) + 0.07 * Math.cos(theta * 9)
+    const radius = Math.hypot(x, z)
+    position.setXYZ(i, x * ripple + 0.025 * y, y * (1 + smallBank * radius), z * ripple - 0.044 * y)
+  }
+  snow.computeVertexNormals()
+  return pigmented(snow, (_x, y) => y > 0.86 ? '#fff4ec' : y > 0.38 ? '#ecf0ec' : '#d0dfdc', 0.035)
+}
+
+export function applyGroup2({ register, candy, icing }: PartTools) {
+  register('deep snow', { geometry: deepSnow(), material: icing })
+  register('sugar pearls', {
+    geometry: pigmented(blob(0, 0.5, 0, 0.49, 0.5, 0.49, 12),
+      (x, y) => y > 0.57 ? '#fff4e6' : x < 0 ? '#e8d4df' : '#dddbe2', 0.04),
+    material: candy,
+  })
+}

@@ -50,3 +50,54 @@ export function group1Lights({ register, icing, glow }: PartTools) {
     ]), material: icing,
   }, { geometry: lanternCore(.436, 1.15), material: glow })
 }
+
+interface FlameClock { value: number }
+
+class FlameMaterial extends THREE.MeshStandardMaterial {
+  clock: FlameClock = { value: 0 }
+
+  constructor() {
+    super({ color: '#fff0ce', emissive: '#ff9a2b', emissiveIntensity: 1.7, vertexColors: true, roughness: .58 })
+  }
+
+  override copy(source: this) {
+    super.copy(source)
+    this.clock = source.clock
+    return this
+  }
+
+  override onBeforeCompile(shader: Parameters<THREE.MeshStandardMaterial['onBeforeCompile']>[0]) {
+    shader.uniforms.flameTime = this.clock
+    shader.vertexShader = 'uniform float flameTime;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+      float tip = smoothstep(.77, .99, position.y);
+      transformed.x += tip * (.16 * sin(8.7 * flameTime) + .06 * cos(16.2 * flameTime));
+      transformed.z += tip * .10 * cos(7.3 * flameTime);
+      transformed.y += tip * .035 * sin(12.8 * flameTime);`,
+    )
+  }
+}
+
+export function group2Lights({ register, icing, glow }: PartTools) {
+  register('lamp post', {
+    geometry: merged([
+      pigmented(new THREE.CylinderGeometry(.32, .5, .073, 8).translate(0, .0365, 0), chocolate, .10),
+      pigmented(new THREE.CylinderGeometry(.113, .157, .69, 7).translate(0, .385, 0), chocolate, .16),
+      pigmented(new THREE.CylinderGeometry(.198, .171, .055, 8).translate(0, .65, 0), caramel, .11),
+      ...lanternFrame(.815, .375),
+    ]), material: icing,
+  }, { geometry: lanternCore(.815, .375), material: glow })
+
+  const wax = pigmented(new THREE.CylinderGeometry(.46, .43, .73, 12).translate(0, .365, 0),
+    (x, y, z) => (Math.atan2(z, x) * 2.55 + y * 8) % 1 > .35 ? '#c54e65' : '#f9dbad', .10)
+  const wick = pigmented(new THREE.CylinderGeometry(.055, .069, .084, 5).translate(0, .753, 0), chocolate)
+  const flame = new FlameMaterial()
+  const drop = new THREE.LatheGeometry([
+    [0, .765], [.12, .777], [.206, .824], [.172, .877], [.082, .93], [0, .988],
+  ].map(([x, y]) => new THREE.Vector2(x, y)), 10)
+  register('birthday candle', { geometry: merged([wax, wick]), material: icing }, {
+    geometry: pigmented(drop, (_x, y) => y < .806 ? '#ed8d2d' : '#ffe8a6'), material: flame,
+  })
+  return flame
+}

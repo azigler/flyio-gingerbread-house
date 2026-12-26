@@ -33,3 +33,33 @@ export function snowman({ register, icing }: PartTools) {
   ], .014, 0, 1, 8, 4), cocoa))
   register('snowman', { geometry: merged(details), material: icing })
 }
+
+export function mouse({ register, icing }: PartTools) {
+  const fur = '#a5806c'
+  const details = [
+    pigmented(blob(-.025, .287, -.083, .32, .286, .344), fur, .14),
+    pigmented(blob(.018, .589, .145, .267, .222, .273), '#bc9985', .13),
+    pigmented(blob(.022, .533, .32, .147, .11, .146, 7), '#eed3bc', .1),
+    pigmented(blob(.029, .566, .448, .071, .045, .045, 6), '#773e49', .11),
+    scarf(-.01, .405, .036, .24, .24, .25),
+    pigmented(blob(.172, .321, .251, .056, .129, .062, 6), cranberry, .14),
+    pigmented(piping([
+      [-.18, .15, -.276], [-.305, .105, -.37], [-.419, .131, -.316],
+      [-.46, .198, -.186], [-.423, .242, -.079],
+    ], .043, 0, 1, 10, 5), '#c1847d', .1),
+    pigmented(piping([
+      [-.062, .5, .435], [-.025, .483, .452], [.025, .48, .461], [.083, .492, .438],
+    ], .017, 0, 1, 7, 4), cocoa),
+  ]
+  for (const side of [-1, 1]) {
+    const x = side * .206
+    const y = side === -1 ? .834 : .811
+    details.push(
+      pigmented(blob(x, y, .09, .156, .15, .088, 8), fur, .1),
+      pigmented(blob(x, y, .154, .104, .107, .044, 7), '#e1a5a0', .08),
+      pigmented(blob(side * .113, .657, .367, .035, .029, .031, 6), cocoa),
+      pigmented(blob(side * .18, .074, .121, .107, .074, .16, 6), '#b68e7b', .1),
+    )
+  }
+  register('mouse, red scarf', { geometry: merged(details), material: icing })
+}

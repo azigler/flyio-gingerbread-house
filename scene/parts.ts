@@ -1,12 +1,12 @@
 import * as THREE from 'three'
 import { getPart, PARTS } from '../rules/parts.ts'
 import type { PartGroup } from '../rules/parts.ts'
-import { snowman } from './parts/figures.ts'
+import { mouse, snowman } from './parts/figures.ts'
 import { arched, blob, merged, outline, pigmented, piping, plate, rounded } from './parts/geometry.ts'
 import type { PartMesh, PartTools, Pigment } from './parts/geometry.ts'
-import { group1Lights } from './parts/lights.ts'
-import { applyGroup1 as group1Structures } from './parts/structures.ts'
-import { applyGroup1 as group1Sweets } from './parts/sweets.ts'
+import { group1Lights, group2Lights } from './parts/lights.ts'
+import { applyGroup1 as group1Structures, applyGroup2 as group2Structures } from './parts/structures.ts'
+import { applyGroup1 as group1Sweets, applyGroup2 as group2Sweets } from './parts/sweets.ts'
 
 export type { PartMesh } from './parts/geometry.ts'
 
@@ -347,6 +347,10 @@ export function createParts() {
   group1Lights(pantry)
   group1Structures(pantry)
   group1Sweets(pantry)
+  mouse(pantry)
+  const flame = group2Lights(pantry)
+  group2Structures(pantry)
+  group2Sweets(pantry)
 
   const aliases = new Map([
     ['wall', 'plain wall'],
@@ -377,6 +381,7 @@ export function createParts() {
   return {
     keys,
     missing,
+    update(time: number) { flame.clock.value = time },
     prototype(part: string): readonly PartMesh[] {
       const label = part.trim().toLowerCase()
       const canonical = getPart(label)?.name ?? aliases.get(label) ?? label
@@ -386,7 +391,7 @@ export function createParts() {
       for (const meshes of [...catalogue.values(), ...sweets.values(), unknown]) {
         for (const { geometry } of meshes) geometry.dispose()
       }
-      for (const material of [biscuit, icing, candy, pane, glow, caneGlaze]) material.dispose()
+      for (const material of [biscuit, icing, candy, pane, glow, caneGlaze, flame]) material.dispose()
       for (const texture of Object.values(textures)) texture.dispose()
     },
     // RGBA8 texels, including a full mip chain.
