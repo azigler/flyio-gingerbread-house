@@ -121,6 +121,7 @@ export function paintHouse(canvas: HTMLCanvasElement, pieces: Piece[]): void {
   }
   for (const p of pieces) if (p.on === 'board') ground(p)
 
+  const round = new Set(pieces.filter(p => p.part === 'round tower' || p.part === 'waffle cone').map(p => p.id))
   for (const p of pieces) {
     const look: Look = lookOf(p.part, p.material)
     const [w, h, d] = p.size
@@ -133,7 +134,9 @@ export function paintHouse(canvas: HTMLCanvasElement, pieces: Piece[]): void {
     const faces = seen(way([0, 0, 1]))[2] > 0.05
     const roof = p.on !== 'board' && (look.kind === 'slab' || look.kind === 'cone') && w > 8
     const house = look.kind === 'gable' || (look.kind === 'slab' && h > 5) || look.kind === 'tube'
-    const layer = p.on === 'board' ? (house ? 1 : depth > 3 ? 5 : 0) : roof ? (faces || look.kind === 'cone' ? 2 : 0.5) : 3
+    // Paint the far arc first so the body covers it, leaving the ends visible at the silhouette.
+    const behind = round.has(p.on) && p.face !== 'top' && !faces
+    const layer = behind ? 0 : p.on === 'board' ? (house ? 1 : depth > 3 ? 5 : 0) : roof ? (faces || look.kind === 'cone' ? 2 : 0.5) : 3
     const add = (draw: () => void, more = 0) => jobs.push({ layer, depth: depth + more, draw })
 
     if (look.kind === 'slab' || look.kind === 'gable') {

@@ -545,6 +545,22 @@ function roundFrame(parent: Piece, face: Side, order: Placement): Frame {
   }
 }
 
+/** Invert the round seat for Santa. A hanging drip touches at its upper edge. */
+export function roundAt(parent: Piece, piece: Piece): Vec2 {
+  const frame = frameOf(parent, piece.face)
+  if (piece.face === 'top') {
+    if (parent.part === 'waffle cone') return [0, 0]
+    const foot = sub(piece.pos, frame.origin)
+    return [dot(foot, frame.across), dot(foot, frame.up)]
+  }
+  const [, up, front] = axes(piece.quat)
+  let back = sub(sub(piece.pos, parent.pos), mul(front, piece.size[2] / 2))
+  if (piece.part === 'long drips' && back[1] < -EPS) back = add(back, mul(up, piece.size[1]))
+  const height = dot(back, frame.up)
+  const angle = Math.atan2(dot(back, frame.across), dot(back, frame.normal))
+  return [angle * radiusAt(parent, height), height]
+}
+
 function frameOf(parent: Piece, face: Face): Frame {
   const [x, y, z] = axes(parent.quat)
   const [w, h, d] = parent.size

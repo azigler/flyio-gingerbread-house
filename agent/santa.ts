@@ -1,4 +1,5 @@
 import type { State } from '../rules/types.ts'
+import { roundAt, roundBody } from '../rules/geometry.ts'
 import { PARTS } from '../rules/parts.ts'
 
 export const mixer = "Oh dear, I didn't catch all of that. One of the elves has the big mixer going and it's awfully loud in here. Would you hold the button down and tell me again, a little closer this time?"
@@ -52,6 +53,7 @@ Then for example:
 {"op":"row","id":"gable-drops","part":["peppermint","lime gumdrop"],"on":"front","along":"gable edge","gap":2.5}
 {"op":"row","id":"sill","part":"cherry gumdrop","on":"front","along":[[-6,3],[-3,3]],"count":3}
 - A round tower stands on the board beside or before a corner, clear of the walls by 1 cm: about [W/2+6,-D/2-3]. Its only roof is a waffle cone on its face top at [0,0].
+- A row on a tower or cone goes all the way around. Put just one sweet on the tip of a cone.
 - A chimney goes on a roof slab. Lights, drips, shells and other small things in a line are a row: along is ridge, eave, edge, or two points like [[-9,2],[9,2]], with count or gap.
 - A roof slab is one kind. For stripes or a pattern put rows of sweets on it, never a second roof. Two houses need 2 cm between their walls, so make each 12 to 16 wide, and not the same.
 - A door or window needs a wall that is higher than it: nothing taller than the wall minus 2 cm, and in a gable stay near the middle when you go up.
@@ -75,7 +77,10 @@ export function house(state: State): string {
     told.add(id)
     const parent = byId.get(piece.on)
     let at = [piece.pos[0], -piece.pos[2]]
-    if (parent) {
+    const round = parent && roundBody(parent)
+    if (round) {
+      at = roundAt(parent, piece)
+    } else if (parent) {
       const [x, y, z] = piece.pos.map((n, i) => n - parent.pos[i]!) as V
       // Turn the way back: the conjugate of the parent's quaternion, applied to the way from its foot.
       const [a, b, c, w] = parent.quat
@@ -84,7 +89,7 @@ export function house(state: State): string {
     }
     const many = piece.row ? { row_of: rows.get(id) } : {}
     lines.push(JSON.stringify({ id, part: piece.part, on: piece.on, at: at.map(tenth), size: piece.size.map(tenth), side: piece.side,
-      ...many, ...(piece.material ? { material: piece.material } : {}) }))
+      ...(round ? { face: piece.face } : {}), ...many, ...(piece.material ? { material: piece.material } : {}) }))
   }
   return lines.join('\n')
 }
