@@ -107,6 +107,15 @@ test('named rings, full spans and gaps close evenly on the actual circumference'
   }
 })
 
+test('a close gap fits whole sweets at the narrow end of the cone row', () => {
+  const h = castle()
+  const answer = place(h, { op: 'row', id: 'row', part: row.part, on: 'cone', along: 'eave', gap: 2 })
+  // At the upper back edge the radius is 6 minus the inward tilt of a 2 cm sweet.
+  const radius = 6 - 2 * 6 / Math.hypot(6, 10)
+  near(ring(h, Math.floor(Math.PI / Math.atan(1 / radius))), 0)
+  assert.equal(answer.refused, undefined)
+})
+
 test('a wall 1 cm away, a sweet and the board edge cut out only the blocked members', () => {
   for (const obstacle of ['wall', 'sweet', 'board']) {
     const h = castle(obstacle === 'board' ? 22 : 0)

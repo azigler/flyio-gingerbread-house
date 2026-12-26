@@ -282,8 +282,7 @@ class RulesHouse implements House {
     const [[ax, ay], [bx, by]] = path as [Vec2, Vec2, ...Vec2[]]
     const length = rowLength(path)
     if (!finite(length)) return refused('row', 'bad_order', order.id)
-    const count = round?.tip ? 1 : order.count ??
-      Math.max(1, (round?.closed ? 0 : 1) + Math.floor(length / (order.gap as number)))
+    const count = round?.count ?? order.count ?? (1 + Math.floor(length / (order.gap as number)))
     if (!validId(`${order.id}.${Math.min(count, capacity + 1)}`)) return refused('row', 'bad_order', order.id)
     const names = typeof order.part === 'string' ? [order.part] : order.part
     const candidates: Placement[] = []

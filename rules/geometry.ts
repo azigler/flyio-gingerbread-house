@@ -920,9 +920,9 @@ function outsideBoard(piece: Piece, part: Part, curved = false): boolean {
   if (part.kind === 'tower' || part.kind === 'cone') {
     return radius + Math.max(w, d) / 2 > limit + EPS
   }
-  const [x, y, z] = axes(piece.quat)
-  const end = curved || isSlope(piece) ? h : 0
+  const end = curved || part.kind === 'roof' ? h : 0
   if (!end && radius + Math.hypot(w, d) / 2 <= limit + EPS) return false
+  const [x, y, z] = axes(piece.quat)
   for (const across of [-w / 2, w / 2]) {
     for (const deep of [-d / 2, d / 2]) {
       const corner = add(piece.pos, add(mul(x, across), mul(z, deep)))
@@ -1613,39 +1613,49 @@ export function correctPlacement(order: Placement, pieces: ReadonlyMap<string, P
 }
 
 export function roundRow(parent: Piece, order: Extract<Order, { op: 'row' }>): {
-  face: Face; path: Vec2[]; closed?: boolean; drop?: number; tip?: boolean
+  face: Face; path: Vec2[]; closed?: boolean; drop?: number; count?: number
 } | undefined {
   const { along, face } = order
   const cone = parent.part === 'waffle cone'
   const side = face && face !== 'top' ? face : 'front'
   const [diameter, height] = parent.size
   const short = Array.isArray(along) && Math.abs(along[1][0] - along[0][0]) < diameter - 1 - EPS
-  if (cone && (!face || face === 'top') && (short || along === 'ridge')) {
-    return { face: 'top', path: [[0, 0], [0, 0]], tip: true }
+  if (cone && ((short && (!face || face === 'top')) || (along === 'ridge' && !face))) {
+    return { face: 'top', path: [[0, 0], [0, 0]], count: 1 }
   }
+  if (short && Array.isArray(along)) return { face: side, path: along }
+  const names = typeof order.part === 'string' ? [order.part] : order.part
+  const sizes = names.map(name => getPart(name)).map((part): Vec3 => part ? fitSize(part, order) : [0, 0, 0])
+  const halfWidth = Math.max(...sizes.map(size => size[0])) / 2
+  const tall = Math.max(...sizes.map(size => size[1]))
+  const slope = cone ? diameter / (2 * height) : 0
+  const inward = tall * slope / Math.hypot(1, slope)
   let up = 0
   let drop: number | undefined
   if (Array.isArray(along)) {
-    if (short) return { face: side, path: along }
     up = clamp((along[0][1] + along[1][1]) / 2, 0, height)
   } else if (along !== 'eave' && along !== 'lower edge') {
     if (!['ridge', 'edge', 'upper edge', 'arch', 'top'].includes(along)) return undefined
-    const names = typeof order.part === 'string' ? [order.part] : order.part
-    const sizes = names.map(name => getPart(name)).map((part): Vec3 => part ? fitSize(part, order) : [0, 0, 0])
-    drop = Math.max(...sizes.map(size => size[1]))
+    drop = tall
     if (cone) {
       // Leave room at the narrow end of each tilted sweet. Two tangent
       // backs meet at half the angle between neighbours.
-      const slope = diameter / (2 * height)
       const count = order.count ?? 4
-      const halfWidth = Math.max(...sizes.map(size => size[0])) / 2
       const clearance = count > 2 ? halfWidth / Math.tan(Math.PI / count) : 0
-      drop = Math.max(drop, drop / Math.hypot(1, slope) + clearance / slope)
+      drop = Math.max(tall, (inward + clearance) / slope)
     }
     up = Math.max(0, height - drop)
   }
-  const circumference = 2 * Math.PI * radiusAt(parent, up)
-  return { face: side, path: [[0, up], [circumference, up]], closed: true, drop }
+  const radius = radiusAt(parent, up)
+  const circumference = 2 * Math.PI * radius
+  let count = order.count
+  if (!count && order.gap) {
+    const hangs = up === 0 && names.every(name => getPart(name)?.kind === 'drip')
+    const narrow = hangs ? radius : radius - inward
+    const fit = narrow > 0 ? Math.PI / Math.atan(halfWidth / narrow) : 1
+    count = Math.max(1, Math.floor(Math.min(fit + EPS, circumference / order.gap)))
+  }
+  return { face: side, path: [[0, up], [circumference, up]], closed: true, drop, count }
 }
 
 export function segment(on: string, face: Face, along: Along, pieces: ReadonlyMap<string, Piece>): [Vec2, Vec2] | undefined {
