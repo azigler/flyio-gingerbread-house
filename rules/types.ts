@@ -7,7 +7,8 @@ export type Size = number | Vec3
 export type Face = 'top' | 'front' | 'back' | 'left' | 'right'
 export type Side = 'front' | 'back' | 'left' | 'right'
 /** Two points are [across, up] on a face, or [left-right, front-back] on the board. */
-export type Along = 'ridge' | 'eave' | 'edge' | [Vec2, Vec2]
+export type Along = 'ridge' | 'eave' | 'edge' | 'lower edge' | 'gable edge'
+  | 'upper edge' | 'arch' | 'top' | Side | [Vec2, Vec2]
 
 export interface Fields {
   part?: string
@@ -104,7 +105,13 @@ export type Answer =
 export interface State {
   v: 1
   /** The wishes in order, so that undo works after a load. */
-  wishes: { wish: number; orders: Order[]; seesBefore?: Side }[]
+  wishes: {
+    wish: number
+    orders: Order[]
+    seesBefore?: Side
+    /** Initial orders restored under the rules that produced a legacy save. */
+    legacyOrders?: number
+  }[]
   /** Placements for drawing. Load reconstructs the house and undo from its wishes. */
   pieces: Piece[]
   /** The side that the person sees now. */

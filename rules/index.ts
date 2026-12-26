@@ -1,6 +1,10 @@
-import { eaveHeight, joinedWalls, matchEave, nearest, place, project, relatedRoofs, RULES, segment } from './geometry.ts'
+import {
+  CORRECTIONS, correctPlacement, eaveHeight, insetRoofRow, joinedWalls, matchEave, nearest, place, project, realizedOrder,
+  relatedRoofs, ridgeRowOffset, rowLength, rowPath, rowPoint, RULES,
+} from './geometry.ts'
 import type { Placement } from './geometry.ts'
 import { getPart } from './parts.ts'
+import { buildStrip, stripSize } from './strip.ts'
 import type {
   Along, Answer, Face, Fields, House, Order, Piece, Refusal, Side, State,
   StopAnswer, Vec2, Why,
@@ -53,6 +57,8 @@ function validSide(side: unknown): side is Side {
 
 function validAlong(along: unknown): along is Along {
   return along === 'ridge' || along === 'eave' || along === 'edge'
+    || along === 'lower edge' || along === 'gable edge' || along === 'upper edge'
+    || along === 'arch' || along === 'top' || validSide(along)
     || (Array.isArray(along) && along.length === 2 && tuple(along[0], 2) && tuple(along[1], 2))
 }
 
@@ -137,6 +143,7 @@ function parse(raw: unknown): Order | Refusal {
 interface Standing {
   piece: Piece
   order: Placement
+  strip?: Placement
 }
 
 type Wish = State['wishes'][number]
@@ -154,7 +161,7 @@ function changed(a: Piece, b: Piece): boolean {
 }
 
 function bareOrder(order: Placement, piece: Piece): Placement {
-  return { ...order, on: piece.on, face: piece.face }
+  return { ...realizedOrder(piece, order), on: piece.on, face: piece.face }
 }
 
 class RulesHouse implements House {
@@ -177,8 +184,8 @@ class RulesHouse implements House {
     this.pieces = new Map(Array.from(standing, ([id, item]) => [id, item.piece]))
   }
 
-  private keep(piece: Piece, order: Placement): void {
-    this.standing.set(piece.id, { piece, order: bareOrder(order, piece) })
+  private keep(piece: Piece, order: Placement, strip = this.standing.get(piece.id)?.strip): void {
+    this.standing.set(piece.id, { piece, order: bareOrder(order, piece), strip })
     this.pieces.set(piece.id, piece)
   }
 
@@ -237,7 +244,7 @@ class RulesHouse implements House {
   private add(order: Placement, offerRetry = true): Piece | Refusal {
     if (this.pieces.has(order.id) || this.hasRow(order.id)) return refused('add', 'id_taken', order.id, order.id)
     if (this.pieces.size >= capacity) return refused('add', 'full', order.id)
-    const result = place(order, this.pieces, this.disabledRule)
+    const result = correctPlacement(order, this.pieces, this.disabledRule)
     if ('why' in result) {
       const retry = offerRetry ? nearest(order, this.pieces, this.disabledRule) : undefined
       return refused('add', result.why, order.id, result.by, retry)
@@ -258,29 +265,45 @@ class RulesHouse implements House {
       return refused('row', 'id_taken', order.id, order.id)
     }
     if (order.on !== 'board' && !this.pieces.has(order.on)) return refused('row', 'no_parent', order.id, order.on)
-    const face = order.face ?? 'top'
-    const ends = segment(order.on, face, order.along, this.pieces)
-    if (!ends) return refused('row', 'floating', order.id, order.on)
-    const [[ax, ay], [bx, by]] = ends
-    const length = Math.hypot(bx - ax, by - ay)
+    let face = order.face ?? 'top'
+    let path = rowPath(order.on, face, order.along, this.pieces, this.disabledRule)
+    if (!path && order.face === undefined && order.on !== 'board' && this.disabledRule !== CORRECTIONS.rule) {
+      face = 'front'
+      path = rowPath(order.on, face, order.along, this.pieces, this.disabledRule)
+    }
+    if (!path) return refused('row', 'floating', order.id, order.on)
+    const [[ax, ay], [bx, by]] = path as [Vec2, Vec2, ...Vec2[]]
+    const length = rowLength(path)
     if (!finite(length)) return refused('row', 'bad_order', order.id)
     const count = order.count ?? (1 + Math.floor(length / (order.gap as number)))
     if (!validId(`${order.id}.${Math.min(count, capacity + 1)}`)) return refused('row', 'bad_order', order.id)
     const names = typeof order.part === 'string' ? [order.part] : order.part
-    const built: Piece[] = []
-    const skips: Refusal[] = []
+    const candidates: Placement[] = []
     for (let i = 0; i < Math.min(count, capacity); i++) {
       const id = `${order.id}.${i + 1}`
       const fraction = count === 1 ? 0.5 : order.count !== undefined
         ? i / (count - 1)
         : length === 0 ? 0.5 : i * (order.gap as number) / length
-      const candidate: Placement = {
+      candidates.push({
         id, row: order.id, on: order.on, face, part: names[i % names.length]!,
-        at: [ax + fraction * (bx - ax), ay + fraction * (by - ay)],
+        at: path.length === 2
+          ? [ax + fraction * (bx - ax), ay + fraction * (by - ay)]
+          : rowPoint(path, fraction * length),
+        ...(order.face === undefined ? { defaultRowFace: true } : {}),
         ...(order.turn === undefined ? {} : { turn: order.turn }),
         ...(order.size === undefined ? {} : { size: order.size }),
         ...(order.material === undefined ? {} : { material: order.material }),
-      }
+      })
+    }
+    const drop = order.along === 'ridge' && this.disabledRule === undefined
+      ? ridgeRowOffset(candidates, this.pieces, candidate => place(candidate, this.pieces)) : 0
+    if (drop) {
+      for (const candidate of candidates) candidate.at = [candidate.at![0], candidate.at![1] - drop]
+    }
+    const adjusted = this.disabledRule === undefined ? insetRoofRow(candidates, this.pieces) : candidates
+    const built: Piece[] = []
+    const skips: Refusal[] = []
+    for (const candidate of adjusted) {
       const result = this.add(candidate, false)
       if ('why' in result) {
         skips.push(result)
@@ -302,8 +325,18 @@ class RulesHouse implements House {
   private change(order: Extract<Order, { op: 'change' }>): Answer {
     const old = this.standing.get(order.id)
     if (!old) return refused('change', 'no_such_id', order.id)
+    if (old.strip) return this.changeStrip(order, old.strip)
     const { op, ...delta } = order
     const entry = { ...old.order, ...delta }
+    if (!old.piece.row && stripSize(entry, this.disabledRule)) return this.changeStrip(order, old.order)
+    if (delta.part !== undefined || delta.on !== undefined || delta.face !== undefined) {
+      delete entry.seatSlope
+      delete entry.slopeMate
+      delete entry.hangFromEdge
+      delete entry.fitOpening
+      delete entry.cladStripe
+      delete entry.defaultRowFace
+    }
     const geometryEdited = delta.on !== undefined || delta.face !== undefined || delta.at !== undefined
       || delta.turn !== undefined || delta.size !== undefined
     const targetPart = delta.part === undefined ? undefined : getPart(delta.part)
@@ -332,7 +365,7 @@ class RulesHouse implements House {
     remaining.delete(order.id)
     for (const child of dependents) remaining.delete(child.piece.id)
     const candidate = { ...entry, preserveHeight: delta.size !== undefined }
-    const updated = place(candidate, remaining, this.disabledRule)
+    const updated = correctPlacement(candidate, remaining, this.disabledRule)
     if ('why' in updated) {
       const retry = nearest(candidate, remaining, this.disabledRule)
       if (retry) {
@@ -360,6 +393,11 @@ class RulesHouse implements House {
       remaining.set(id, piece)
       moved.push(piece)
     }
+    this.reseat(dependents, remaining, moved, gone)
+    return placed(op, order.id, [updated], moved, gone)
+  }
+
+  private reseat(dependents: Standing[], remaining: Map<string, Piece>, moved: Piece[], gone: string[]): void {
     for (const child of dependents) {
       let anchor = child.order
       let result = place(anchor, remaining, this.disabledRule)
@@ -381,11 +419,49 @@ class RulesHouse implements House {
         if (changed(child.piece, result)) moved.push(result)
       }
     }
-    return placed(op, order.id, [updated], moved, gone)
+  }
+
+  private changeStrip(order: Extract<Order, { op: 'change' }>, source: Placement): Answer {
+    const { op, ...delta } = order
+    const entry = { ...source, ...delta }
+    const ids = Array.from(this.pieces.values())
+      .filter(piece => piece.id === order.id || piece.row === order.id).map(piece => piece.id)
+    const roots = new Set(ids)
+    const dependents = this.descendants([...ids])
+    const remaining = new Map(this.pieces)
+    for (const id of ids) remaining.delete(id)
+    for (const child of dependents) remaining.delete(child.piece.id)
+    if (entry.on !== 'board' && !remaining.has(entry.on)) return refused(op, 'no_parent', order.id, entry.on)
+
+    const size = stripSize(entry, this.disabledRule)
+    const ordinary = size === undefined ? correctPlacement(entry, remaining, this.disabledRule) : undefined
+    const built = ordinary
+      ? 'why' in ordinary ? ordinary : [{ piece: ordinary, order: entry }]
+      : buildStrip(entry, size!, remaining, capacity - remaining.size - dependents.length, this.disabledRule)
+    if (!Array.isArray(built)) return refused(op, built.why, order.id, built.by)
+    for (const { piece } of built) roots.delete(piece.id)
+    const gone = [...roots]
+    const pieces = built.map(member => member.piece).filter(piece => {
+      const old = this.pieces.get(piece.id)
+      return !old || changed(old, piece)
+    })
+    if (!pieces.length && !gone.length) return placed(op, order.id)
+    for (const id of gone) {
+      this.standing.delete(id)
+      this.pieces.delete(id)
+    }
+    for (const member of built) {
+      if (member.piece.id === order.id && size === undefined) this.standing.delete(order.id)
+      this.keep(member.piece, member.order, member.piece.id === order.id && size ? entry : undefined)
+      remaining.set(member.piece.id, member.piece)
+    }
+    const moved: Piece[] = []
+    this.reseat(dependents, remaining, moved, gone)
+    return placed(op, order.id, pieces, moved, gone)
   }
 
   private remove(id: string): Answer {
-    const ids = this.pieces.has(id) ? [id]
+    const ids = this.pieces.has(id) && !this.standing.get(id)?.strip ? [id]
       : Array.from(this.pieces.values()).filter(piece => piece.row === id).map(piece => piece.id)
     if (ids.length === 0) return refused('remove', 'no_such_id', id)
     this.descendants(ids)
@@ -399,6 +475,13 @@ class RulesHouse implements House {
   private perform(order: Order): Answer {
     switch (order.op) {
       case 'add': {
+        const size = stripSize(order, this.disabledRule)
+        if (size) {
+          const strip = buildStrip(order, size, this.pieces, capacity - this.pieces.size, this.disabledRule)
+          if (!Array.isArray(strip)) return refused('add', strip.why, order.id, strip.by)
+          for (const member of strip) this.keep(member.piece, member.order, member.piece.id === order.id ? order : undefined)
+          return placed('add', order.id, strip.map(member => member.piece))
+        }
         const result = this.add(order)
         return 'why' in result ? result : placed('add', order.id, [result])
       }
@@ -495,18 +578,52 @@ class RulesHouse implements House {
   load(saved: State): State {
     if (!record(saved) || saved.v !== 1 || !validSide(saved.sees)
       || !Array.isArray(saved.wishes) || !Array.isArray(saved.pieces) || saved.pieces.length > capacity) return this.state()
-    const next = new RulesHouse(this.disabledRule)
     for (const checkpoint of saved.wishes) {
       if (!record(checkpoint) || !Number.isSafeInteger(checkpoint.wish) || checkpoint.wish < 0
         || !Array.isArray(checkpoint.orders) || checkpoint.orders.length === 0
         || checkpoint.orders.some(order => !record(order) || order.op === 'undo' || order.op === 'show')
+        || (checkpoint.legacyOrders !== undefined && (!Number.isSafeInteger(checkpoint.legacyOrders)
+          || checkpoint.legacyOrders < 1 || checkpoint.legacyOrders > checkpoint.orders.length))
         || (checkpoint.seesBefore !== undefined && !validSide(checkpoint.seesBefore))) return this.state()
-      if (checkpoint.seesBefore) next.look(checkpoint.seesBefore)
-      const answers = next.apply(checkpoint.orders, checkpoint.wish)
-      if (answers.some(answer => answer.status === 'refused')) return this.state()
-      if (checkpoint.seesBefore === undefined) delete next.history.at(-1)?.saved.seesBefore
     }
-    if (next.pieces.size !== saved.pieces.length || next.history.length !== saved.wishes.length) return this.state()
+
+    const replay = (legacyOnly: boolean): RulesHouse | undefined => {
+      const next = new RulesHouse(this.disabledRule)
+      for (const checkpoint of saved.wishes) {
+        const { orders, wish, seesBefore } = checkpoint
+        const legacyOrders = legacyOnly ? orders.length : checkpoint.legacyOrders ?? 0
+        if (seesBefore) next.look(seesBefore)
+        if (legacyOrders) {
+          next.disabledRule = CORRECTIONS.rule
+          const answers = next.apply(orders.slice(0, legacyOrders), wish)
+          const prior = next.history.at(-1)
+          if (prior?.saved.wish !== wish || answers.some(answer => answer.status === 'refused')) return undefined
+          prior.saved.legacyOrders = legacyOrders
+          next.disabledRule = this.disabledRule
+        }
+        if (legacyOrders < orders.length) {
+          const answers = next.apply(orders.slice(legacyOrders), wish)
+          if (answers.some(answer => answer.status === 'refused')) return undefined
+        }
+        if (seesBefore === undefined) delete next.history.at(-1)?.saved.seesBefore
+      }
+      if (next.pieces.size === saved.pieces.length && next.history.length === saved.wishes.length) return next
+      return undefined
+    }
+
+    const matches = (house: RulesHouse | undefined): boolean => house !== undefined
+      && [...house.pieces.values()].every((piece, i) => {
+        const expected = saved.pieces[i]
+        return record(expected) && expected.id === piece.id && tuple(expected.pos, 3)
+          && tuple(expected.quat, 4) && tuple(expected.size, 3) && !changed(piece, expected)
+      })
+
+    let next = replay(false)
+    if (this.disabledRule === undefined && !matches(next) && saved.wishes.every(wish => wish.legacyOrders === undefined)) {
+      const legacy = replay(true)
+      if (matches(legacy)) next = legacy
+    }
+    if (!next) return this.state()
     this.replace(next.standing)
     this.history = next.history
     this.sees = saved.sees
