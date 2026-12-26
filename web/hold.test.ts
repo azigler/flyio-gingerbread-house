@@ -1,3 +1,4 @@
+import { Microphone } from './ear.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { type Ear, Hold, LONGEST } from './hold.ts'
@@ -117,4 +118,38 @@ test('thirty seconds are the end of a hold, and a second press in it does nothin
   await settle()
   b.hold.release()
   assert.equal(b.log.filter((l) => l.startsWith('send')).length, 1)
+})
+
+function microphone(t: import('node:test').TestContext) {
+  const track = Object.assign(new EventTarget(), {
+    enabled: true, muted: false, readyState: 'live',
+    stop() { this.readyState = 'ended' },
+  })
+  const stream = { getAudioTracks: () => [track], getTracks: () => [track] }
+  const doc = Object.assign(new EventTarget(), { hidden: false })
+  class Recorder extends EventTarget {
+    static isTypeSupported() { return true }
+    start() { throw new Error('recorder failed') }
+  }
+  function replace(target: object, key: string, value: unknown) {
+    const old = Object.getOwnPropertyDescriptor(target, key)
+    Object.defineProperty(target, key, { value, configurable: true })
+    t.after(() => {
+      if (old) Object.defineProperty(target, key, old)
+      else Reflect.deleteProperty(target, key)
+    })
+  }
+  replace(globalThis, 'document', doc)
+  replace(globalThis, 'MediaRecorder', Recorder)
+  replace(navigator, 'mediaDevices', { getUserMedia: async () => stream })
+  return { ear: new Microphone(), track, doc, Recorder }
+}
+
+test('a recorder that fails to start leaves no live microphone', async (t) => {
+  const { ear, track } = microphone(t)
+  await ear.open()
+  assert.ok(ear.live())
+  assert.throws(() => ear.start(), /recorder failed/)
+  assert.equal(track.readyState, 'ended')
+  assert.equal(ear.live(), false)
 })

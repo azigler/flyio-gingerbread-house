@@ -275,3 +275,30 @@ test('undo and show reach the table', async () => {
   await p.session.say('spin it round, I want to see the back')
   assert.equal(p.t.log.at(-1), 'show {"id":"back"}')
 })
+
+test('a failed restore keeps the next wish on the board in sight', async () => {
+  const fake = createFake()
+  let unavailable: string | null = null
+  const p = page(async (req) => req.url.endsWith('/' + unavailable) ? new Response(null, { status: 503 }) : fake(req))
+  await p.session.say('a cottage')
+  unavailable = p.session.id
+  await p.session.swap()
+  const fresh = p.session.id
+  await assert.rejects(p.session.back(), { status: 503 })
+  assert.deepEqual(p.t.there, [])
+  await p.session.say('a snowman')
+  assert.ok(p.asked.includes(`POST /api/houses/${fresh}/say`), p.asked.join(', '))
+  assert.equal(p.session.before, unavailable)
+})
+
+test('a fresh board after a village copy still brings back my own house', async () => {
+  const p = page(createFake())
+  await p.session.say('a cottage')
+  const mine = p.session.id
+  const first = (await p.session.village()).houses[0]!
+  await p.session.swap(first.id)
+  assert.ok(p.session.pieces.size && p.session.before === mine)
+  await p.session.swap()
+  await p.session.back()
+  assert.equal(p.session.id, mine)
+})

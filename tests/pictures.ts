@@ -183,6 +183,7 @@ for (const [name, [width, height, touch]] of Object.entries(sizes)) {
   await page.waitForFunction(() => document.querySelector('#village')?.hasAttribute('hidden'))
   await page.waitForTimeout(900)
   await shot('12-brought')
+  assert.ok(await page.getByRole('button', { name: 'Bring back the house I had before' }).isVisible())
 
   // The space bar, from the body of the page.
   await page.evaluate(() => (document.activeElement as HTMLElement).blur())
