@@ -29,17 +29,38 @@ function wood() {
   const data = ctx.createImageData(512, 512)
   for (let y = 0; y < 512; y++) {
     for (let x = 0; x < 512; x++) {
-      const wave = y + 2.4 * Math.sin(x * .019 + y * .024) + 1.4 * Math.sin(x * .063 - y * .046)
-      const grain = Math.sin(wave * .7) * 6 + Math.cos(wave * 2.5) * 4 + Math.sin(wave * .095) * 12 + 9 * (rng() - .5)
+      const wave = y + 5.1 * Math.sin(x * .015 + y * .013) + 2.2 * Math.sin(x * .042 - y * .031)
+      const rings = Math.sin(wave * .107 + 1.4 * Math.cos(x * .012 + y * .024))
+      const fibers = Math.sin(wave * .83 + 2.3 * Math.sin(x * .022 + y * .019))
+      const grain = 9 * rings + (2.2 + 1.5 * Math.cos(x * .025 + y * .017)) * fibers + 6 * (rng() - .5)
       const i = (y * 512 + x) * 4
-      data.data[i] = 130 + grain
-      data.data[i + 1] = 78 + .81 * grain
-      data.data[i + 2] = 48 + .56 * grain
+      data.data[i] = 148 + grain
+      data.data[i + 1] = 91 + .83 * grain
+      data.data[i + 2] = 55 + .61 * grain
       data.data[i + 3] = 255
     }
   }
   ctx.putImageData(data, 0, 0)
   return texture(ctx)
+}
+
+function roundedBoardEdge() {
+  const profile = [
+    [0, CLOTH_Y - CLOTH_SINK], [28.8, CLOTH_Y - CLOTH_SINK], [29.55, -3.15],
+    [29.83, -2.69], [29.97, -2.0], [BOARD_RADIUS, -1.30], [29.94, -.59],
+    [29.81, -.19], [BOARD_TOP_RADIUS, BOARD_TOP_Y],
+  ].map(([r, y]) => new THREE.Vector2(r, y))
+  const edge = new THREE.LatheGeometry(profile, 96)
+  const position = edge.getAttribute('position')
+  const uv = edge.getAttribute('uv')
+  const width = 2 * BOARD_TOP_RADIUS
+  // Cut from the same plank as the top. Grain turns across the face of the
+  // cut instead of following a band around the circumference.
+  for (let i = 0; i < position.count; i++) {
+    const depth = BOARD_TOP_Y - position.getY(i)
+    uv.setXY(i, .5 + position.getX(i) / width, .5 - position.getZ(i) / width + .023 * depth)
+  }
+  return edge
 }
 
 function boardContact() {
@@ -79,12 +100,7 @@ export function createStage() {
   world.add(tableShadow)
 
   const board = new THREE.Group()
-  const profile = [
-    [0, CLOTH_Y - CLOTH_SINK], [28.8, CLOTH_Y - CLOTH_SINK], [29.55, -3.15],
-    [29.89, -2.64], [30, -2.05], [30, -.85], [29.95, -.32], [29.82, -.10],
-    [29.60, -.04],
-  ].map(([r, y]) => new THREE.Vector2(r, y))
-  const side = new THREE.Mesh(new THREE.LatheGeometry(profile, 96), new THREE.MeshStandardMaterial({ map: boardWood, roughness: .61 }))
+  const side = new THREE.Mesh(roundedBoardEdge(), new THREE.MeshStandardMaterial({ map: boardWood, roughness: .74 }))
   const top = new THREE.Mesh(new THREE.CircleGeometry(BOARD_TOP_RADIUS, 96), new THREE.MeshStandardMaterial({ map: boardWood, roughness: .83 }))
   top.rotation.x = -Math.PI / 2
   top.position.y = BOARD_TOP_Y
