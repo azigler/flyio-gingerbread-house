@@ -302,3 +302,46 @@ test('a fresh board after a village copy still brings back my own house', async 
   await p.session.back()
   assert.equal(p.session.id, mine)
 })
+
+test('the cupboard keeps five houses newest first and skips untouched village copies across reloads', async () => {
+  const fake = createFake()
+  const p = page(fake)
+  const ids: string[] = []
+  for (let i = 0; i < 6; i++) {
+    await p.session.say('a cottage')
+    ids.unshift(p.session.id!)
+    await p.session.swap()
+  }
+  assert.equal(p.session.before, ids[0])
+  assert.deepEqual(p.store.getItem(KEYS.before)?.split(' '), ids.slice(0, 5))
+  await p.session.swap((await p.session.village()).houses[0]!.id)
+  const again = page(fake, p.store)
+  await again.session.start()
+  await again.session.swap()
+  assert.equal(again.session.before, ids[0])
+  await again.session.back()
+  assert.equal(again.session.id, ids[0])
+  assert.equal(again.session.before, ids[1])
+})
+
+test('a late house or 404 cannot undo a wish or replace a different board', async () => {
+  for (const missing of [false, true]) for (const swap of [false, true]) {
+    const fake = createFake()
+    const wait = Promise.withResolvers<void>()
+    const p = page(async (req) => {
+      const reply = await fake(req)
+      if (req.method !== 'GET') return reply
+      await wait.promise
+      return missing ? new Response(null, { status: 404 }) : reply
+    })
+    await p.session.say('a cottage')
+    const delayed = p.session.elsewhere(`${p.session.id} ${p.session.rev + 1}`)
+    assert.ok(p.asked.at(-1)?.startsWith('GET '))
+    if (swap) await p.session.swap()
+    else await p.session.say('a snowman')
+    const expected = [p.session.id, p.session.rev, p.t.there, p.asked.length]
+    wait.resolve()
+    await delayed
+    assert.deepEqual([p.session.id, p.session.rev, p.t.there, p.asked.length], expected)
+  }
+})
