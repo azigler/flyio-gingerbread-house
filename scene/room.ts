@@ -94,8 +94,8 @@ function paintHearth(ctx: CanvasRenderingContext2D) {
 }
 
 const swag = (t: number) => Math.sin(Math.PI * t)
-const mantel = (t: number) => [14 + 329 * t, 149 + 27 * swag(t) - 6 * t] as const
-const windowSwag = (t: number) => [428 + 303 * t, 311 + 25 * swag(t)] as const
+const mantel = (t: number) => [14 + 329 * t, 145 + 38 * swag(t) - 6 * t] as const
+const windowSwag = (t: number) => [428 + 303 * t, 309 + 32 * swag(t)] as const
 
 function paintGarland(ctx: CanvasRenderingContext2D, path: (t: number) => readonly [number, number], seed: number) {
   const rng = randomStream(seed)
@@ -262,19 +262,19 @@ function paintRoom() {
 
 function paintFire() {
   const ctx = surface(width, height)
-  glow(ctx, 174, 362, 205, 149, 'rgba(233,65,14,.46)')
+  glow(ctx, 174, 349, 213, 156, 'rgba(233,65,14,.52)')
   glow(ctx, 61, 366, 44, 127, 'rgba(247,72,27,.40)')
   ctx.save()
   brickOpening(ctx)
   ctx.clip()
   glow(ctx, 171, 400, 97, 33, 'rgba(233,66,16,.48)')
-  ctx.filter = 'blur(4px)'
+  ctx.filter = 'blur(5px)'
   for (const [x, y, w, h, lean, tip, core] of [
-    [127, 410, 26, 68, -16, '#eb662c', '#ffbe62'],
-    [216, 409, 39, 86, 22, '#f7652c', '#ffd477'],
-    [153, 412, 37, 142, -11, '#ff652a', '#ffda8c'],
-    [185, 410, 38, 104, 13, '#ff9340', '#ffdf89'],
-    [142, 411, 31, 85, 10, '#ffaa55', '#fff2bd'],
+    [123, 410, 26, 85, -13, '#eb662c', '#ffbe62'],
+    [219, 409, 35, 108, 17, '#f7652c', '#ffd477'],
+    [153, 413, 35, 172, -9, '#ff652a', '#ffdc92'],
+    [185, 410, 35, 126, 13, '#ff9340', '#ffdf89'],
+    [142, 411, 31, 101, 10, '#ffaa55', '#fff2bd'],
     [176, 408, 33, 76, -9, '#ffb55c', '#fff6c6'],
     [202, 412, 24, 55, 12, '#ffb75a', '#ffe9a9'],
   ] as const) {
@@ -313,8 +313,8 @@ function createGarlandLights(band: { value: number }, time: { value: number }, a
   }
   for (const [path, count] of [[mantel, 12], [windowSwag, 10]] as const) {
     for (let i = 0; i < count; i++) {
-      const [x, y] = path((i + .35 + rng() * .27) / count)
-      bulb(x, y + (rng() - .5) * 17, 19 + rng() * 9, i % 3 ? -1 : rng() * Math.PI * 2)
+      const [x, y] = path((i + .19 + rng() * .62) / count)
+      bulb(x, y + (rng() - .5) * 26, 20 + rng() * 17, i % 3 ? -1 : rng() * Math.PI * 2)
     }
   }
   bulb(659, 279, 18, .8, true)
@@ -345,8 +345,8 @@ function createGarlandLights(band: { value: number }, time: { value: number }, a
       varying float brightness, candle;
       void main() {
         float r = length(disc);
-        float core = 1. - smoothstep(.13, .49, r);
-        float halo = .29 * (1. - smoothstep(.11, .96, r));
+        float core = 1. - smoothstep(.09, .58, r);
+        float halo = .34 * (1. - smoothstep(.17, 1., r));
         vec3 color = mix(vec3(.81, .24, .046), vec3(1., .84, .52), core);
         color = mix(color, vec3(1., .9, .67), candle * core);
         gl_FragColor = vec4(color, (core + halo * (1. - core)) * brightness);
