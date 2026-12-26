@@ -109,4 +109,3 @@ export function piping(points: Point[], radius: number, z: number, zStretch: num
 export function blob(x: number, y: number, z: number, sx: number, sy: number, sz: number, segments = 8) {
   return new THREE.SphereGeometry(1, segments, 4).scale(sx, sy, sz).translate(x, y, z)
 }
-
