@@ -170,3 +170,20 @@ test('wall decorations need real contact and exterior decorations stay outside',
   assert.deepEqual(answers.map(answer => answer.status === 'refused' ? answer.why : answer.status),
     ['floating', 'through', 'placed', 'placed'])
 })
+
+test('gumdrops up a gable sit under the roof that hangs over it, and none is lost', () => {
+  for (const [width, high, low] of [[16, 26, 15], [12, 35, 20], [28, 25, 14]] as const) {
+    const house = openHouse()
+    house.apply([
+      { op: 'add', id: 'front', part: 'gable wall', on: 'board', at: [0, -8], turn: 0, size: [width, high, 1] },
+      { op: 'add', id: 'back', part: 'gable wall', on: 'board', at: [0, 8], turn: 180, size: [width, high, 1] },
+      { op: 'add', id: 'left', part: 'plain wall', on: 'board', at: [-width / 2, 0], turn: 90, size: [16, low, 1] },
+      { op: 'add', id: 'right', part: 'plain wall', on: 'board', at: [width / 2, 0], turn: 270, size: [16, low, 1] },
+      { op: 'add', id: 'left-roof', part: 'ginger shingles', on: 'left', face: 'top', at: [0, low], turn: 90 },
+      { op: 'add', id: 'right-roof', part: 'ginger shingles', on: 'right', face: 'top', at: [0, low], turn: 270 },
+    ], 1)
+    const [row] = house.apply([{ op: 'row', id: 'gable', part: ['cherry gumdrop', 'lime gumdrop'], on: 'front', along: 'gable edge', gap: 3 }], 2)
+    assert.equal(row?.status, 'placed')
+    assert.ok(row?.status === 'placed' && row.pieces.length >= 6 && (row.refused?.length ?? 0) <= 1, `${width} wide: ${JSON.stringify(row).slice(0, 200)}`)
+  }
+})
