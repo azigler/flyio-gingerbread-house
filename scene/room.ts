@@ -203,7 +203,7 @@ function paintFire() {
   glow(ctx, 176, 418, 139, 99, 'rgba(233, 75, 24, .23)')
   ctx.save()
   ctx.beginPath()
-  ctx.roundRect(88, 266, 181, 183, 61)
+  ctx.roundRect(88, 266, 181, 202, [61, 61, 0, 0])
   ctx.clip()
   glow(ctx, 175, 434, 89, 29, '#bc4723')
   ctx.filter = 'blur(6px)'

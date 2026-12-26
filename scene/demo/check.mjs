@@ -42,6 +42,7 @@ try {
         assert.equal(readout.width, width)
         assert.equal(readout.height, height)
         assert(readout.calls > 10 && readout.triangles > 1000, 'readout should measure the built kitchen')
+        await page.waitForFunction(() => document.querySelector('output').value.startsWith('40/40 drawn'))
         await page.screenshot({ path: resolve(evidence, name + '.png') })
         if (name === 'phone-portrait') {
           const result = await page.evaluate(() => {
