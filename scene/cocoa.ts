@@ -186,9 +186,11 @@ export function createCocoa(clothY: number, sink: number) {
     group,
     textureBytes: 0,
     arrange(wide: number, landscape: boolean) {
-      const size = MathUtils.lerp(landscape ? .83 : .74, 1, wide)
-      const x = MathUtils.lerp(landscape ? 22.4 : 20.3, 38, wide)
-      const z = MathUtils.lerp(landscape ? 28.8 : 30.5, 15, wide)
+      const size = MathUtils.lerp(landscape ? .83 : .78, 1, wide)
+      // Sit beside the far right of the board so the close camera can still
+      // see the handle and rim with room around them.
+      const x = MathUtils.lerp(landscape ? 26 : 32, 36, wide)
+      const z = MathUtils.lerp(landscape ? -25 : -17, -18, wide)
       group.position.set(x, clothY, z)
       group.scale.setScalar(size)
       group.rotation.y = MathUtils.lerp(-.36, -.14, wide)
