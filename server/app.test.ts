@@ -1,7 +1,15 @@
+import { httpServer } from './index.ts'
+import { Duplex } from 'node:stream'
+import { once } from 'node:events'
+import { flour, mixer, oven } from '../agent/santa.ts'
+import { haiku, sol, type Gateway } from '../agent/connectors.ts'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bakery } from './app.ts'
-import { fakes } from './fakes.ts'
+import { addressOf, bakery } from './app.ts'
+import { fakeReply, fakes } from './fakes.ts'
 import { Store } from './store.ts'
 import type { SayLine } from './wire.ts'
 
@@ -42,13 +50,6 @@ test('one whole turn through both fakes and a reload', async t => {
   assert.equal(get.rev, 1)
   assert.equal(get.state.pieces[0].id, 'snowman')
 })
-
-import { addressOf } from './app.ts'
-import { fakeReply } from './fakes.ts'
-import { flour, mixer, oven } from '../agent/santa.ts'
-import { haiku, sol, type Gateway } from '../agent/connectors.ts'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
 
 async function done(response: Response) {
   const event = (await lines(response)).at(-1)
@@ -351,4 +352,78 @@ test('wake, view, current pieces and only the last six exchanges reach Santa', a
   assert.doesNotMatch(last, /wish-1|dozing by the oven/)
   assert.equal(last.match(/Shall we add a mouse/g)?.length, 6)
   assert.deepEqual(last.match(/wish-\d/g), ['wish-2', 'wish-3', 'wish-4', 'wish-5', 'wish-6', 'wish-7', 'wish-8'])
+})
+
+test('real Node HTTP parser, static page and streamed API over an in-memory socket', async t => {
+  const dist = mkdtempSync(join(process.cwd(), '.page-'))
+  t.after(() => rmSync(dist, { recursive: true }))
+  writeFileSync(join(dist, 'index.html'), '<title>Gingerbread</title>')
+  const { app } = kitchen()
+  const server = httpServer(app, dist)
+  async function exchange(path: string, body?: string) {
+    let output = ''
+    const socket = new Duplex({
+      read() {},
+      write(chunk, _, next) { output += chunk.toString(); next() },
+    })
+    server.emit('connection', socket)
+    const finished = once(socket, 'finish')
+    socket.push(Buffer.from([
+      (body ? 'POST ' : 'GET ') + path + ' HTTP/1.1', 'Host: test', 'Connection: close', 'X-Guest: tab',
+      'Content-Type: application/json', 'Content-Length: ' + Buffer.byteLength(body ?? ''), '', body ?? '',
+    ].join('\r\n')))
+    await finished
+    socket.destroy()
+    return output
+  }
+  const page = await exchange('/')
+  assert.match(page, /200 OK/)
+  assert.match(page, /script-src 'self';/)
+  assert.match(page, /<title>Gingerbread<\/title>/)
+  const created = await exchange('/api/houses', '{}')
+  assert.match(created, /cache-control: no-store/i)
+  const id = /"id":"([a-z0-9-]+)"/.exec(created)?.[1]
+  assert.ok(id, created)
+  const turn = await exchange('/api/houses/' + id + '/say', '{"text":"Snow"}')
+  assert.match(turn, /application\/x-ndjson/)
+  assert.deepEqual(turn.match(/"t":"[a-z]+"/g), ['"t":"heard"', '"t":"say"', '"t":"part"', '"t":"done"'])
+  const missing = await exchange('/api/houses/absent')
+  assert.match(missing, /404 Not Found/)
+  assert.match(missing, /cache-control: no-store/i)
+})
+
+test('village names pass a local filter then one cheap review, with a fallback on refusal', async () => {
+  let reviews = 0
+  const { call, create, store } = kitchen(async (...args) => {
+    reviews++
+    const response = await fakes()(...args)
+    return new Response((await response.text()).replace('"YES"', '"NO"'))
+  })
+  const house = (await create()).slice(7)
+  const publish = async (by: string) => call('village', { house, name: 'Sugar', by })
+  assert.equal((await publish('x'.repeat(25))).status, 400)
+  assert.equal((await (await publish('123 456 7890')).json()).by, 'A North Pole Baker')
+  assert.equal(reviews, 0)
+  assert.equal((await (await publish('Merry')).json()).name, 'The Peppermint Cottage')
+  assert.equal(reviews, 1)
+  assert.deepEqual({ ...store.db.prepare('SELECT model,cost FROM calls').get() }, { model: haiku, cost: 10_000_000 })
+  for (let i = 0; i < 3; i++) assert.equal((await publish('Merry')).status, 200)
+  assert.equal((await publish('Merry')).status, 429)
+})
+
+test('village pagination has a stable cursor and our own houses stay visible', async () => {
+  const { call, create, store } = kitchen()
+  const state = (await (await call(await create())).json()).state
+  const entries = Array.from({ length: 21 }, (_, i) => store.publish(state, String(i), 'Santa'))
+  store.db.prepare('UPDATE village SET ours=1 WHERE id=?').run(entries[0]!.id)
+  const page = await (await call('village')).json()
+  assert.equal(page.houses.length, 20)
+  assert.equal(page.next, entries[1]!.id)
+  assert.ok(!('state' in page.houses[0]))
+  for (const address of ['a', 'b', 'c']) store.report(entries[0]!.id, address)
+  store.publish(state, 'another', 'Santa')
+  const last = await (await call('village?after=' + page.next)).json()
+  assert.equal(last.houses.length, 1)
+  assert.equal(last.houses[0].id, entries[0]!.id)
+  assert.equal(last.next, undefined)
 })
