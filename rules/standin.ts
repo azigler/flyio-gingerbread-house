@@ -1,5 +1,5 @@
 // Only for exercising the stream before the real kitchen arrives.
-import type { Answer, OpenHouse, Order, Piece, State } from './types.ts'
+import type { Answer, OpenHouse, Order, Piece, Side, State } from './types.ts'
 
 export const openHouse: OpenHouse = saved => {
   const state: State = structuredClone(saved ?? { v: 1, pieces: [], wishes: [], sees: 'front' })
@@ -32,6 +32,9 @@ export const openHouse: OpenHouse = saved => {
     const gone = before.filter(p => !state.pieces.some(q => q.id === p.id)).map(p => p.id)
     return { status: 'placed', op, id, pieces, moved: [], gone }
   }
-  return { apply: (list, wish) => list.map(o => place(o as Order, wish)), state: () => structuredClone(state),
-    look: side => { state.sees = side }, undo: () => place({ op: 'undo' }, 0), clear: wish => place({ op: 'clear' }, wish) }
+  const api = { apply: (list: unknown[], wish: number) => list.map(o => place(o as Order, wish)), state: () => structuredClone(state),
+    look: (side: Side) => { state.sees = side }, undo: () => place({ op: 'undo' }, 0), clear: (wish: number) => place({ op: 'clear' }, wish),
+    show: (id: string) => place({ op: 'show', id }, 0), stop: () => ({ landed: state.pieces.map(p => p.id), discarded: [] }),
+    load: (saved: State) => Object.assign(state, structuredClone(saved)) }
+  return api
 }

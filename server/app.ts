@@ -4,7 +4,8 @@ import { unsafe } from '../agent/orders.ts'
 import { flour, oven } from '../agent/santa.ts'
 import { Queue } from './queue.ts'
 import type { Store } from './store.ts'
-import { openHouse, turn, type Wish } from './turn.ts'
+import { openHouse } from './rules.ts'
+import { turn, type Wish } from './turn.ts'
 import { GUEST_HEADER, type HouseReply, type SayLine, type Trouble } from './wire.ts'
 
 const limit = 1_000_000

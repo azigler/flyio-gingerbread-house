@@ -1,5 +1,5 @@
 import type { State } from '../rules/types.ts'
-import { pantry } from './pantry.ts'
+import { pantry } from '../server/rules.ts'
 
 export const mixer = "Oh dear, I didn't catch all of that. One of the elves has the big mixer going and it's awfully loud in here. Would you hold the button down and tell me again, a little closer this time?"
 export const oven = "My oven's gone cold on me, and I'm sorry about that. Your house is safe right where you left it. Let me get the fire going again, and then ask me one more time."
