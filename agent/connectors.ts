@@ -15,7 +15,7 @@ export function connectors(): Gateway {
   }
   const urls = {
     deepgram: find('deepgram') + '/v1/listen?model=nova-3&smart_format=true',
-    openrouter: find('openrouter') + '/api/v1/chat/completions',
+    openrouter: find('openrouter') + '/v1/chat/completions',
   }
   return (service, body, signal, type) => fetch(urls[service], {
     method: 'POST', body, signal, redirect: 'error',

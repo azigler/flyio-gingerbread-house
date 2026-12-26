@@ -4,7 +4,7 @@ import { unsafe } from '../agent/orders.ts'
 import { flour, oven } from '../agent/santa.ts'
 import { Queue } from './queue.ts'
 import type { Saved, Store } from './store.ts'
-import { openHouse } from './rules.ts'
+import { openHouse } from '../rules/index.ts'
 import { turn, type Wish } from './turn.ts'
 import { GUEST_HEADER, type HouseReply, type SayLine, type Trouble } from './wire.ts'
 

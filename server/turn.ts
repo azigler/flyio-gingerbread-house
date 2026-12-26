@@ -1,4 +1,4 @@
-import { openHouse } from './rules.ts'
+import { openHouse } from '../rules/index.ts'
 import type { Answer, Order, Side } from '../rules/types.ts'
 import { complete, listen, type Gateway } from '../agent/connectors.ts'
 import { readOrders } from '../agent/orders.ts'
@@ -79,7 +79,8 @@ export async function turn(store: Store, gateway: Gateway, saved: Saved, wish: W
     }
     saved.history = [...saved.history, { visitor: text, santa }].slice(-6)
     store.save(saved)
-    if (refused.length || skipped.length) line ??= "I couldn't quite get everything to stick. Shall we try a little more icing?"
+    // A few drops missing in a long row is nothing to say sorry for.
+    if (refused.length) line ??= "I couldn't quite get everything to stick. Shall we try a little more icing?"
   } catch {
     if (!signal.aborted) line = listening ? mixer : oven
   } finally {

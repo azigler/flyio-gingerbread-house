@@ -65,11 +65,11 @@ test('empty audio skips both connectors', async () => {
   assert.equal(end.line, mixer)
 })
 
-test('malformed coordinates cannot land an order', async () => {
-  const { call, create } = kitchen(fakes(fakeReply.replace('[12,-18]', '["nonsense",0]')))
+test('a bad line is left out and the lines around it still land', async () => {
+  const { call, create } = kitchen(fakes(fakeReply + 'and now the tree\n{"op":"add","id":"tree","part":"pine tr\n{"op":"add","id":"tree","part":"pine tree","on":"board","at":[-18,-10],"why":"pretty"}\n'))
   const end = await done(await call(await create() + '/say', { text: 'build' }))
-  assert.equal(end.rev, 0)
-  assert.equal(end.line, oven)
+  assert.equal(end.pieces, 2)
+  assert.equal(end.line, undefined)
 })
 
 test('an IPv4 visitor counts the same on a mapped socket', () => {
@@ -79,11 +79,15 @@ test('an IPv4 visitor counts the same on a mapped socket', () => {
   assert.notEqual(addressOf('2001:db8::1'), addressOf('2001:db8:0:1::1'))
 })
 
-test('no speech leaks from a reply without the separator', async () => {
-  const { call, create } = kitchen(fakes('meaningless noise'))
-  const events = await lines(await call(await create() + '/say', { text: 'More icing' }))
+test('an answer with nothing to use is the cold oven, and words alone are a fine answer', async () => {
+  const cold = kitchen(fakes('---\n[]\n'))
+  const events = await lines(await cold.call(await cold.create() + '/say', { text: 'More icing' }))
   assert.deepEqual(events.map(e => e.t), ['heard', 'done'])
   assert.equal((events.at(-1) as { line: string }).line, oven)
+  const asks = kitchen(fakes('Which window do you mean, the left one?'))
+  const said = await lines(await asks.call(await asks.create() + '/say', { text: 'The other window' }))
+  assert.deepEqual(said.map(e => e.t), ['heard', 'say', 'done'])
+  assert.equal((said.at(-1) as { line?: string }).line, undefined)
 })
 
 test('silence, unsupported formats, unicode limits and all accepted media types', async () => {
@@ -300,16 +304,16 @@ test('first byte timeout includes a stall after headers, for both connectors', a
   }
 })
 
-test('one retry before data, no retry or rollback after bad data, cost still charged', async () => {
+test('one retry before data, a bad line costs only itself, and the bill is paid once', async () => {
   let calls = 0
   const { call, create, store } = kitchen(async (...args) => {
     if (++calls === 1) throw Error('connection lost')
-    return fakes(fakeReply + 'not JSON\n{"op":"clear"}\n', '', 1.50)(...args)
+    return fakes(fakeReply + 'not JSON\n', '', 1.50)(...args)
   })
   const path = await create()
   const end = await done(await call(path + '/say', { text: 'snow' }))
   assert.equal(calls, 2)
-  assert.equal(end.line, oven)
+  assert.equal(end.line, undefined)
   assert.equal(end.pieces, 1)
   assert.equal(store.model(), haiku)
   assert.equal((await (await call(path)).json()).rev, 1)
@@ -343,13 +347,13 @@ test('wake, view, current pieces and only the last six exchanges reach Santa', a
   const path = await create()
   const events = await lines(await call(path + '/say', new Uint8Array([1]), { 'content-type': 'audio/mp4', 'x-sees': 'left' }))
   assert.deepEqual(events[0], { t: 'heard', text: 'A snowman out front', rev: 0, slept: 321 })
-  assert.match(prompts[0]!, /dozing by the oven/)
-  assert.match(prompts[0]!, /looking at the left/)
+  assert.match(prompts[0]!, /nodded off by the oven/)
+  assert.match(prompts[0]!, /look at the left side/)
   for (let i = 1; i <= 8; i++) await done(await call(path + '/say', { text: 'wish-' + i, sees: 'back' }))
   const last = prompts.at(-1)!
   assert.match(last, /snowman.*board/)
-  assert.match(last, /looking at the back/)
-  assert.doesNotMatch(last, /wish-1|dozing by the oven/)
+  assert.match(last, /look at the back side/)
+  assert.doesNotMatch(last, /wish-1|nodded off by the oven/)
   assert.equal(last.match(/Shall we add a mouse/g)?.length, 6)
   assert.deepEqual(last.match(/wish-\d/g), ['wish-2', 'wish-3', 'wish-4', 'wish-5', 'wish-6', 'wish-7', 'wish-8'])
 })

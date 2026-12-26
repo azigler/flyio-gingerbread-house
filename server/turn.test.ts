@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { openHouse, pantry } from './rules.ts'
+import { openHouse } from '../rules/index.ts'
 import type { Answer, OpenHouse, Order, Why } from '../rules/types.ts'
 import { haiku, sol, type Gateway } from '../agent/connectors.ts'
 import { mixer, oven } from '../agent/santa.ts'
@@ -9,12 +9,6 @@ import { fakes, fakeReply } from './fakes.ts'
 import { turn } from './turn.ts'
 import { Store } from './store.ts'
 import type { SayLine } from './wire.ts'
-
-test('pantry contains all 48 distinct parts', () => {
-  assert.equal(new Set(pantry).size, 48)
-  assert.equal(pantry.filter(p => p.endsWith(' gumdrop')).length, 5)
-  assert.ok(pantry.includes('candy button tiles'))
-})
 
 test('nearest lands locally, only three reasons get one repair round, and both charges count', async () => {
   const store = new Store(':memory:')
@@ -79,7 +73,7 @@ test('clear and undo after reload recover a whole wish, not its final order', as
   assert.equal((await ask('All gone!\n---\n{"op":"undo"}')).pieces.length, 0)
 })
 
-test('the 41st order never reaches the rules and a malformed tail leaves the bill', async () => {
+test('the 41st order never reaches the rules, and what came before stays', async () => {
   const store = new Store(':memory:')
   const saved = store.create('guest', openHouse().state())
   const events: SayLine[] = []
@@ -87,7 +81,7 @@ test('the 41st order never reaches the rules and a malformed tail leaves the bil
   await turn(store, fakes(reply), saved, { text: 'snowman' }, new AbortController().signal, e => events.push(e))
   assert.equal(events.filter(e => e.t === 'part').length, 40)
   const end = events.at(-1)
-  assert.ok(end?.t === 'done' && end.line === oven)
+  assert.ok(end?.t === 'done' && end.line === undefined)
   assert.equal(end.pieces, 1)
   assert.equal(store.db.prepare('SELECT cost FROM calls').get()?.cost, 10_000_000)
 })
@@ -121,11 +115,16 @@ test('a complete first sentence streams while Santa is still thinking about the 
   assert.equal(speech.join(''), 'More gumdrops it is! Mrs. Claus is away.')
 })
 
-test('private contact details, lists and extra sentences stay out of speech', async () => {
-  for (const bad of ['Call (123) 456-7890.', '1. Front 2. Back', 'Try 145 Candy Lane.', 'One! Two! Three!']) {
+test('contact details and code stay out of speech, the good sentences do not, and three are enough', async () => {
+  async function spoken(text: string) {
     const speech: string[] = []
-    async function* deltas() { yield bad + '\n---\n' }
-    await assert.rejects(readOrders(deltas(), s => speech.push(s), () => {}))
-    assert.ok(!speech.join('').includes(bad))
+    async function* deltas() { for (const piece of text.match(/[\s\S]{1,7}/g)!) yield piece }
+    await readOrders(deltas(), s => speech.push(s), () => {})
+    return speech.join('')
   }
+  const order = '\n---\n{"op":"undo"}\n'
+  for (const bad of ['Call (123) 456-7890.', 'Try 145 Candy Lane.', '[{"a":1}]']) assert.equal(await spoken(bad + order), '')
+  assert.equal(await spoken('Ho ho! Call (123) 456-7890. Mrs. Claus will love it.' + order), 'Ho ho! Mrs. Claus will love it.')
+  assert.equal(await spoken('One! Two! Three! Four!' + order), 'One! Two! Three!')
+  assert.equal(await spoken('An oh-so-cozy cottage it is.\nWith **snow** on top.' + order), 'An oh-so-cozy cottage it is. With snow on top.')
 })

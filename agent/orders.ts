@@ -19,85 +19,94 @@ function vector(value: unknown, length: number) {
 function word(value: unknown) {
   return typeof value === 'string' && value.length > 0 && value.length <= 64 && !unsafe(value) && !/[\r\n]/.test(value)
 }
-function order(line: string): Order {
-  const o = JSON.parse(line)
-  const allowed = keys.get(o?.op)
-  if (!allowed || Object.keys(o).some(key => key !== 'op' && !allowed.includes(key))
-    || (allowed.includes('id') && (typeof o.id !== 'string' || !id.test(o.id)))
-    || (o.id !== undefined && unsafe(o.id))
-    || (o.on !== undefined && (typeof o.on !== 'string' || !id.test(o.on)))
-    || (o.at !== undefined && !vector(o.at, 2))
-    || (o.size !== undefined && !Number.isFinite(o.size) && !vector(o.size, 3))
-    || (o.turn !== undefined && !Number.isFinite(o.turn))
-    || (o.face !== undefined && !['front', 'back', 'left', 'right', 'top'].includes(o.face))
-    || (o.material !== undefined && !word(o.material))
-    || (o.text !== undefined && (!word(o.text) || [...o.text].length > 24))
-    || (o.part !== undefined && !word(o.part) && !(o.op === 'row' && Array.isArray(o.part) && o.part.length && o.part.every(word)))
-    || (o.op === 'row' && (
-      !(['ridge', 'eave', 'edge'].includes(o.along) || (Array.isArray(o.along) && o.along.length === 2 && o.along.every((p: unknown) => vector(p, 2))))
-      || (o.count === undefined ? !(Number.isFinite(o.gap) && o.gap > 0) : !(Number.isSafeInteger(o.count) && o.count > 0))))
-    || (['add', 'row'].includes(o.op) && (!o.on || !o.part))) throw Error('Bad order')
-  return o
+/** The model may be careless with one line. What can be understood goes to the rules, which never throw; the rest is dropped. */
+export function readOrder(line: string): Order | undefined {
+  let raw: unknown
+  try { raw = JSON.parse(line.replace(/^[-*\s`]+|[\s`,;]+$/g, '')) } catch { return }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return
+  const o = raw as Record<string, unknown>
+  const allowed = keys.get(String(o.op))
+  if (!allowed) return
+  const kept: Record<string, unknown> = { op: o.op }
+  for (const key of allowed) {
+    let value = o[key]
+    if (value === undefined || value === null) continue
+    if (key === 'id' || key === 'on') {
+      value = String(value).toLowerCase().replace(/[^a-z0-9.-]+/g, '-').slice(0, 40)
+      if (!id.test(value as string) || unsafe(value as string)) return
+    } else if (key === 'at') {
+      if (!vector(value, 2)) continue
+    } else if (key === 'size') {
+      if (!Number.isFinite(value) && !vector(value, 3)) continue
+    } else if (key === 'turn' || key === 'count' || key === 'gap') {
+      if (!Number.isFinite(value)) continue
+    } else if (key === 'face') {
+      if (!['front', 'back', 'left', 'right', 'top'].includes(value as string)) continue
+    } else if (key === 'along') {
+      if (!word(value) && !(Array.isArray(value) && value.length === 2 && value.every(p => vector(p, 2)))) return
+    } else if (key === 'part') {
+      if (!word(value) && !(o.op === 'row' && Array.isArray(value) && value.length > 0 && value.length <= 12 && value.every(word))) return
+    } else if (key === 'text') {
+      if (!word(value) || [...String(value)].length > 24) continue
+    } else if (!word(value)) continue
+    kept[key] = value
+  }
+  if (allowed.includes('id') && !kept.id) return
+  if ((o.op === 'add' || o.op === 'row') && (!kept.on || !kept.part)) return
+  return kept as unknown as Order
 }
 
+const mostSentences = 3
+
+/**
+ * Santa's words come first and go out sentence by sentence; after --- each line is an order and goes out at once.
+ * A bad sentence or a bad line is left out. It never ends the turn: the visitor keeps all that was good.
+ */
 export async function readOrders(stream: AsyncIterable<string>, speak: (s: string) => void,
   apply: (o: Order) => void, repair = false) {
-  let buffer = '', spoken = '', count = 0
-  let orders = repair, broken = false, sent = 0
-  // Screen complete sentences before speaking. A period in Mrs. Claus isn't a pause.
-  function speech(line: string, final: boolean) {
-    if (line.length > 600 || unsafe(line) || /^(?:[{[\-*#]|\d+[.)])|\x60|\b[a-z]+-[a-z]+-[a-z.\d]+\b/.test(line)) {
-      broken = true
-      return
+  let buffer = '', spoken = '', sentences = 0, count = 0
+  let orders = repair
+  function say(sentence: string) {
+    const clean = sentence.replace(/[*_`#]+/g, '').replace(/\s+/g, ' ')
+    if (sentences >= mostSentences || clean.length > 400 || !/\p{L}/u.test(clean) || /[{}[\]]/.test(clean) || unsafe(clean)) return
+    sentences++
+    const text = spoken && !/^\s/.test(clean) ? ' ' + clean : clean
+    spoken += text
+    speak(text)
+  }
+  /** Says each whole sentence at the start of the text and gives back the rest. A period in Mrs. Claus is not an end. */
+  function talk(text: string, final: boolean) {
+    for (;;) {
+      const end = /(?<!\bMrs?)(?<!\bDr)[.!?]+["')]*(?=\s)/i.exec(text)
+      if (!end) break
+      const cut = end.index + end[0].length
+      say(text.slice(0, cut))
+      text = text.slice(cut)
     }
-    const ends = [...line.matchAll(/(?<!\bMrs?)(?<!\bDr)[.!?]+(?=\s|$)/gi)]
-    const first = ends[0], second = ends[1]
-    if (second && line.slice(second.index + second[0].length).trim()) {
-      broken = true
-      return
-    }
-    if (final && !/\p{L}/u.test(line)) { broken = true; return }
-    if (!sent && first && first.index + first[0].length < line.length) {
-      sent = first.index + first[0].length
-      speak(line.slice(0, sent))
-    }
-    if (final && sent < line.length) speak(line.slice(sent))
+    if (final && text.trim()) { say(text); return '' }
+    return text
   }
   function parse(line: string) {
-    if (!line || broken) return
-    if (!orders) {
-      if (line === '---' && spoken) {
-        orders = true
-        speech(spoken, true)
-        return
-      }
-      if (spoken) {
-        broken = true
-        return
-      }
-      spoken = line
-    } else {
-      if (repair && line === '---' && !count) return
-      if (++count > 40) { broken = true; return }
-      let next: Order
-      try { next = order(line) } catch { broken = true; return }
+    if (orders || line.startsWith('{')) {
+      orders = true
+      if (!line || /^[-`]+(json)?$/.test(line) || count >= 40) return
+      const next = readOrder(line)
+      if (!next) return
+      count++
       apply(next)
-    }
+    } else if (/^-{3,}$/.test(line)) orders = true
+    else talk(line, true)
   }
-  // Drain a malformed reply for its usage, but never apply later lines.
   for await (const delta of stream) {
-    if (broken) continue
     buffer += delta
     const lines = buffer.split('\n')
     buffer = lines.pop()!
-    for (const line of lines) {
-      if (line.length > 4096) broken = true
-      parse(line.trim())
-    }
-    if (buffer.length > 4096) broken = true
-    if (!orders && !spoken && !broken) speech(buffer.trimStart(), false)
+    for (const line of lines) if (line.length <= 4096) parse(line.trim())
+    // A line without an end is never an order. Keep reading: the last event of the stream carries the cost.
+    if (buffer.length > 4096) buffer = ''
+    if (!orders && !/^\s*[-{]/.test(buffer)) buffer = talk(buffer, false)
   }
-  parse(buffer.trim())
-  if (broken || !orders) throw Error('Incomplete answer')
+  if (buffer.trim()) parse(buffer.trim())
+  if (!spoken && !count) throw Error('Nothing to use in the answer')
   return spoken
 }
