@@ -4,10 +4,11 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { openHouse } from '../rules/index.ts'
 
 const [siteArg, benchArg, evidenceArg, mode = 'join'] = process.argv.slice(2)
-assert(siteArg && benchArg && evidenceArg && ['join', 'benchmark', 'runtime'].includes(mode),
-  'usage: node tests/scene-proof.mjs BUILT_SITE BENCH_JSONL EVIDENCE_DIR [join|benchmark|runtime]')
+assert(siteArg && benchArg && evidenceArg && ['join', 'benchmark', 'stress', 'runtime'].includes(mode),
+  'usage: node tests/scene-proof.mjs BUILT_SITE BENCH_JSONL EVIDENCE_DIR [join|benchmark|stress|runtime]')
 const toolHome = process.env.STUDIO_TOOLS ?? resolve(homedir(), 'studio-monogon', 'tools')
 const { launch, serve, watchConsole } = await import(pathToFileURL(resolve(toolHome, 'motion-proof/lib.mjs')).href)
 
@@ -32,11 +33,34 @@ const sizes = [
   ['sideways', { width: 740, height: 360 }],
   ['laptop', { width: 1440, height: 900 }],
 ]
-const scenarios = mode === 'benchmark'
-  ? houses.map(([row, name, file]) => ({ row, name, file, viewport: phone }))
-  : (mode === 'join' ? sizes : sizes.slice(0, 1))
-      .map(([file, viewport]) => ({ row: mode === 'runtime' ? 11 : 4, name: file, file, viewport }))
+const scenarios = {
+  join: sizes.map(([file, viewport]) => ({ row: 4, name: file, file, viewport })),
+  benchmark: houses.map(([row, name, file]) => ({ row, name, file, viewport: phone })),
+  stress: [{ row: 11, name: '250-piece bakery', file: 'bakery-250', viewport: phone }],
+  runtime: [{ row: 11, name: 'Phone runtime', file: 'phone-runtime', viewport: phone }],
+}[mode]
 await mkdir(evidence, { recursive: true })
+
+function fillBakery(state) {
+  const house = openHouse(state)
+  assert.equal(house.state().pieces.length, state.pieces.length, 'the rules reopen the bakery')
+  const sweets = [
+    'orange gumdrop', 'lime gumdrop', 'lemon gumdrop', 'peppermint',
+    'candy buttons', 'licorice twist', 'sugar pearls', 'birthday candle',
+  ]
+  const orders = []
+  for (let z = -27; z <= 27; z += 2.25) {
+    for (let x = -27; x <= 27; x += 2.25) {
+      if (Math.hypot(x, z) > 28 || (Math.abs(x) < 13 && Math.abs(z) < 11)) continue
+      const i = orders.length
+      orders.push({ op: 'add', id: 'bench-candy-' + i, part: sweets[i % sweets.length], on: 'board', at: [x, z] })
+    }
+  }
+  house.apply(orders, (state.wishes.at(-1)?.wish ?? 0) + 1)
+  const full = house.state()
+  assert.equal(full.pieces.length, 250, 'the rules accept a full 250-piece house')
+  return full
+}
 
 async function checkRuntime(page, count) {
   const readDraws = () => page.evaluate(() => window.proofDraws)
@@ -77,8 +101,9 @@ async function checkRuntime(page, count) {
 }
 
 async function capture(browser, origin, { row, name, file, viewport }) {
-  const state = rows[row]?.state
-  assert(state?.pieces?.length > 0, `bench row ${row} (${name}) must contain a house`)
+  const saved = rows[row]?.state
+  assert(saved?.pieces?.length > 0, `bench row ${row} (${name}) must contain a house`)
+  const state = mode === 'stress' ? fillBakery(saved) : saved
   const mobile = viewport.width < 900
   const context = await browser.newContext({
     viewport, deviceScaleFactor: mobile ? 3 : 1, isMobile: mobile, hasTouch: mobile,
@@ -120,27 +145,41 @@ async function capture(browser, origin, { row, name, file, viewport }) {
     await page.waitForTimeout(1450)
     const canvas = page.locator('#table')
     await canvas.screenshot({ path: resolve(evidence, file + '.png'), scale: 'css', timeout: 30_000 })
-    const readout = await page.evaluate(() => {
-      const { partsDrawn, calls, triangles, pixelRatio } = window.scene
+    const readout = await page.evaluate(async () => {
+      const scene = window.scene
+      const frames = 6
+      let maxCalls = 0
+      let maxTriangles = 0
+      let minPixelRatio = Infinity
+      let maxPixelRatio = 0
+      for (let i = 0; i < frames; i++) {
+        await new Promise(requestAnimationFrame)
+        maxCalls = Math.max(maxCalls, scene.calls)
+        maxTriangles = Math.max(maxTriangles, scene.triangles)
+        minPixelRatio = Math.min(minPixelRatio, scene.pixelRatio)
+        maxPixelRatio = Math.max(maxPixelRatio, scene.pixelRatio)
+      }
+      const { partsDrawn, calls, triangles, pixelRatio } = scene
       const canvases = Array.from(document.querySelectorAll('canvas'), (c) => {
         const { width, height } = c.getBoundingClientRect()
         return { id: c.id, width, height }
       })
-      return { partsDrawn, calls, triangles, pixelRatio, canvases }
+      return { partsDrawn, calls, triangles, pixelRatio, frames, maxCalls, maxTriangles, minPixelRatio, maxPixelRatio, canvases }
     })
-    assert(readout.triangles > 1000, 'the readout measures a rendered kitchen')
-    assert(readout.pixelRatio > 0 && readout.pixelRatio <= 2, 'pixel ratio stays in range')
-    if (mode === 'benchmark') {
-      assert(readout.calls <= 90, `${name} exceeds the draw-call budget`)
-      assert(readout.triangles <= 150000, `${name} exceeds the triangle budget`)
+    const findings = []
+    if (!(readout.maxTriangles > 1000)) findings.push('The readout did not measure a rendered kitchen.')
+    if (!(readout.minPixelRatio > 0 && readout.maxPixelRatio <= 2)) findings.push('Pixel ratio outside (0, 2].')
+    if (mode === 'benchmark' || mode === 'stress') {
+      if (readout.maxCalls > 90) findings.push(`Draw-call budget exceeded (${readout.maxCalls}).`)
+      if (readout.maxTriangles > 150000) findings.push(`Triangle budget exceeded (${readout.maxTriangles}).`)
     }
     const runtime = mode === 'runtime' ? await checkRuntime(page, state.pieces.length) : undefined
     if (runtime) {
       await canvas.screenshot({ path: resolve(evidence, 'restored.png'), scale: 'css', timeout: 30_000 })
     }
-    assert.deepEqual(requests, [], `unexpected requests in ${name}`)
-    assert.deepEqual(consoleLines, [], `console in ${name}`)
-    return { name, file, ...readout, consoleLines: consoleLines.length, runtime }
+    for (const request of requests) findings.push(`Unexpected request ${request}`)
+    findings.push(...consoleLines)
+    return { name, file, ...readout, consoleLines: consoleLines.length, runtime, findings }
   } catch (error) {
     if (consoleLines.length) console.error(name, consoleLines)
     throw error
@@ -175,12 +214,22 @@ try {
   try {
     const scores = []
     for (const scenario of scenarios) {
-      const score = await capture(browser, server.origin, scenario)
-      scores.push(score)
-      console.log(JSON.stringify(score))
+      try {
+        const score = await capture(browser, server.origin, scenario)
+        scores.push(score)
+        console.log(JSON.stringify(score))
+      } catch (error) {
+        if (mode !== 'benchmark') throw error
+        scores.push({ name: scenario.name, findings: [error.message] })
+      }
     }
-    if (mode === 'benchmark') await sheet(browser, scores)
     await writeFile(resolve(evidence, mode + '.json'), JSON.stringify(scores, null, 2) + '\n')
+    if (mode === 'benchmark') {
+      const captured = scores.filter(({ file }) => file)
+      if (captured.length) await sheet(browser, captured)
+    }
+    const findings = scores.flatMap(({ name, findings }) => findings.map((finding) => `${name}: ${finding}`))
+    assert.deepEqual(findings, [], `${mode} proof findings`)
   } finally {
     await browser.close()
   }
