@@ -345,3 +345,74 @@ test('a late house or 404 cannot undo a wish or replace a different board', asyn
     assert.deepEqual([p.session.id, p.session.rev, p.t.there, p.asked.length], expected)
   }
 })
+
+test('Stop cancels an unsent wish even while the shared first board is on its way', async () => {
+  const fake = createFake()
+  const wait = Promise.withResolvers<void>()
+  const p = page(async (req) => {
+    await wait.promise
+    return fake(req)
+  })
+  const turn = p.session.say('never send this')
+  await Promise.resolve()
+  assert.deepEqual(p.asked, ['POST /api/houses'])
+  await p.session.stop()
+  await turn
+  assert.equal(p.session.busy, false)
+  wait.resolve()
+  await p.session.say('a cottage')
+  assert.deepEqual(p.asked, ['POST /api/houses', `POST /api/houses/${p.session.id}/say`])
+  assert.equal(p.said[0]?.heard, '')
+  assert.equal(p.said[1]?.heard, 'a cottage')
+})
+
+test('creation and recovery GET abort at 15 seconds and release the next wish', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const fake = createFake()
+  let stall = true
+  const p = page(async (req) => {
+    if (!stall) return fake(req)
+    stall = false
+    return new Promise<Response>((_, reject) => req.signal.addEventListener('abort', () => reject(req.signal.reason)))
+  })
+  const first = p.session.say('first')
+  const next = p.session.say('a cottage')
+  await Promise.resolve()
+  t.mock.timers.tick(14_999)
+  assert.ok(p.session.busy)
+  t.mock.timers.tick(1)
+  await first
+  assert.deepEqual(p.back, ['first'])
+  await next
+  assert.ok(p.session.pieces.size)
+  stall = true
+  const recovery = p.session.start()
+  t.mock.timers.tick(15_000)
+  await assert.rejects(recovery, { name: 'AbortError' })
+  assert.equal(p.asked.length, 4)
+})
+
+test('retry a failed connection once, never a wish or a response from the bakery', async () => {
+  const fake = createFake()
+  let fail = true
+  const p = page(async (req) => {
+    if (fail || req.url.endsWith('/say')) {
+      fail = false
+      throw new TypeError('connection failed')
+    }
+    return fake(req)
+  })
+  await p.session.swap()
+  assert.equal(p.asked.length, 2)
+  fail = true
+  await p.session.start()
+  assert.equal(p.asked.length, 4)
+  await p.session.say('only once')
+  assert.equal(p.asked.filter((a) => a.endsWith('/say')).length, 1)
+  const down = page(async () => { throw new TypeError('offline') })
+  await down.session.say('a cottage')
+  assert.equal(down.asked.length, 2)
+  const refused = page(async () => new Response(null, { status: 503 }))
+  await refused.session.say('a cottage')
+  assert.equal(refused.asked.length, 1)
+})
