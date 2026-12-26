@@ -177,31 +177,43 @@ async function capture(browser, origin, { row, name, file, viewport }) {
     await page.waitForTimeout(1450)
     const canvas = page.locator('#table')
     await canvas.screenshot({ path: resolve(evidence, file + '.png'), scale: 'css', timeout: 30_000 })
+    if (mode === 'join') {
+      await page.screenshot({ path: resolve(evidence, file + '-page.png'), scale: 'css', timeout: 30_000 })
+    }
     const readout = await page.evaluate(async (rotate) => {
       const scene = window.scene
+      const initialAngle = rotate ? scene.view.angle : 0
       if (rotate) scene.show('right')
-      const frames = 6
+      let turnRadians = 0
+      let frames = 0
       let maxCalls = 0
       let maxTriangles = 0
       let minPixelRatio = Infinity
       let maxPixelRatio = 0
-      for (let i = 0; i < frames; i++) {
+      const limit = rotate ? 120 : 6
+      while (frames < limit) {
         await new Promise(requestAnimationFrame)
+        frames++
         maxCalls = Math.max(maxCalls, scene.calls)
         maxTriangles = Math.max(maxTriangles, scene.triangles)
         minPixelRatio = Math.min(minPixelRatio, scene.pixelRatio)
         maxPixelRatio = Math.max(maxPixelRatio, scene.pixelRatio)
+        if (rotate) {
+          turnRadians = Math.max(turnRadians, Math.abs(scene.view.angle - initialAngle))
+          if (frames >= 6 && turnRadians >= Math.PI / 2 - .002) break
+        }
       }
       const { partsDrawn, calls, triangles, pixelRatio } = scene
       const canvases = Array.from(document.querySelectorAll('canvas'), (c) => {
         const { width, height } = c.getBoundingClientRect()
         return { id: c.id, width, height }
       })
-      return { partsDrawn, calls, triangles, pixelRatio, frames, maxCalls, maxTriangles, minPixelRatio, maxPixelRatio, canvases }
+      return { partsDrawn, calls, triangles, pixelRatio, frames, turnRadians, maxCalls, maxTriangles, minPixelRatio, maxPixelRatio, canvases }
     }, mode === 'stress')
     const findings = []
     if (!(readout.maxTriangles > 1000)) findings.push('The readout did not measure a rendered kitchen.')
     if (!(readout.minPixelRatio > 0 && readout.maxPixelRatio <= 2)) findings.push('Pixel ratio outside (0, 2].')
+    if (mode === 'stress' && readout.turnRadians < Math.PI / 2 - .002) findings.push('The full house did not finish its turn.')
     if (mode === 'benchmark' || mode === 'stress') {
       if (readout.maxCalls > 90) findings.push(`Draw-call budget exceeded (${readout.maxCalls}).`)
       if (readout.maxTriangles > 150000) findings.push(`Triangle budget exceeded (${readout.maxTriangles}).`)
