@@ -27,6 +27,10 @@ export class Store {
       CREATE TABLE IF NOT EXISTS calls(day TEXT, model TEXT, cost INTEGER);
       CREATE TABLE IF NOT EXISTS audio(seconds REAL);
     `)
+    // Earlier village entries have no source revision. Keep them visible.
+    if (!this.db.prepare("SELECT 1 FROM pragma_table_info('village') WHERE name='source'").get())
+      this.db.exec('ALTER TABLE village ADD COLUMN source TEXT')
+    this.db.exec('CREATE UNIQUE INDEX IF NOT EXISTS village_source ON village(source)')
   }
 
   day() { return pacific.format(this.now()) }
@@ -61,12 +65,13 @@ export class Store {
     }
   }
 
-  admit(address: string, kind: 'turn' | 'house' | 'post') {
+  admit(address: string, kind: 'turn' | 'house' | 'post' | 'report') {
     const now = this.now()
     const day = this.day()
     const { hour, today } = this.db.prepare(`SELECT count(*) FILTER (WHERE at>?) hour,
       count(*) FILTER (WHERE day=?) today FROM activity WHERE address=? AND kind=?`).get(now - 3600000, day, address, kind)!
-    if (Number(hour) >= (kind === 'turn' ? 40 : 5) || (kind === 'turn' && Number(today) >= 150)) return false
+    const limit = { turn: 40, house: 5, post: 5, report: 20 }[kind]
+    if (Number(hour) >= limit || (kind === 'turn' && Number(today) >= 150)) return false
     this.db.prepare('INSERT INTO activity VALUES(?,?,?,?)').run(address, kind, now, day)
     return true
   }
@@ -86,10 +91,14 @@ export class Store {
     this.db.prepare('UPDATE houses SET data=? WHERE id=?').run(JSON.stringify(house), house.id)
   }
 
-  publish(state: State, name: string, by: string): VillageOne {
+  published(source: string) {
+    return !!this.db.prepare('SELECT 1 FROM village WHERE source=?').get(source)
+  }
+
+  publish(state: State, name: string, by: string, source: string): VillageOne {
     const id = randomUUID(), at = new Date(this.now()).toISOString(), pieces = state.pieces.length
-    this.db.prepare('INSERT INTO village(id,name,by,at,pieces,state) VALUES(?,?,?,?,?,?)')
-      .run(id, name, by, at, pieces, JSON.stringify(state))
+    this.db.prepare('INSERT INTO village(id,name,by,at,pieces,state,source) VALUES(?,?,?,?,?,?,?)')
+      .run(id, name, by, at, pieces, JSON.stringify(state), source)
     return { id, name, by, at, pieces, state }
   }
 

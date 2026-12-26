@@ -72,6 +72,7 @@ async function names(store: Store, gateway: Gateway, name: string, by: string, s
 
 export function bakery(store: Store, gateway: Gateway, wake = (): number | undefined => undefined) {
   const queue = new Queue()
+  const publishing = new Set<string>()
   const shutdown = new AbortController()
 
   async function api(req: Request, socket: string): Promise<Response> {
@@ -92,6 +93,7 @@ export function bakery(store: Store, gateway: Gateway, wake = (): number | undef
       return item ? json(item) : trouble('not_found')
     }
     if (group === 'village' && post && id && action === 'report') {
+      if (!store.admit(address, 'report')) return trouble('too_many')
       if (!store.village(id)) return trouble('not_found')
       store.report(id, address)
       return json({ ok: true })
@@ -124,10 +126,20 @@ export function bakery(store: Store, gateway: Gateway, wake = (): number | undef
       if ([...name].length > 40 || [...by].length > 24) return trouble('too_long')
       const saved = store.house(source, guest)
       if (!saved) return trouble('not_found')
+      if (saved.state.pieces.length < 5)
+        return json({ error: 'bad_request', line: "Let's put at least five pieces on the board before we visit the village!" } satisfies Trouble, 400)
+      const revision = saved.id + ':' + saved.rev
+      if (publishing.has(revision) || store.published(revision))
+        return json({ error: 'bad_request', line: "We've already set this one out! Shall we add something new?" } satisfies Trouble, 409)
       if (!store.admit(address, 'post')) return trouble('too_many')
-      const pair = await names(store, gateway, name.trim(), by.trim(), AbortSignal.any([req.signal, shutdown.signal]))
-      if (queue.closed || req.signal.aborted) return json({ error: 'closed', line: oven }, 503)
-      return json(store.publish(saved.state, ...pair))
+      publishing.add(revision)
+      try {
+        const pair = await names(store, gateway, name.trim(), by.trim(), AbortSignal.any([req.signal, shutdown.signal]))
+        if (queue.closed || req.signal.aborted) return json({ error: 'closed', line: oven }, 503)
+        return json(store.publish(saved.state, ...pair, revision))
+      } finally {
+        publishing.delete(revision)
+      }
     }
     if (!house) {
       const { from } = body

@@ -170,8 +170,8 @@ test('hourly turn 41, daily turn 151 and separate five-per-hour limits', async (
 })
 
 test('village snapshot, remix, guest isolation, duplicate reports and third address', async () => {
-  const { call, create, store } = kitchen()
-  const path = await create()
+  const { call, store } = kitchen()
+  const path = 'houses/' + villageHouse(store, 4).id
   await done(await call(path + '/say', { text: 'never publish this conversation' }))
   const entry = { house: path.slice(7), name: 'Sugar Cottage', by: 'Tilly' }
   const stranger = { 'x-guest': 'other' }
@@ -183,7 +183,7 @@ test('village snapshot, remix, guest isolation, duplicate reports and third addr
   assert.equal(store.db.prepare('SELECT model FROM calls ORDER BY rowid DESC').get()?.model, haiku)
   await done(await call(path + '/say', { text: 'some more' }))
   const snapshot = await (await call(url, undefined, stranger)).json()
-  assert.equal(snapshot.pieces, 1)
+  assert.equal(snapshot.pieces, 5)
   assert.ok(!JSON.stringify(snapshot).includes('never publish'))
   const copy = await (await call('houses', { from: published.id }, stranger)).json()
   assert.deepEqual(copy.state, snapshot.state)
@@ -409,13 +409,12 @@ test('real Node HTTP parser, static page and streamed API over an in-memory sock
 
 test('village names pass a local filter then one cheap review, with a fallback on refusal', async () => {
   let reviews = 0
-  const { call, create, store } = kitchen(async (...args) => {
+  const { call, store } = kitchen(async (...args) => {
     reviews++
     const response = await fakes()(...args)
     return new Response((await response.text()).replace('"YES"', '"NO"'))
   })
-  const house = (await create()).slice(7)
-  const publish = async (by: string) => call('village', { house, name: 'Sugar', by })
+  const publish = async (by: string) => call('village', { house: villageHouse(store).id, name: 'Sugar', by })
   assert.equal((await publish('x'.repeat(25))).status, 400)
   assert.equal((await (await publish('123 456 7890')).json()).by, 'A North Pole Baker')
   assert.equal(reviews, 0)
@@ -427,16 +426,16 @@ test('village names pass a local filter then one cheap review, with a fallback o
 })
 
 test('village pagination has a stable cursor and our own houses stay visible', async () => {
-  const { call, create, store } = kitchen()
-  const state = (await (await call(await create())).json()).state
-  const entries = Array.from({ length: 21 }, (_, i) => store.publish(state, String(i), 'Santa'))
+  const { call, store } = kitchen()
+  const state = villageHouse(store).state
+  const entries = Array.from({ length: 21 }, (_, i) => store.publish(state, String(i), 'Santa', 'house:' + i))
   store.db.prepare('UPDATE village SET ours=1 WHERE id=?').run(entries[0]!.id)
   const page = await (await call('village')).json()
   assert.equal(page.houses.length, 20)
   assert.equal(page.next, entries[1]!.id)
   assert.ok(!('state' in page.houses[0]))
   for (const address of ['a', 'b', 'c']) store.report(entries[0]!.id, address)
-  store.publish(state, 'another', 'Santa')
+  store.publish(state, 'another', 'Santa', 'house:21')
   const last = await (await call('village?after=' + page.next)).json()
   assert.equal(last.houses.length, 1)
   assert.equal(last.houses[0].id, entries[0]!.id)
@@ -462,9 +461,9 @@ test('a wish from another address cannot pass an earlier wish waiting for this h
 })
 
 test('unbuilt writing icing stays out of the published house', async () => {
-  const { call, create } = kitchen(fakes('How about a peppermint instead?\n---\n' +
+  const { call, store } = kitchen(fakes('How about a peppermint instead?\n---\n' +
     '{"op":"add","id":"sign","on":"board","part":"peppermint","text":"Private words"}'))
-  const path = await create()
+  const path = 'houses/' + villageHouse(store).id
   const end = await done(await call(path + '/say', { text: 'Private words' }))
   assert.equal(end.refused[0]?.why, 'not_yet')
   const post = await call('village', { house: path.slice(7), name: 'Snow', by: 'Baker' })
@@ -546,7 +545,7 @@ test('the same revision cannot be published twice', async () => {
 test('reports are limited to twenty per address per hour', async () => {
   let now = Date.now()
   const { call, store } = kitchen(fakes(), new Store(':memory:', () => now))
-  const id = store.publish(villageHouse(store).state, 'Snow', 'Tilly').id
+  const id = store.publish(villageHouse(store).state, 'Snow', 'Tilly', 'house:0').id
   const report = () => call('village/' + id + '/report', {})
   for (let i = 0; i < 20; i++) assert.equal((await report()).status, 200)
   assert.equal((await report()).status, 429)
