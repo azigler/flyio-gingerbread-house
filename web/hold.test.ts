@@ -140,6 +140,7 @@ function microphone(t: import('node:test').TestContext) {
     })
   }
   replace(globalThis, 'document', doc)
+  replace(globalThis, 'window', new EventTarget())
   replace(globalThis, 'MediaRecorder', Recorder)
   replace(navigator, 'mediaDevices', { getUserMedia: async () => stream })
   return { ear: new Microphone(), track, doc, Recorder }
@@ -152,4 +153,37 @@ test('a recorder that fails to start leaves no live microphone', async (t) => {
   assert.throws(() => ear.start(), /recorder failed/)
   assert.equal(track.readyState, 'ended')
   assert.equal(ear.live(), false)
+})
+
+test('a disabled microphone expires two minutes after the last hold', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { ear, track, Recorder } = microphone(t)
+  Object.assign(Recorder.prototype, { state: 'inactive', start() {} })
+  await ear.open()
+  for (let i = 0; i < 2; i++) {
+    ear.start()
+    t.mock.timers.tick(1000)
+    assert.ok(track.enabled && ear.live())
+    await ear.stop()
+    assert.equal(track.enabled, false)
+    t.mock.timers.tick(119_999)
+    assert.ok(ear.live())
+  }
+  t.mock.timers.tick(1)
+  assert.equal(track.readyState, 'ended')
+})
+
+test('hiding or closing the page retires a pending grant or an idle track', async (t) => {
+  const { ear, track, doc } = microphone(t)
+  const opening = ear.open()
+  doc.hidden = true
+  doc.dispatchEvent(new Event('visibilitychange'))
+  await assert.rejects(opening, { name: 'AbortError' })
+  assert.equal(track.readyState, 'ended')
+  doc.hidden = false
+  track.readyState = 'live'
+  await ear.open()
+  assert.ok(ear.live())
+  window.dispatchEvent(new Event('pagehide'))
+  assert.equal(track.readyState, 'ended')
 })

@@ -185,8 +185,27 @@ for (const [name, [width, height, touch]] of Object.entries(sizes)) {
   await shot('12-brought')
   assert.ok(await page.getByRole('button', { name: 'Bring back the house I had before' }).isVisible())
 
+  // The second finger cannot release the first one.
+  const talk = page.locator('#talk')
+  await talk.dispatchEvent('pointerdown', { button: 0, pointerId: 7 })
+  await page.waitForSelector('#talk[data-state=hearing]')
+  await talk.dispatchEvent('pointerdown', { button: 0, pointerId: 8 })
+  await talk.dispatchEvent('pointerup', { pointerId: 8 })
+  assert.equal(await talk.getAttribute('data-state'), 'hearing')
+  await talk.dispatchEvent('pointercancel', { pointerId: 7 })
+  await page.waitForSelector('#talk[data-state=rest]')
+
   // The space bar, from the body of the page.
   await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+  await page.keyboard.down('Space')
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await page.waitForSelector('#talk[data-state=rest]')
+  // The browser lost keyup while blurred.
+  await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })))
+  assert.equal(await talk.getAttribute('data-state'), 'hearing')
+  await page.keyboard.press('Escape')
+  await page.keyboard.up('Space')
+  await page.waitForSelector('#talk[data-state=rest]')
   await page.keyboard.down('Space')
   await page.waitForTimeout(700)
   assert.equal(await page.getAttribute('#talk', 'data-state'), 'hearing')

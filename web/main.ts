@@ -105,8 +105,11 @@ const closed = () => talk.hasAttribute('aria-disabled')
 const press = () => {
   if (!closed()) void hold.press()
 }
+let pointer: number | null = null
+let spaceDown = false
 talk.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0) return
+  if (e.button !== 0 || pointer !== null || spaceDown || hold.state !== 'rest' || closed()) return
+  pointer = e.pointerId
   try {
     talk.setPointerCapture(e.pointerId)
   } catch {
@@ -114,27 +117,37 @@ talk.addEventListener('pointerdown', (e) => {
   }
   press()
 })
-for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) talk.addEventListener(type, () => hold.release())
-addEventListener('pointerup', () => hold.release())
-addEventListener('blur', () => hold.release())
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+  window.addEventListener(type, (e) => {
+    if (pointer !== e.pointerId) return
+    pointer = null
+    hold.release()
+  })
+}
+function releaseAll(): void {
+  pointer = null
+  spaceDown = false
+  hold.release()
+}
+addEventListener('blur', releaseAll)
+addEventListener('pagehide', releaseAll)
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) hold.release()
+  if (document.hidden) releaseAll()
 })
 talk.addEventListener('contextmenu', (e) => e.preventDefault())
 // Enter, or the double tap of a screen reader: once to begin, once more to send.
 talk.addEventListener('click', (e) => {
-  if (e.detail !== 0) return
+  if (e.detail !== 0 || pointer !== null || spaceDown) return
   if (hold.state === 'hearing') hold.release()
   else press()
 })
 
 /** The space bar talks from everywhere but where it has its own work. */
 const ownSpace = (target: EventTarget | null) => target instanceof Element && target !== talk && Boolean(target.closest('input, textarea, button, a, select, dialog, #village'))
-let spaceDown = false
 addEventListener('keydown', (e) => {
   if (e.code === 'Space' && !ownSpace(e.target)) {
     e.preventDefault()
-    if (e.repeat || spaceDown) return
+    if (e.repeat || spaceDown || pointer !== null || hold.state !== 'rest') return
     spaceDown = true
     press()
   } else if (e.key === 'Escape') {

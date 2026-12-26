@@ -70,8 +70,9 @@ export class Hold {
     const asked = this.now()
     try {
       await this.tools.ear.open()
-    } catch {
+    } catch (error) {
       this.go('rest')
+      if (error instanceof DOMException && error.name === 'AbortError' && !this.held) return
       // The typing line can only take the focus on a phone when the finger goes up.
       if (this.held) this.lateNo = true
       else this.tools.hint('refused')
