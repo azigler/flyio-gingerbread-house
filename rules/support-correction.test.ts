@@ -96,7 +96,7 @@ test('a second ridge row moves together down its own slab', () => {
   assert.ok(second.every(piece => Math.abs(piece.pos[1] - second[0]!.pos[1]) < 1e-6))
 })
 
-test('only the obstructed endpoints of a roof row move in', () => {
+test('a roof row with obstructed endpoints moves in with even spacing', () => {
   const order = {
     op: 'row', id: 'gumdrops', part: 'cherry gumdrop', on: 'right-roof',
     along: [[-9, 7], [9, 7]], count: 7,
@@ -105,6 +105,9 @@ test('only the obstructed endpoints of a roof row move in', () => {
   assert.ok(legacy?.status === 'placed' && legacy.refused?.length === 2, JSON.stringify(legacy))
   const pieces = placed(cottage().apply([order], 2)[0])
   assert.equal(pieces.length, 7)
-  assert.deepEqual(pieces.slice(1, -1), legacy.pieces)
-  assert.ok(Math.abs(pieces[0]!.pos[2]) < 9 && Math.abs(pieces[6]!.pos[2]) < 9)
+  assert.deepEqual(pieces[3], legacy.pieces[2])
+  const from = pieces[0]!.pos[2]
+  const to = pieces[6]!.pos[2]
+  assert.ok(Math.abs(from) < 9 && Math.abs(to) < 9)
+  assert.ok(pieces.every((piece, i) => Math.abs(piece.pos[2] - (from + (to - from) * i / 6)) < 1e-6))
 })
