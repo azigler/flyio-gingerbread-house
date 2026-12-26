@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <title>Agentic Gingerbread</title>
+    <meta name="description" content="Tell Santa what gingerbread house you’d like, and he’ll build it on the table right in front of you." />
+    <meta name="theme-color" content="#2a1512" />
+    <link rel="icon" href="/web/icon.svg" type="image/svg+xml" />
+    <link rel="preload" href="/web/fonts/goudy.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/web/fonts/caprasimo.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/web/style.css" />
+  </head>
+  <body data-view="table">
+    <div id="kitchen">
+      <canvas id="table" role="img" aria-label="Santa’s kitchen table, with your gingerbread house on a round board"></canvas>
+    </div>
+
+    <main id="leaf">
+      <header>
+        <h1>Agentic Gingerbread</h1>
+        <button type="button" id="to-village" class="link">The village</button>
+      </header>
+      <div id="title">
+        <h2>What shall we build?</h2>
+        <p>The oven’s warm and the icing bag is full.</p>
+      </div>
+      <ol id="notes" tabindex="-1" aria-label="What you and Santa have said">
+        <li class="santa new"><p>Ho ho, hello there! Tell me about the house you’re picturing, and I’ll get the gingerbread out.</p></li>
+      </ol>
+      <div id="talkbox">
+        <div id="aside" hidden></div>
+        <button type="button" id="talk" aria-describedby="talk-help">
+          <canvas id="wave" aria-hidden="true"></canvas>
+          <svg viewBox="0 0 24 36" aria-hidden="true"><rect x="7" y="1" width="10" height="20" rx="5" /><path d="M2.5 14v3a9.500 9.500 0 0 0 19 0v-3M12 27v6M6.500 34h11" /></svg>
+          <span id="talk-says">Hold this and tell Santa</span>
+        </button>
+        <p id="talk-help" class="quiet">Hold the space bar down while you talk and let go when you’re done. If you’d sooner use the Enter key, press it once to begin and once more to send.</p>
+        <form id="write" autocomplete="off">
+          <label for="words">Or write it down for me</label>
+          <input id="words" name="words" maxlength="500" enterkeyhint="send" />
+          <button type="submit">Send it</button>
+        </form>
+      </div>
+    </main>
+
+    <button type="button" id="cover" aria-expanded="false" aria-controls="book">
+      <span class="cloth"><b>Santa’s Pantry Book</b><i>Have a look inside if you’re stuck</i></span>
+    </button>
+
+    <section id="book" aria-label="Santa’s Pantry Book" hidden></section>
+    <section id="village" aria-label="The village" hidden></section>
+    <div id="announce" class="quiet" aria-live="polite"></div>
+    <script type="module" src="/web/main.ts"></script>
+  </body>
+</html>
