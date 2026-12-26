@@ -137,7 +137,8 @@ export function wheatThatch() {
         const cx = x + fan * t + curl * Math.sin(t * Math.PI)
         const y = THREE.MathUtils.clamp(foot + t * length, 0, 1)
         const width = half * (ring === 0 ? .38 : ring === 3 ? .30 : 1)
-        const z = .19 + height * (1 - t) + (ring === 0 ? -.027 : 0)
+        // Curl the cut end into the base so it reads as straw rather than an open strip.
+        const z = ring === 0 ? .185 : .19 + height * (1 - t)
         for (const side of [-1, 0, 1]) {
           const px = THREE.MathUtils.clamp(cx + side * width, -.5, .5)
           positions.push(px, y, z - Math.abs(side) * .085 * (1 - t))
