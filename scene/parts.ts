@@ -1,18 +1,28 @@
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import type { PartGroup } from '../rules/parts.ts'
+import { getPart, PARTS } from '../rules/parts.ts'
+import { mouse, snowman } from './parts/figures.ts'
+import type { PartMesh, PartTools, Pigment } from './parts/geometry.ts'
+import { arched, blob, merged, outline, pigmented, piping, plate, rounded } from './parts/geometry.ts'
+import { group1Lights, group2Lights, hearthGlow } from './parts/lights.ts'
+import { applyGroup1 as group1Structures, applyGroup2 as group2Structures, applyGroup3 as group3Structures } from './parts/structures.ts'
+import { applyGroup1 as group1Sweets, applyGroup2 as group2Sweets, applyGroup3 as group3Sweets } from './parts/sweets.ts'
 
-export interface PartMesh {
-  geometry: THREE.BufferGeometry
-  material: THREE.Material
-}
-
-type Outline = [number, number][]
-type Point = [number, number, number]
-type Pigment = string | ((x: number, y: number, z: number, uv: number) => string)
+export type { PartMesh } from './parts/geometry.ts'
 
 const cream = '#f7e6d2'
 const crust = '#ad582d'
 const toast = '#883d22'
+
+const placeholderColors: Record<PartGroup, string> = {
+  walls: '#ba805d',
+  roofs: '#995d49',
+  'windows and doors': '#ddb184',
+  light: '#e2ad67',
+  icings: '#e6d7c5',
+  sweets: '#c58491',
+  figures: '#b4a28c',
+}
 
 function canvasTexture(width: number, height: number, paint: (context: CanvasRenderingContext2D) => void, color = true) {
   const canvas = document.createElement('canvas')
@@ -49,7 +59,7 @@ function pastryTextures() {
       context.fillRect(x - radius, y - radius, radius * 2, radius * 2)
     }
     for (let i = 0; i < 3800; i++) {
-      const radius = 0.22 + Math.pow(next(), 4) * 1.55
+      const radius = 0.22 + next() ** 4 * 1.55
       const x = next() * 256
       const y = next() * 256
       context.fillStyle = i % 3 ? '#5532224e' : '#fff2d99a'
@@ -90,93 +100,6 @@ function pastryTextures() {
   return { cookie, pores, stripes }
 }
 
-function outline(points: Outline) {
-  const shape = new THREE.Shape()
-  const [start, ...rest] = points
-  if (!start) return shape
-  shape.moveTo(...start)
-  for (const point of rest) shape.lineTo(...point)
-  shape.closePath()
-  return shape
-}
-
-function rounded(x: number, y: number, width: number, height: number, radius: number) {
-  const x2 = x + width
-  const y2 = y + height
-  const shape = new THREE.Shape()
-  shape.moveTo(x + radius, y).lineTo(x2 - radius, y)
-  shape.quadraticCurveTo(x2, y, x2, y + radius).lineTo(x2, y2 - radius)
-  shape.quadraticCurveTo(x2, y2, x2 - radius, y2).lineTo(x + radius, y2)
-  shape.quadraticCurveTo(x, y2, x, y2 - radius).lineTo(x, y + radius)
-  shape.quadraticCurveTo(x, y, x + radius, y).closePath()
-  return shape
-}
-
-function arched(width: number, low: number, high: number) {
-  const left = -width / 2
-  const right = width / 2
-  const shoulder = high - (high - low) * 0.27
-  return new THREE.Shape().moveTo(left, low).lineTo(right, low).lineTo(right, shoulder)
-    .bezierCurveTo(right, high, left, high, left, shoulder)
-    .lineTo(left, low).closePath()
-}
-
-function plate(shape: THREE.Shape, depth: number, centerZ: number, edge = 0.01, rim = 0.04, bevelSegments = 2, curveSegments = 4) {
-  return new THREE.ExtrudeGeometry(shape, {
-    depth: depth - rim * 2, bevelEnabled: true, bevelSize: edge, bevelThickness: rim,
-    bevelSegments, curveSegments, steps: 1,
-  }).translate(0, 0, centerZ - depth / 2 + rim)
-}
-
-function pigmented(geometry: THREE.BufferGeometry, pigment: Pigment, variation = 0, planarUv = false) {
-  const position = geometry.getAttribute('position')
-  const uv = geometry.getAttribute('uv')
-  const colors = new Float32Array(position.count * 3)
-  const color = new THREE.Color()
-  for (let i = 0; i < position.count; i++) {
-    const x = position.getX(i)
-    const y = position.getY(i)
-    const z = position.getZ(i)
-    const resolved = typeof pigment === 'string' ? pigment : pigment(x, y, z, uv.getX(i))
-    const grain = Math.sin(x * 38 + z * 24 + y * 56) * Math.cos(z * 18 - y * 29 + x * 34)
-    color.set(resolved).multiplyScalar(1 + variation * grain).toArray(colors, i * 3)
-    if (planarUv) uv.setXY(i, THREE.MathUtils.clamp(x + 0.5, 0, 1), THREE.MathUtils.clamp(y, 0, 1))
-  }
-  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-  return geometry
-}
-
-function merged(geometries: THREE.BufferGeometry[]) {
-  const faces = geometries.map(geometry => geometry.index ? geometry.toNonIndexed() : geometry)
-  const result = mergeGeometries(faces)
-  for (const face of new Set([...faces, ...geometries])) face.dispose()
-  return result
-}
-
-function piping(points: Point[], radius: number, z: number, zStretch: number, segments = 22, sides = 6) {
-  const curve = new THREE.CatmullRomCurve3(points.map(point => new THREE.Vector3(...point)))
-  const geometry = new THREE.TubeGeometry(curve, segments, radius, sides, false)
-  const position = geometry.getAttribute('position')
-  for (let ring = 0; ring <= segments; ring++) {
-    const t = ring / segments
-    const center = curve.getPointAt(t)
-    const fullness = 1 + 0.10 * Math.sin(t * 52) + 0.06 * Math.cos(t * 81)
-    const tip = Math.min(1, 0.48 + (1 - t) * 12)
-    for (let j = 0; j <= sides; j++) {
-      const i = ring * (sides + 1) + j
-      position.setXYZ(i,
-        center.x + (position.getX(i) - center.x) * fullness * tip,
-        center.y + (position.getY(i) - center.y) * fullness * tip,
-        center.z + (position.getZ(i) - center.z) * fullness * tip)
-    }
-  }
-  return geometry.scale(1, 1, zStretch).translate(0, 0, z)
-}
-
-function blob(x: number, y: number, z: number, sx: number, sy: number, sz: number, segments = 8) {
-  return new THREE.SphereGeometry(1, segments, 4).scale(sx, sy, sz).translate(x, y, z)
-}
-
 export function createParts() {
   const textures = pastryTextures()
   const biscuit = new THREE.MeshStandardMaterial({
@@ -186,6 +109,9 @@ export function createParts() {
   const icing = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 })
   const candy = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38 })
   const pane = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.39, emissive: '#e07927', emissiveIntensity: 0.5 })
+  const glow = new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: .42, emissive: '#c46836', emissiveIntensity: .48,
+  })
   const caneGlaze = new THREE.MeshStandardMaterial({ map: textures.stripes, roughness: 0.36 })
   const catalogue = new Map<string, readonly PartMesh[]>()
 
@@ -300,24 +226,6 @@ export function createParts() {
     ])), material: icing,
   })
 
-  const shells: THREE.BufferGeometry[] = []
-  for (let i = 0; i < 6; i++) {
-    const x = -0.414 + i * 0.163
-    shells.push(pigmented(blob(x, 0.46 + 0.035 * (i % 3), 0.075, 0.087, 0.37 - 0.03 * (i % 3), 0.38), i % 2 ? '#f6e4ce' : cream, 0.08))
-  }
-  shells.push(pigmented(piping([[-0.44, 0.135, 0], [0, 0.16, 0], [0.47, 0.11, 0]], 0.04, -0.2, 1.1), '#d0a687', 0.08))
-  register('piped shells', { geometry: merged(shells), material: icing })
-
-  function drips() {
-    const points: Point[] = [[-0.465, 0.795, 0], [-0.16, 0.803, 0], [0.15, 0.806, 0], [0.465, 0.825, 0]]
-    const shapes = [pigmented(piping(points, 0.069, 0.13, 4.3, 16), cream, 0.08)]
-    for (const [x, y, width] of [[-0.33, 0.42, 0.09], [-0.08, 0.41, 0.11], [0.16, 0.55, 0.079], [0.33, 0.59, 0.07]] as const) {
-      shapes.push(pigmented(blob(x, y, 0.136, width, 0.85 - y, 0.34), cream, 0.085))
-    }
-    return merged(shapes)
-  }
-  register('long drips', { geometry: drips(), material: icing })
-
   const gumdropProfile = [[0.03, 0], [0.41, 0], [0.48, 0.105], [0.5, 0.232], [0.46, 0.49], [0.36, 0.755], [0.22, 0.925], [0.048, 0.999], [0, 1]] as const
   const flavors = {
     lemon: ['#b9811d', '#ecb727', '#ffe38c'],
@@ -328,10 +236,10 @@ export function createParts() {
   } as const
   const drops = Object.entries(flavors)
   for (const [name, [bottom, middle, top]] of drops) {
-    const body = new THREE.LatheGeometry(gumdropProfile.map(([radius, y]) => new THREE.Vector2(radius, y)), 20)
+    const body = new THREE.LatheGeometry(gumdropProfile.map(([radius, y]) => new THREE.Vector2(radius, y)), 10)
     const sugar: THREE.BufferGeometry[] = []
     const next = random(278)
-    for (let grain = 0; grain < 86; grain++) {
+    for (let grain = 0; grain < 24; grain++) {
       const y = 0.123 + next() * 0.81
       const index = gumdropProfile.findIndex(([, height]) => height >= y)
       const lower = gumdropProfile[index - 1]
@@ -345,9 +253,11 @@ export function createParts() {
         .translate(Math.sin(angle) * (radius - 0.001), y, Math.cos(angle) * (radius - 0.001)),
       grain % 3 ? '#ffe6cd' : top, 0.12))
     }
-    register(name + ' gumdrop',
-      { geometry: pigmented(body, (_x, y) => y < 0.145 ? bottom : y > 0.83 ? top : middle, 0.08), material: candy },
-      { geometry: merged(sugar), material: icing })
+    register(`${name} gumdrop`,
+      {
+        geometry: merged([pigmented(body, (_x, y) => y < 0.145 ? bottom : y > 0.83 ? top : middle, 0.08), ...sugar]),
+        material: candy,
+      })
   }
 
   const cane = piping([[-0.233, 0.14, 0], [-0.239, 0.43, 0], [-0.25, 0.719, 0], [-0.168, 0.879, 0], [0.082, 0.88, 0], [0.298, 0.787, 0], [0.338, 0.672, 0]], 0.129, 0, 3.44, 32, 9)
@@ -360,43 +270,49 @@ export function createParts() {
   }
   register('candy cane', { geometry: cane, material: caneGlaze })
 
-  const pine: THREE.BufferGeometry[] = [
-    pigmented(new THREE.CylinderGeometry(0.085, 0.11, 0.155, 8).translate(0, 0.0775, 0), '#7a4a32', 0.13),
-  ]
-  for (let tier = 0; tier < 6; tier++) {
-    const vertices: number[] = []
-    const uvs: number[] = []
-    const indices: number[] = []
-    const radius = 0.49 - tier * 0.067
-    const y = 0.107 + tier * 0.136
-    const sectors = 18
-    const rings: [number, number][] = [[0.16, 0], [0.99, 0.029], [0.78, 0.084], [0.35, 0.178], [0.065, tier === 5 ? 0.212 : 0.238]]
-    for (let ring = 0; ring < rings.length; ring++) {
-      const [r, rise] = rings[ring] ?? [0, 0]
-      for (let sector = 0; sector <= sectors; sector++) {
-        const theta = sector / sectors * Math.PI * 2 + tier * 0.27
-        const branch = radius * r * (0.89 + Math.cos(theta * 9 + tier * 4) * 0.106 + 0.033 * Math.cos(theta * 3))
-        vertices.push(Math.cos(theta) * branch, y + rise + Math.cos(theta * 9) * 0.011 * r, Math.sin(theta) * branch)
-        uvs.push(sector / sectors, ring / (rings.length - 1))
-        if (ring < rings.length - 1 && sector < sectors) {
-          const a = ring * (sectors + 1) + sector
-          const b = a + sectors + 1
-          indices.push(a, b, a + 1, b, b + 1, a + 1)
+  function tree(snowy: boolean) {
+    const pine: THREE.BufferGeometry[] = [
+      pigmented(new THREE.CylinderGeometry(0.085, 0.11, 0.155, 8).translate(0, 0.0775, 0), '#7a4a32', 0.13),
+    ]
+    const tiers = snowy ? 6 : 5
+    for (let tier = 0; tier < tiers; tier++) {
+      const vertices: number[] = []
+      const uvs: number[] = []
+      const indices: number[] = []
+      const radius = 0.49 - tier * 0.067
+      const y = 0.107 + tier * (snowy ? 0.136 : 0.163)
+      const sectors = snowy ? 18 : 14
+      const rings: [number, number][] = [[0.16, 0], [0.99, 0.029], [0.78, 0.084], [0.35, 0.178], [0.065, tier === tiers - 1 ? (snowy ? 0.212 : 0.241) : 0.238]]
+      for (let ring = 0; ring < rings.length; ring++) {
+        const [r, rise] = rings[ring] ?? [0, 0]
+        for (let sector = 0; sector <= sectors; sector++) {
+          const theta = sector / sectors * Math.PI * 2 + tier * 0.27
+          const branch = radius * r * (0.89 + Math.cos(theta * (snowy ? 9 : 7) + tier * 4) * 0.106 + 0.033 * Math.cos(theta * 3))
+          vertices.push(Math.cos(theta) * branch, y + rise + Math.cos(theta * (snowy ? 9 : 7)) * 0.011 * r, Math.sin(theta) * branch)
+          uvs.push(sector / sectors, ring / (rings.length - 1))
+          if (ring < rings.length - 1 && sector < sectors) {
+            const a = ring * (sectors + 1) + sector
+            const b = a + sectors + 1
+            indices.push(a, b, a + 1, b, b + 1, a + 1)
+          }
         }
       }
+      const geometry = new THREE.BufferGeometry().setIndex(indices)
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
+      geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+      geometry.computeVertexNormals()
+      pine.push(pigmented(geometry, (x, height, z, u) => {
+        const rise = height - y
+        const snow = Math.sin(u * 36 + tier * 4) * 0.038 + Math.cos(u * 18) * 0.018
+        if (!snowy) return rise < .045 ? '#24463a' : rise > .129 ? '#628154' : '#41674c'
+        return rise + snow > 0.13 || (rise > 0.045 && (x + z) < -0.35)
+          ? '#e8e4da' : rise < 0.033 ? '#25473d' : '#537659'
+      }, 0.16))
     }
-    const geometry = new THREE.BufferGeometry().setIndex(indices)
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
-    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
-    geometry.computeVertexNormals()
-    pine.push(pigmented(geometry, (x, height, z, u) => {
-      const rise = height - y
-      const snow = Math.sin(u * 36 + tier * 4) * 0.038 + Math.cos(u * 18) * 0.018
-      return rise + snow > 0.13 || (rise > 0.045 && (x + z) < -0.35)
-        ? '#e8e4da' : rise < 0.033 ? '#25473d' : '#537659'
-    }, 0.16))
+    return merged(pine)
   }
-  register('snowy tree', { geometry: merged(pine), material: icing })
+  register('snowy tree', { geometry: tree(true), material: icing })
+  register('pine tree', { geometry: tree(false), material: icing })
 
   const baker = new THREE.Shape()
     .moveTo(-0.151, 0.625)
@@ -418,9 +334,11 @@ export function createParts() {
     material: biscuit,
   }, {
     geometry: merged([
-      pigmented(blob(-0.105, 0.779, 0.374, 0.034, 0.020, 0.039), '#3e2923'),
-      pigmented(blob(0.135, 0.786, 0.371, 0.035, 0.023, 0.04), '#3e2923'),
-      pigmented(piping([[-0.103, 0.723, 0], [-0.025, 0.692, 0], [0.059, 0.695, 0], [0.135, 0.73, 0]], 0.014, 0.402, 2.2, 10), '#ffead2', 0.10),
+      pigmented(blob(-0.114, 0.795, 0.372, 0.067, 0.044, 0.058), '#f5d8b9'),
+      pigmented(blob(-0.114, 0.795, 0.415, 0.042, 0.027, 0.032), '#3a231e'),
+      pigmented(blob(0.125, 0.786, 0.372, 0.063, 0.046, 0.058), '#f5d8b9'),
+      pigmented(blob(0.125, 0.786, 0.415, 0.039, 0.029, 0.031), '#3a231e'),
+      pigmented(piping([[-0.103, 0.723, 0], [-0.025, 0.692, 0], [0.059, 0.695, 0], [0.135, 0.73, 0]], 0.024, 0.402, 2.2, 10), '#ffead2', 0.10),
       pigmented(piping([[-0.19, 0.875, 0], [-0.105, 0.91, 0], [-0.010, 0.928, 0], [0.078, 0.904, 0], [0.152, 0.918, 0]], 0.021, 0.356, 2.1, 13), cream, 0.10),
       pigmented(piping([[-0.415, 0.508, 0], [-0.384, 0.545, 0], [-0.402, 0.579, 0]], 0.018, 0.378, 2.1, 8), cream, 0.10),
       pigmented(piping([[0.416, 0.543, 0], [0.378, 0.56, 0], [0.401, 0.598, 0]], 0.018, 0.378, 2.1, 8), cream, 0.10),
@@ -432,6 +350,19 @@ export function createParts() {
     ]), material: icing,
   })
 
+  const pantry: PartTools = { register, icing, candy, biscuit, pane, glow }
+  snowman(pantry)
+  group1Lights(pantry)
+  group1Structures(pantry)
+  group1Sweets(pantry)
+  mouse(pantry)
+  const flame = group2Lights(pantry)
+  group2Structures(pantry)
+  group2Sweets(pantry)
+  group3Structures(pantry)
+  group3Sweets(pantry)
+  hearthGlow(pantry)
+
   const aliases = new Map([
     ['wall', 'plain wall'],
     ['roof slope', 'ginger shingles'],
@@ -440,21 +371,38 @@ export function createParts() {
     ['icicle drip', 'long drips'],
     ['gumdrop', 'cherry gumdrop'],
   ])
-  for (const [name] of drops) aliases.set('gumdrop ' + name, name + ' gumdrop')
-  const fallback = catalogue.get('plain wall')!
+  for (const [name] of drops) aliases.set(`gumdrop ${name}`, `${name} gumdrop`)
+  const sweets = new Map<string, readonly PartMesh[]>()
+  function neutralSweet(part?: string): readonly PartMesh[] {
+    const entry = part ? PARTS[part] : undefined
+    const [wide, high, deep] = entry?.size ?? [4, 4, 4]
+    // Prototypes are scaled by the answer. Keep a placeholder within the
+    // nominal footprint, with each axis capped at the size of a small sweet.
+    const x = Math.min(0.41, 0.85 / wide)
+    const y = Math.min(0.37, 0.65 / high)
+    const z = Math.min(0.41, 0.85 / deep)
+    const geometry = pigmented(blob(0, y, 0, x, y, z), entry ? placeholderColors[entry.group] : '#c5a58b', .08)
+    return [{ geometry, material: candy }]
+  }
   const keys = [...catalogue.keys()]
+  const missing = Object.keys(PARTS).filter(name => !catalogue.has(name))
+  for (const name of missing) sweets.set(name, neutralSweet(name))
+  const unknown = neutralSweet()
 
   return {
     keys,
+    missing,
+    update(time: number) { flame.clock.value = time },
     prototype(part: string): readonly PartMesh[] {
       const label = part.trim().toLowerCase()
-      return catalogue.get(aliases.get(label) ?? label) ?? fallback
+      const canonical = getPart(label)?.name ?? aliases.get(label) ?? label
+      return catalogue.get(canonical) ?? sweets.get(canonical) ?? unknown
     },
     dispose() {
-      for (const meshes of catalogue.values()) {
+      for (const meshes of [...catalogue.values(), ...sweets.values(), unknown]) {
         for (const { geometry } of meshes) geometry.dispose()
       }
-      for (const material of [biscuit, icing, candy, pane, caneGlaze]) material.dispose()
+      for (const material of [biscuit, icing, candy, pane, glow, caneGlaze, flame]) material.dispose()
       for (const texture of Object.values(textures)) texture.dispose()
     },
     // RGBA8 texels, including a full mip chain.

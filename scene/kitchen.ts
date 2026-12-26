@@ -4,7 +4,7 @@ import type { Scene } from './types.ts'
 import { createCocoa } from './cocoa.ts'
 import { CONTACT_LAYER, createContact } from './contact.ts'
 import { createParts } from './parts.ts'
-import type { PartMesh } from './parts.ts'
+import { createPartBatches } from './parts/batches.ts'
 import { createPowder } from './powder.ts'
 import { CLOTH_Y, createStage } from './stage.ts'
 
@@ -82,9 +82,10 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   const airborne = new Map<string, Flight>()
   const queue: { at: number; run: (when: number) => void }[] = []
   const turns: { id: string; drop: number; side: Side; at: number }[] = []
-  const batches = new Map<readonly PartMesh[], THREE.InstancedMesh[]>()
+  const definitionFor = (piece: Piece) => parts.prototype(piece.part)
+  const batches = createPartBatches(stage.board, CONTACT_LAYER, definitionFor, materialTint)
+  const slides = createPartBatches(stage.board, undefined, definitionFor, materialTint)
   const samples: Sample[] = []
-  const matrix = new THREE.Matrix4()
   const position = new THREE.Vector3()
   const scale = new THREE.Vector3()
   const quat = new THREE.Quaternion()
@@ -98,6 +99,8 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   let disposed = false
   let contextLost = false
   let contactDirty = true
+  let wasSliding = false
+  let wasDense: boolean | undefined
   let calls = 0
   let triangles = 0
   let maxRatio = Math.min(window.devicePixelRatio || 1, 1.65)
@@ -124,45 +127,9 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     shown = to
   }
 
-  function refreshBatches() {
-    for (const meshes of batches.values()) for (const mesh of meshes) mesh.count = 0
-    for (const piece of landed.values()) {
-      const definition = parts.prototype(piece.part)
-      let batch = batches.get(definition)
-      if (!batch) {
-        batch = definition.map(({ geometry, material }) => {
-          const mesh = new THREE.InstancedMesh(geometry, material, 256)
-          mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-          mesh.count = 0
-          mesh.castShadow = mesh.receiveShadow = true
-          mesh.frustumCulled = false
-          mesh.layers.enable(CONTACT_LAYER)
-          stage.board.add(mesh)
-          return mesh
-        })
-        batches.set(definition, batch)
-      }
-      matrix.compose(position.fromArray(piece.pos), quat.fromArray(piece.quat), scale.fromArray(piece.size))
-      tint.set(materialTint(piece.material))
-      for (const mesh of batch) {
-        mesh.setColorAt(mesh.count, tint)
-        mesh.setMatrixAt(mesh.count++, matrix)
-      }
-    }
-    for (const meshes of batches.values()) {
-      for (const mesh of meshes) {
-        mesh.visible = mesh.count > 0
-        if (mesh.count) {
-          mesh.instanceMatrix.needsUpdate = true
-          if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
-        }
-      }
-    }
-  }
-
   function modelFor(piece: Piece, ghost = false) {
     const group = new THREE.Group()
-    for (const { geometry, material } of parts.prototype(piece.part)) {
+    for (const { geometry, material } of definitionFor(piece)) {
       const surface = ghost ? ghostMaterial.clone() : material.clone()
       if (!ghost && surface instanceof THREE.MeshStandardMaterial) surface.color.multiply(tint.set(materialTint(piece.material)))
       surface.transparent = true
@@ -212,7 +179,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     const heavy = structural.has(piece.part)
     const impact = at + (heavy ? .95 : .70)
     const end = at + (kind === 'slide' ? .32 : heavy ? 1.20 : .90)
-    const model = modelFor(piece)
+    const model = kind === 'slide' ? new THREE.Group() : modelFor(piece)
     const ghost = kind === 'drop' ? modelFor(piece, true) : undefined
     airborne.set(piece.id, { kind, piece, model, ghost, from, fromSize, fromTurn, at, impact, end, puffed: false })
     if (kind === 'drop') {
@@ -245,7 +212,6 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
         model.position.lerpVectors(flight.from, position.fromArray(piece.pos), p)
         model.quaternion.copy(flight.fromTurn).slerp(quat.fromArray(piece.quat), p)
         model.scale.lerpVectors(flight.fromSize, scale.fromArray(piece.size), p)
-        opacity(model, 1)
         continue
       }
       const falling = clamp((time - at - ghostSeconds) / (impact - at - ghostSeconds))
@@ -329,7 +295,6 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     bump = undefined
     landed.clear()
     for (const [id, piece] of desired) landed.set(id, piece)
-    refreshBatches()
     contactDirty = true
     stage.key.shadow.needsUpdate = true
   }
@@ -423,8 +388,22 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
       stage.board.rotation.y = angle
       keyMoves = true
     }
-    if (contactDirty) refreshBatches()
+    const moving: Piece[] = []
+    for (const { kind, model, piece } of airborne.values()) {
+      if (kind !== 'slide') continue
+      moving.push({ ...piece, pos: model.position.toArray(), size: model.scale.toArray(), quat: model.quaternion.toArray() })
+    }
+    const sliding = moving.length > 0
+    // A single rules answer can reseat most of a house. Budget both opaque
+    // batches together while keeping sliding parts out of the contact bake.
+    const dense = sliding ? batches.exceedsTriangleBudget([...landed.values(), ...moving]) : undefined
+    if (sliding !== wasSliding || dense !== wasDense) contactDirty = true
+    if (contactDirty) batches.update(landed.values(), sliding, dense)
+    if (sliding || wasSliding) slides.update(moving, sliding, dense)
+    wasSliding = sliding
+    wasDense = dense
     if (keyMoves || contactDirty) stage.key.shadow.needsUpdate = true
+    parts.update(time)
     stage.update(time)
     cocoa.update(time)
     const submittedAt = performance.now()
@@ -540,7 +519,8 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
       canvas.removeEventListener('webglcontextrestored', restore)
       if (window.scene === api) delete window.scene
       for (const id of airborne.keys()) finish(id)
-      for (const meshes of batches.values()) for (const mesh of meshes) mesh.dispose()
+      batches.dispose()
+      slides.dispose()
       nudge.geometry.dispose()
       ghostTint.dispose()
       ghostMaterial.dispose()
