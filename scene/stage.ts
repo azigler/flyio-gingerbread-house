@@ -153,7 +153,9 @@ export function createStage() {
       camera.far = Math.max(250, distance + 250)
       camera.lookAt(0, aim, 0)
       camera.updateProjectionMatrix()
-      room.resize(aspect, physicalHeight)
+      camera.updateMatrixWorld()
+      const backEdge = new THREE.Vector3(0, CLOTH_Y, -51.5).project(camera)
+      room.resize((1 - backEdge.y) / 2, physicalHeight)
       return desk
     },
     update(time: number) {

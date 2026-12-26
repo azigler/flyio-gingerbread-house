@@ -43,3 +43,4 @@ output {
   white-space: pre-line;
   pointer-events: none;
 }
+canvas[data-scene-state="warming"], canvas[data-scene-state="lost"] { visibility: hidden; }

@@ -305,8 +305,8 @@ export function createRoom() {
       time.value = seconds
       heat.value = 1 + .08 * Math.sin(seconds * 9.6) + .035 * Math.sin(seconds * 56.2)
     },
-    resize(aspect: number, physicalHeight: number) {
-      band.value = THREE.MathUtils.lerp(.76, .94, THREE.MathUtils.smoothstep(aspect, .58, 1.6))
+    resize(horizon: number, physicalHeight: number) {
+      band.value = horizon / .89
       pixels.value = physicalHeight * band.value
     },
     dispose() {
