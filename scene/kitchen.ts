@@ -148,7 +148,9 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   function definitionFor(piece: Piece, preview = false) {
     const kind = getPart(piece.part)?.kind
     const parent = landed.get(piece.on) ?? desired.get(piece.on)
-    const pipe = kind === 'cone' || (preview && kind === 'roof' && (!parent || getPart(parent.part)?.kind !== 'roof'))
+    const onRoof = parent && getPart(parent.part)?.kind === 'roof'
+    if (kind === 'drip' && onRoof && piece.face === 'top') return parts.dripOnRoof
+    const pipe = kind === 'cone' || (preview && kind === 'roof' && !onRoof)
     return parts.prototype(piece.part, pipe)
   }
 
@@ -593,6 +595,10 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
       for (const material of [object.material].flat()) materials.add(material)
     })
     // Include the warmed pantry and the shared fallback for unknown saved parts.
+    for (const { geometry, material } of parts.dripOnRoof) {
+      geometries.add(geometry)
+      materials.add(material)
+    }
     for (const part of [...parts.keys, '']) {
       for (const { geometry, material } of [...parts.prototype(part), ...parts.prototype(part, false)]) {
         geometries.add(geometry)

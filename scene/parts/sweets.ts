@@ -95,23 +95,42 @@ function pipedShells() {
   return merged(shells)
 }
 
-function longDrips() {
-  const drops = [
-    { x: -0.33, end: 0.04, wide: 0.106 },
-    { x: -0.08, end: 0.19, wide: 0.095 },
-    { x: 0.15, end: 0.39, wide: 0.075 },
-    { x: 0.33, end: 0.27, wide: 0.085 },
+export function longDrips(underEave = false) {
+  const streams = [
+    { x: -.29, tip: .32, width: .101, bend: -.027, root: .91 },
+    { x: -.06, tip: .05, width: .139, bend: .048, root: .94 },
+    { x: .29, tip: .45, width: .128, bend: -.053, root: .89 },
   ]
-  return merged([
-    pigmented(piping([
-      [-0.44, 0.89, 0], [-0.24, 0.92, 0], [0.03, 0.88, 0], [0.23, 0.91, 0], [0.44, 0.94, 0],
-    ], 0.065, 0.01, 6.2, 8, 5), ivory, 0.08),
-    ...drops.map(({ x, end, wide }) => {
-      const drip = lathe([[0, 0], [wide * 0.42, 0.15], [wide * 0.69, 0.56], [wide, 0.92], [0, 1]], 6)
-        .scale(1, 0.96 - end, 3.7).translate(x, end, 0.025)
-      return pigmented(drip, (_x, y) => y < 0.24 ? '#fff5e5' : ivory, 0.07)
+  const lip = piping([
+    [-.459, .887, .002], [-.284, .904, -.004], [-.072, .923, -.009],
+    [.147, .905, .004], [.338, .882, -.004], [.456, .895, .003],
+  ], .063, underEave ? -.26 : -.12, underEave ? 11 : 9, 10, 7)
+  const icing = merged([
+    // The anchoring bead reaches the nominal wall face at local z = -.5.
+    pigmented(lip, (_x, y) => y > .91 ? '#fff8ed' : '#f3dfc6', .045),
+    ...streams.map(({ x, tip, width, bend, root }) => {
+      const drip = lathe([
+        [0, 0], [width * .42, .06], [width * .49, .20], [width * .59, .55],
+        [width * .83, .80], [width, .94], [0, 1],
+      ], 7)
+      const position = drip.getAttribute('position')
+      for (let i = 0; i < position.count; i++) {
+        const rise = position.getY(i)
+        const sag = 1 - rise
+        position.setXYZ(i,
+          x + position.getX(i) + bend * sag ** 2,
+          THREE.MathUtils.lerp(tip, root, rise),
+          .052 + position.getZ(i) * 2.23 + .08 * sag,
+        )
+      }
+      drip.computeVertexNormals()
+      return pigmented(drip, (_x, y) => y < .30 ? '#fffaf0' : '#fff0dc', .065)
     }),
   ])
+  // Roof-top drip answers carry a seat at eave level. The same icing hangs
+  // below that seat, while a wall answer carries the foot of the decoration.
+  if (underEave) icing.translate(0, -.74, 0)
+  return icing
 }
 
 export function applyGroup1({ register, candy, icing }: PartTools) {
