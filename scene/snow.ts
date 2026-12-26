@@ -50,11 +50,13 @@ function mapCanvas() {
 
 function powderMap() {
   const { ctx, map } = mapCanvas()
+  map.anisotropy = 4
   const rng = randomStream(8826)
   const grain = ctx.createImageData(mapSize, mapSize)
   for (let y = 0; y < mapSize; y++) {
     for (let x = 0; x < mapSize; x++) {
-      const drift = Math.sin(x * .098 + y * .21) * Math.sin(y * .17) * 2
+      const drift = Math.sin(x * .098 + y * .21) * Math.sin(y * .17) * 4
+        + Math.cos(x * .33 - y * .39) * Math.sin(x * .26 + y * .33) * 3
       const shade = drift + (rng() - .58) * 11 + (rng() > .96 ? 6 : 0)
       const i = 4 * (y * mapSize + x)
       grain.data[i] = 241 + shade
@@ -110,7 +112,7 @@ export function createSnow(board: THREE.Group) {
   const diffuse = powderMap()
   const light = mapCanvas()
   const material = new THREE.MeshStandardMaterial({
-    map: diffuse, roughness: .90, emissive: 0xffffff, emissiveMap: light.map, emissiveIntensity: .56,
+    map: diffuse, bumpMap: diffuse, bumpScale: .065, roughness: .90, emissive: 0xffffff, emissiveMap: light.map, emissiveIntensity: .56,
   })
   const mesh = new THREE.Mesh(geometry, material)
   mesh.receiveShadow = true

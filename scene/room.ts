@@ -262,7 +262,8 @@ function paintRoom() {
 
 function paintFire() {
   const ctx = surface(width, height)
-  glow(ctx, 175, 361, 161, 120, 'rgba(196, 57, 18, .25)')
+  glow(ctx, 174, 362, 205, 149, 'rgba(233,65,14,.46)')
+  glow(ctx, 61, 366, 44, 127, 'rgba(247,72,27,.40)')
   ctx.save()
   brickOpening(ctx)
   ctx.clip()
@@ -313,7 +314,7 @@ function createGarlandLights(band: { value: number }, time: { value: number }, a
   for (const [path, count] of [[mantel, 12], [windowSwag, 10]] as const) {
     for (let i = 0; i < count; i++) {
       const [x, y] = path((i + .35 + rng() * .27) / count)
-      bulb(x, y + (rng() - .5) * 17, 15 + rng() * 7, i % 3 ? -1 : rng() * Math.PI * 2)
+      bulb(x, y + (rng() - .5) * 17, 19 + rng() * 9, i % 3 ? -1 : rng() * Math.PI * 2)
     }
   }
   bulb(659, 279, 18, .8, true)

@@ -5,6 +5,8 @@ import { createCocoa } from './cocoa.ts'
 import { CONTACT_LAYER, createContact } from './contact.ts'
 import { createParts } from './parts.ts'
 import type { PartMesh } from './parts.ts'
+import { getPart } from '../rules/parts.ts'
+import { finishPastry } from './materials.ts'
 import { createPowder } from './powder.ts'
 import { CLOTH_SINK, CLOTH_Y, createStage } from './stage.ts'
 import { createSnow } from './snow.ts'
@@ -59,7 +61,7 @@ declare global {
 export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' })
   const stage = createStage()
-  const parts = createParts()
+  const parts = finishPastry(createParts())
   const cocoa = createCocoa(CLOTH_Y, CLOTH_SINK)
   const snow = createSnow(stage.board)
   const contact = createContact(stage.board, snow.geometry)
@@ -126,10 +128,16 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     shown = to
   }
 
+  function definitionFor(piece: Piece) {
+    const parent = landed.get(piece.on) ?? desired.get(piece.on)
+    const roofing = getPart(piece.part)?.kind === 'roof'
+    return parts.prototype(piece.part, !(roofing && parent && getPart(parent.part)?.kind === 'roof'))
+  }
+
   function refreshBatches() {
     for (const meshes of batches.values()) for (const mesh of meshes) mesh.count = 0
     for (const piece of landed.values()) {
-      const definition = parts.prototype(piece.part)
+      const definition = definitionFor(piece)
       let batch = batches.get(definition)
       if (!batch) {
         batch = definition.map(({ geometry, material }) => {
@@ -164,7 +172,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
 
   function modelFor(piece: Piece, ghost = false) {
     const group = new THREE.Group()
-    for (const { geometry, material } of parts.prototype(piece.part)) {
+    for (const { geometry, material } of definitionFor(piece)) {
       const surface = ghost ? ghostMaterial.clone() : material.clone()
       if (!ghost && surface instanceof THREE.MeshStandardMaterial) surface.color.multiply(tint.set(materialTint(piece.material)))
       surface.transparent = true
