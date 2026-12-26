@@ -54,6 +54,7 @@ interface Readout {
   readonly triangles: number
   readonly textureBytes: number
   readonly pixelRatio: number
+  readonly view: { distance: number; angle: number }
 }
 declare global {
   interface Window { scene?: Scene & Readout }
@@ -110,7 +111,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   let home = { from: emptyPose, to: emptyPose, at: 0 }
   let landedFit: ReturnType<typeof fitHouse> | undefined
   let framed: CameraPose | undefined
-  let focusAt: number | undefined
+  let focus: { from: number; at: number } | undefined
   let wasSliding = false
   let wasDense: boolean | undefined
   let calls = 0
@@ -324,7 +325,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     for (const piece of state.pieces) desired.set(piece.id, piece)
     stop()
     snapCamera = true
-    focusAt = undefined
+    focus = undefined
     shown = state.sees
     const angle = frontAngle - sides.indexOf(shown) * Math.PI / 2
     rotation = { from: angle, to: angle, at: clock, duration: .48 }
@@ -342,7 +343,14 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
 
   function focusPart(piece: Piece, at: number) {
     turn(piece.side, at)
-    focusAt = at
+    focus = { from: zoomAt(at), at }
+  }
+
+  function zoomAt(time: number) {
+    if (!focus) return 0
+    const age = time - focus.at
+    return THREE.MathUtils.lerp(focus.from, 1, ease(age / cameraSeconds)) *
+      (1 - ease((age - 1.75) / cameraSeconds))
   }
 
   function homeAt(time: number): CameraPose {
@@ -370,12 +378,8 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
       snapCamera = false
     }
     const pose = homeAt(time)
-    if (focusAt !== undefined) {
-      const age = time - focusAt
-      const closeness = ease(age / cameraSeconds) * (1 - ease((age - 1.75) / cameraSeconds))
-      pose.distance *= 1 - .09 * closeness
-      if (age >= 1.75 + cameraSeconds) focusAt = undefined
-    }
+    pose.distance *= 1 - .09 * zoomAt(time)
+    if (focus && time - focus.at >= 1.75 + cameraSeconds) focus = undefined
     // A rapid series of drops can outrun the ease. Keep the settled geometry
     // inside the frame even before the camera reaches its new resting pose.
     pose.distance = Math.max(pose.distance, landedFit?.safeDistance(pose.aim) ?? 0)
@@ -576,6 +580,9 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     get triangles() { return triangles },
     get textureBytes() { return textureBytes },
     get pixelRatio() { return ratio },
+    get view() {
+      return { distance: framed?.distance ?? emptyPose.distance, angle: stage.board.rotation.y }
+    },
     get frameTime5s() {
       const n = samples.length
       const sorted = samples.map(({ ms }) => ms).sort((a, b) => a - b)
