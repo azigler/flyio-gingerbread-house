@@ -1,4 +1,4 @@
-import { nearest, place, project, relatedRoofs, RULES, segment } from './geometry.ts'
+import { eaveHeight, joinedWalls, matchEave, nearest, place, project, relatedRoofs, RULES, segment } from './geometry.ts'
 import type { Placement } from './geometry.ts'
 import { getPart } from './parts.ts'
 import type {
@@ -316,12 +316,21 @@ class RulesHouse implements House {
       return placed(op, order.id, [piece])
     }
 
-    const linked = relatedRoofs(old.piece, this.pieces)
-    const ids = [order.id, ...linked]
-    const dependents = [...linked.map(id => this.standing.get(id)!), ...this.descendants(ids)]
+    const nextKind = getPart(entry.part)?.kind
+    const setsEave = delta.size !== undefined && entry.on === 'board'
+      && (nextKind === 'wall' || nextKind === 'gable')
+    const linkedWalls = setsEave ? joinedWalls(old.piece, this.pieces) : []
+    const roofs = new Set(relatedRoofs(old.piece, this.pieces))
+    for (const id of linkedWalls) {
+      const piece = this.pieces.get(id)
+      if (piece) for (const roof of relatedRoofs(piece, this.pieces)) roofs.add(roof)
+    }
+    const ids = [order.id, ...linkedWalls, ...roofs]
+    const dependents = [...Array.from(roofs, id => this.standing.get(id)!), ...this.descendants(ids)]
     if (delta.on !== undefined && ids.includes(delta.on)) return refused(op, 'no_parent', order.id, delta.on)
     const remaining = new Map(this.pieces)
-    for (const id of ids) remaining.delete(id)
+    remaining.delete(order.id)
+    for (const child of dependents) remaining.delete(child.piece.id)
     const candidate = { ...entry, preserveHeight: delta.size !== undefined }
     const updated = place(candidate, remaining, this.disabledRule)
     if ('why' in updated) {
@@ -339,6 +348,18 @@ class RulesHouse implements House {
     remaining.set(updated.id, updated)
     const moved: Piece[] = []
     const gone: string[] = []
+    // A connected wall run shares its eave height. Reseat the roofs and the
+    // supported decorations after all the walls have their new dimensions.
+    const eave = eaveHeight(updated)
+    for (const id of linkedWalls) {
+      const neighbor = this.standing.get(id)
+      if (!neighbor) continue
+      const piece = matchEave(neighbor.piece, eave)
+      if (!changed(neighbor.piece, piece)) continue
+      this.keep(piece, { ...neighbor.order, size: piece.size })
+      remaining.set(id, piece)
+      moved.push(piece)
+    }
     for (const child of dependents) {
       let anchor = child.order
       let result = place(anchor, remaining, this.disabledRule)

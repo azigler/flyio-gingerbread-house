@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { openHouse, PARTS } from './index.ts'
 import type { Order, Piece, Vec2 } from './types.ts'
@@ -152,4 +153,20 @@ test('changing a host can move or remove a child without resizing it', () => {
   const undo = house.undo()
   assert.ok(undo.status === 'placed')
   assert.deepEqual(undo.pieces.map(piece => [piece.id, piece.size]), [['window', [4, 7.5, 1]]])
+})
+
+test('wall decorations need real contact and exterior decorations stay outside', () => {
+  const house = openHouse()
+  const { orders }: { orders: Order[] } = JSON.parse(
+    readFileSync(new URL('./example-house.json', import.meta.url), 'utf8'),
+  )
+  assert.ok(house.apply(orders.slice(0, 6), 1).every(answer => answer.status === 'placed'))
+  const answers = house.apply([
+    { op: 'add', id: 'unsupported', part: 'candy buttons', on: 'left', face: 'front', at: [0, 16.01], size: 0.6 },
+    { op: 'add', id: 'inside', part: 'lemon gumdrop', on: 'front', face: 'back', at: [0, 5] },
+    { op: 'add', id: 'outside', part: 'lemon gumdrop', on: 'front', face: 'front', at: [0, 5] },
+    { op: 'add', id: 'hearth', part: 'hearth glow', on: 'board' },
+  ], 2)
+  assert.deepEqual(answers.map(answer => answer.status === 'refused' ? answer.why : answer.status),
+    ['floating', 'through', 'placed', 'placed'])
 })
