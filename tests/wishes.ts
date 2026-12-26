@@ -52,6 +52,16 @@ await Promise.all(Array.from({ length: 8 }, async (_, worker) => {
 for (const r of results) {
   console.log(`${r.kind} | ${r.text}\n   ${r.said}${r.closing ? ` // ${r.closing}` : ''}\n   ${r.orders} orders, ${r.pieces} pieces, refused: ${r.refused.map(x => `${x.id} ${x.why}`).join(', ') || 'none'}`)
 }
+// How many different bodies the houses have, and how often the commonest one comes back.
+const bodies = new Map<string, number>()
+for (const { kind, state } of results) {
+  const walls = state.pieces.filter(piece => piece.on === 'board' && /wall|stepped front|logs/.test(piece.part)).slice(0, 4)
+  if (kind === 'new' && walls.length === 4) {
+    const body = walls.map(wall => `${Math.round(wall.size[0])}x${Math.round(wall.size[1])}`).sort().join(' ')
+    bodies.set(body, (bodies.get(body) ?? 0) + 1)
+  }
+}
+console.log('bodies:', [...bodies].sort((a, b) => b[1] - a[1]).map(([body, n]) => `${n} of ${body}`).join('; '))
 const middle = (numbers: (number | undefined)[]) => numbers.filter(n => n !== undefined).sort((a, b) => a - b)[numbers.length >> 1]
 const sum = (numbers: number[]) => numbers.reduce((a, b) => a + b, 0)
 console.log({ turns: results.length, orders: sum(results.map(r => r.orders)), refusedAtTheEnd: sum(results.map(r => r.refused.length)),

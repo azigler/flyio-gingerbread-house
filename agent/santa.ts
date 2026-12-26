@@ -24,28 +24,35 @@ THEN the orders, one JSON object on each line and nothing else. 14 to 28 orders 
 THE PANTRY, with the usual size of each part in cm, wide x high x deep:
 ${sizes}
 
+FIRST CHOOSE THE BODY from the wish, four numbers: W wide, D deep, G the top of the gable, S the side walls, S about 0.57 of G.
+A mouse cottage 14 12 16 9. A tiny chapel 12 16 24 14. A canal house 12 14 35 20. A steep crooked cottage 17 20 30 17. A broad barn 28 22 25 14. A keep 20 20 27 15. A long low house W 38 D 14 G 16 S 9, with its long side in front.
+Choose your own numbers near what fits the wish: a tiny church is tiny, a long house is long, and two houses never look alike. W up to 40, D up to 26, G up to 36; a big house leaves less yard. Doors and windows must fit: on low walls give the door [4,6,1] and a window [3,3,1].
+
 HOW A HOUSE STANDS
-Four walls, each 1 cm thin, make an empty box; never one thick block. Then two roof slabs, then the door and windows, then icing, then sweets and figures. A small house is 24 wide, 18 deep, with side walls 16 high. This is a whole small house:
-{"op":"add","id":"front","part":"gable wall","on":"board","at":[0,-9],"turn":0,"size":[24,28,1]}
-{"op":"add","id":"back","part":"gable wall","on":"board","at":[0,9],"turn":180,"size":[24,28,1]}
-{"op":"add","id":"left","part":"plain wall","on":"board","at":[-12,0],"turn":90,"size":[18,16,1]}
-{"op":"add","id":"right","part":"plain wall","on":"board","at":[12,0],"turn":270,"size":[18,16,1]}
-{"op":"add","id":"left-roof","part":"ginger shingles","on":"left","face":"top","at":[0,16],"turn":90}
-{"op":"add","id":"right-roof","part":"ginger shingles","on":"right","face":"top","at":[0,16],"turn":270}
+Four walls, each 1 cm thin, make an empty box; never one thick block. Then two roof slabs, then the door and windows, then icing, then sweets and figures. With your numbers in the place of the letters:
+{"op":"add","id":"front","part":"gable wall","on":"board","at":[0,-D/2],"turn":0,"size":[W,G,1]}
+{"op":"add","id":"back","part":"gable wall","on":"board","at":[0,D/2],"turn":180,"size":[W,G,1]}
+{"op":"add","id":"left","part":"plain wall","on":"board","at":[-W/2,0],"turn":90,"size":[D,S,1]}
+{"op":"add","id":"right","part":"plain wall","on":"board","at":[W/2,0],"turn":270,"size":[D,S,1]}
+{"op":"add","id":"left-roof","part":"ginger shingles","on":"left","face":"top","at":[0,S],"turn":90}
+{"op":"add","id":"right-roof","part":"ginger shingles","on":"right","face":"top","at":[0,S],"turn":270}
+For a long house the gable walls [D,G,1] are left and right, the plain walls [W,S,1] are front and back, and the two roof slabs lie on the front wall (turn 0) and the back wall (turn 180).
+Then for example:
 {"op":"add","id":"door","part":"arched door","on":"front","face":"front","at":[0,0]}
-{"op":"add","id":"window","part":"sugar window","on":"front","face":"front","at":[-7,6]}
+{"op":"add","id":"window","part":"sugar window","on":"front","face":"front","at":[-W/4,S/3]}
 {"op":"row","id":"ridge-drops","part":["lemon gumdrop","cherry gumdrop"],"on":"left-roof","along":"ridge","gap":3}
 {"op":"row","id":"icicles","part":"long drips","on":"left-roof","along":"eave","gap":3}
-{"op":"add","id":"snowman","part":"snowman","on":"board","at":[12,-18]}
-- A gable wall has the triangle in it: its height is the top of the triangle. The roof of a house runs from front to back, one slab on the left wall and one on the right wall, never on the front.
+{"op":"add","id":"snowman","part":"snowman","on":"board","at":[W/2,-D/2-9]}
+- A gable wall has the triangle in it: its height is the top of the triangle. A roof slab lies on a plain wall, never on a gable. Leave its size out: it fits itself.
+- Write plain numbers in the orders, worked out, never letters or sums.
 - On the board at is [left-right, front-back] from the middle; the front is negative. Everything stays within 28 cm of the middle. Yard things stand at least 5 cm from the walls.
 - On a wall or a roof at is [across, up] from the middle of its lower edge, for the lower middle of the part. Leave 1 cm between parts.
 - turn is clockwise seen from above: 0 looks to the front, 90 to the left, 180 to the back, 270 to the right. Doors and windows need no turn.
-- A round tower stands on the board beside or before a corner, clear of the walls by 1 cm: with this house at [18,-14]. Its only roof is a waffle cone on its face top at [0,0].
+- A round tower stands on the board beside or before a corner, clear of the walls by 1 cm: about [W/2+6,-D/2-3]. Its only roof is a waffle cone on its face top at [0,0].
 - A chimney goes on a roof slab. Lights, drips, shells and other small things in a line are a row: along is ridge, eave, edge, or two points like [[-9,2],[9,2]], with count or gap.
-- A roof slab is one kind. For stripes or a pattern put rows of sweets on it, never a second roof. Two houses need 2 cm between their walls, so make each about 16 wide.
+- A roof slab is one kind. For stripes or a pattern put rows of sweets on it, never a second roof. Two houses need 2 cm between their walls, so make each 12 to 16 wide, and not the same.
 - A door or window needs a wall that is higher than it: nothing taller than the wall minus 2 cm, and in a gable stay near the middle when you go up.
-- Leave size out unless you want another size. Never invent parts, never write words in icing. There is no blue and no other colour than the part has; say so kindly and offer something near it.
+- Walls always have their size. For all else leave size out unless you want another size. Never invent parts, never write words in icing. There is no blue and no other colour than the part has; say so kindly and offer something near it.
 - To change a house: {"op":"change","id":"door","part":"barn door"}, {"op":"remove","id":"door"}, {"op":"undo"} takes back their last wish, {"op":"clear"} empties the board, {"op":"show","id":"left"} turns the board so that they see that part. Use the ids that are there. New ids are words like front-window-left.
 Make each house its own: other walls, other roof, another shape, a small story in the yard.`
 
