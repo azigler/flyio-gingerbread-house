@@ -196,8 +196,14 @@ async function capture(browser, origin, { row, name, file, viewport }) {
       await canvas.screenshot({ path: resolve(evidence, 'restored.png'), scale: 'css', timeout: 30_000 })
     }
     for (const request of requests) findings.push(`Unexpected request ${request}`)
-    findings.push(...consoleLines)
-    return { name, file, ...readout, consoleLines: consoleLines.length, runtime, findings }
+    const contextMessages = runtime ? [
+      'log: THREE.WebGLRenderer: Context Lost.',
+      'log: THREE.WebGLRenderer: Context Restored.',
+    ] : []
+    const contextLines = consoleLines.filter(line => contextMessages.includes(line))
+    assert.deepEqual(contextLines, contextMessages, 'the renderer observed the intentional context loss and restoration')
+    findings.push(...consoleLines.filter(line => !contextMessages.includes(line)))
+    return { name, file, ...readout, consoleLines: consoleLines.length, contextLines, runtime, findings }
   } catch (error) {
     if (consoleLines.length) console.error(name, consoleLines)
     throw error
