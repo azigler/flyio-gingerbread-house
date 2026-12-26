@@ -20,12 +20,11 @@ type Batch = { surface: PartMesh; pieces: Piece[] }
 
 export function createPartBatches(
   board: THREE.Group,
-  contactLayer: number | undefined,
   prototype: (piece: Piece) => readonly PartMesh[],
   materialTint: (name?: string) => string,
 ) {
   const instances = new Map<PartMesh, THREE.InstancedMesh>()
-  const combined = new Map<THREE.Material, THREE.Mesh>()
+  const combined = new Map<THREE.Material, THREE.Mesh<THREE.BufferGeometry, THREE.Material>>()
   const reduced = new Map<readonly PartMesh[], readonly PartMesh[]>()
   const matrix = new THREE.Matrix4()
   const position = new THREE.Vector3()
@@ -40,7 +39,6 @@ export function createPartBatches(
   function add(mesh: THREE.Mesh) {
     mesh.castShadow = mesh.receiveShadow = true
     mesh.frustumCulled = false
-    if (contactLayer !== undefined) mesh.layers.enable(contactLayer)
     board.add(mesh)
   }
 
@@ -86,11 +84,14 @@ export function createPartBatches(
       for (const piece of pieces) {
         const source = surface.geometry
         const geometry = (source.index ? source.toNonIndexed() : source.clone()).applyMatrix4(pose(piece))
-        const color = geometry.getAttribute('color')
+        const originalColor = material.vertexColors ? geometry.getAttribute('color') : undefined
+        const color = new THREE.Float32BufferAttribute(new Float32Array(geometry.getAttribute('position').count * 3), 3)
         tint.set(materialTint(piece.material))
         for (let i = 0; i < color.count; i++) {
-          color.setXYZ(i, color.getX(i) * tint.r, color.getY(i) * tint.g, color.getZ(i) * tint.b)
+          color.setXYZ(i, (originalColor?.getX(i) ?? 1) * tint.r,
+            (originalColor?.getY(i) ?? 1) * tint.g, (originalColor?.getZ(i) ?? 1) * tint.b)
         }
+        geometry.setAttribute('color', color)
         transformed.push(geometry)
       }
     }
@@ -101,7 +102,9 @@ export function createPartBatches(
       mesh.geometry.dispose()
       mesh.geometry = geometry
     } else {
-      mesh = new THREE.Mesh(geometry, material)
+      const surfaceMaterial = material.clone()
+      surfaceMaterial.vertexColors = true
+      mesh = new THREE.Mesh(geometry, surfaceMaterial)
       combined.set(material, mesh)
       add(mesh)
     }
@@ -170,6 +173,7 @@ export function createPartBatches(
       for (const mesh of combined.values()) {
         mesh.removeFromParent()
         mesh.geometry.dispose()
+        mesh.material.dispose()
       }
       for (const [original, lower] of reduced) {
         for (const surface of lower) if (!original.includes(surface)) surface.geometry.dispose()

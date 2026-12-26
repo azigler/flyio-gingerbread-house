@@ -86,8 +86,8 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   const airborne = new Map<string, Flight>()
   const queue: { at: number; run: (when: number) => void }[] = []
   const turns: { id: string; drop: number; side: Side; at: number }[] = []
-  const batches = createPartBatches(stage.board, undefined, definitionFor, materialTint)
-  const slides = createPartBatches(stage.board, undefined, definitionFor, materialTint)
+  const batches = createPartBatches(stage.board, definitionFor, materialTint)
+  const slides = createPartBatches(stage.board, definitionFor, materialTint)
   const samples: Sample[] = []
   const position = new THREE.Vector3()
   const scale = new THREE.Vector3()
