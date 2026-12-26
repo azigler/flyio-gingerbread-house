@@ -145,23 +145,23 @@ test('usage survives restart, changes model at $1.50 PT, saves $8 until Jan 2 an
   assert.equal((await k.call('village')).status, 200)
 })
 
-test('hourly turn 41, daily turn 151 and separate five-per-hour limits', async () => {
+test('hourly turn 61, daily turn 301, 20 houses and 10 village posts an hour', async () => {
   let now = Date.parse('2026-12-27T08:00:00Z')
   const { call, create, store } = kitchen(fakes(), new Store(':memory:', () => now))
   const say = await create() + '/say'
   const ip = { 'fly-client-ip': '2001:db8::1' }
-  for (let n = 0; n < 40; n++) await done(await call(say, { text: '' }, ip))
+  for (let n = 0; n < 60; n++) await done(await call(say, { text: '' }, ip))
   const blocked = await call(say, { text: '' }, { 'fly-client-ip': '2001:db8::2', 'x-forwarded-for': '192.0.2.9' })
   assert.equal(blocked.status, 429)
   assert.equal((await blocked.json()).error, 'too_many')
   const other = { 'fly-client-ip': '2001:db8:0:1::1' }
   assert.equal((await done(await call(say, { text: '' }, other))).line, mixer)
-  for (const kind of ['house', 'post'] as const) {
-    for (let n = 0; n < 5; n++) assert.equal(store.admit('visitor', kind), true)
+  for (const [kind, most] of [['house', 20], ['post', 10]] as const) {
+    for (let n = 0; n < most; n++) assert.equal(store.admit('visitor', kind), true)
     assert.equal(store.admit('visitor', kind), false)
   }
-  for (let i = 40; i < 150; i++) {
-    if (i % 40 === 0) now += 3600_000
+  for (let i = 60; i < 300; i++) {
+    if (i % 60 === 0) now += 3600_000
     assert.ok(store.admit(addressOf(ip['fly-client-ip']), 'turn'))
   }
   assert.equal(store.admit(addressOf(ip['fly-client-ip']), 'turn'), false)
@@ -421,7 +421,7 @@ test('village names pass a local filter then one cheap review, with a fallback o
   assert.equal((await (await publish('Merry')).json()).name, 'The Peppermint Cottage')
   assert.equal(reviews, 1)
   assert.deepEqual({ ...store.db.prepare('SELECT model,cost FROM calls').get() }, { model: haiku, cost: 10_000_000 })
-  for (let i = 0; i < 3; i++) assert.equal((await publish('Merry')).status, 200)
+  for (let i = 0; i < 8; i++) assert.equal((await publish('Merry')).status, 200)
   assert.equal((await publish('Merry')).status, 429)
 })
 
@@ -473,8 +473,8 @@ test('unbuilt writing icing stays out of the published house', async () => {
 
 test('invalid Fly addresses share the socket limit', async () => {
   const { call } = kitchen()
-  for (let n = 0; n <= 5; n++)
-    assert.equal((await call('houses', {}, { 'fly-client-ip': 'visitor' + n })).status, n < 5 ? 200 : 429)
+  for (let n = 0; n <= 20; n++)
+    assert.equal((await call('houses', {}, { 'fly-client-ip': 'visitor' + n })).status, n < 20 ? 200 : 429)
   assert.equal((await call('houses', {}, { 'fly-client-ip': '192.0.2.9' })).status, 200)
 })
 

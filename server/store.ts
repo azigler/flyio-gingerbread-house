@@ -70,8 +70,9 @@ export class Store {
     const day = this.day()
     const { hour, today } = this.db.prepare(`SELECT count(*) FILTER (WHERE at>?) hour,
       count(*) FILTER (WHERE day=?) today FROM activity WHERE address=? AND kind=?`).get(now - 3600000, day, address, kind)!
-    const limit = { turn: 40, house: 5, post: 5, report: 20 }[kind]
-    if (Number(hour) >= limit || (kind === 'turn' && Number(today) >= 150)) return false
+    // A family, an office or a school can share one address. The money has its own limits.
+    const limit = { turn: 60, house: 20, post: 10, report: 20 }[kind]
+    if (Number(hour) >= limit || (kind === 'turn' && Number(today) >= 300)) return false
     this.db.prepare('INSERT INTO activity VALUES(?,?,?,?)').run(address, kind, now, day)
     return true
   }
