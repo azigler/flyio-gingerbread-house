@@ -51,7 +51,7 @@ export interface Tools {
   patience?: number
 }
 
-export const KEYS = { guest: 'ginger.guest', house: 'ginger.house', before: 'ginger.before', news: 'ginger.news' }
+export const KEYS = { guest: 'ginger.guest', house: 'ginger.house', before: 'ginger.before', copy: 'ginger.copy', news: 'ginger.news' }
 const QUIET = 4 * 60_000
 
 /** The server has answered with a sentence of Santa in place of a house. */
@@ -94,16 +94,20 @@ export class Session {
   private readonly tools: Tools
   private readonly now: () => number
   private queue: Promise<void> = Promise.resolve()
-  private waiting = 0
+  private readonly turns: { stopper: AbortController; sent: boolean }[] = []
   private last = -Infinity
   private making: Promise<void> | null = null
-  private running: AbortController | null = null
+  private board = 0
+  private read = 0
+  private moving = 0
+  private copy: string | null
 
   constructor(tools: Tools) {
     this.tools = tools
     this.now = tools.now ?? (() => Date.now())
     const { store } = tools
     this.id = store.getItem(KEYS.house)
+    this.copy = store.getItem(KEYS.copy)
     let guest = store.getItem(KEYS.guest)
     if (!guest) {
       guest = crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
@@ -113,7 +117,7 @@ export class Session {
   }
 
   get busy(): boolean {
-    return this.waiting > 0
+    return this.turns.length > 0
   }
 
   /** What stands on the table, for a kitchen that starts late or has lost its memory. */
@@ -127,7 +131,16 @@ export class Session {
     const headers = new Headers(init.headers)
     headers.set(GUEST_HEADER, this.guest)
     if (typeof init.body === 'string') headers.set('content-type', 'application/json')
-    const res = await this.tools.fetch(path, { ...init, headers })
+    // One more connection attempt for a wake or creation, only before the first response.
+    // Never replay a wish, an HTTP error or a broken response body.
+    const send = () => this.tools.fetch(path, { ...init, headers })
+    let res: Response
+    try {
+      res = await send()
+    } catch (error) {
+      if (init.signal?.aborted || (init.method && path !== '/api/houses')) throw error
+      res = await send()
+    }
     this.last = this.now()
     if (res.ok) return res
     let body: Trouble = { error: 'bad_request', line: SANTA.broke }
@@ -141,7 +154,14 @@ export class Session {
   }
 
   private async json<T>(path: string, init?: RequestInit): Promise<T> {
-    return (await (await this.ask(path, init)).json()) as T
+    const deadline = new AbortController()
+    const timer = setTimeout(() => deadline.abort(), 15_000)
+    try {
+      const response = await this.ask(path, { ...init, signal: deadline.signal })
+      return await response.json() as T
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   // ---- the house
@@ -163,22 +183,34 @@ export class Session {
     this.tools.leaf.open(open, line)
   }
 
+  private async load(id: string): Promise<HouseReply> {
+    const reply = await this.json<HouseReply>(`/api/houses/${encodeURIComponent(id)}`)
+    if (reply.id !== id) throw new Error('wrong house')
+    return reply
+  }
+
   private async fetchHouse(): Promise<void> {
-    if (!this.id) return this.make()
+    const { id, rev, board } = this
+    if (!id || this.making) return this.make()
+    const read = ++this.read
     try {
-      this.take(await this.json<HouseReply>(`/api/houses/${encodeURIComponent(this.id)}`))
+      const reply = await this.load(id)
+      if (this.board === board && this.id === id && reply.rev >= this.rev) this.take(reply)
     } catch (error) {
       if (!(error instanceof Sorry) || error.status !== 404) throw error
-      // The bakery does not know this house any more. A new board is better than an error for ever.
-      this.id = null
-      this.tools.store.removeItem(KEYS.house)
+      // A missing house has no revision to compare. Only the latest read may replace an unchanged board.
+      if (this.board !== board || this.id !== id || this.rev !== rev || this.read !== read) return
       await this.make()
     }
   }
 
-  private make(from?: string): Promise<void> {
-    this.making ??= this.json<HouseReply>('/api/houses', { method: 'POST', body: JSON.stringify(from ? { from } : {}) })
-      .then((reply) => this.take(reply))
+  private create(from?: string): Promise<HouseReply> {
+    return this.json('/api/houses', { method: 'POST', body: JSON.stringify(from ? { from } : {}) })
+  }
+
+  private make(): Promise<void> {
+    this.making ??= this.create()
+      .then((reply) => this.changeBoard(reply, false, false))
       .finally(() => {
         this.making = null
       })
@@ -192,6 +224,7 @@ export class Session {
 
   /** The person touches the button: the bakery wakes while they are still talking. */
   wake(): void {
+    if (this.moving) return
     if (!this.id) this.make().catch(() => {})
     else if (!this.busy && this.now() - this.last > QUIET) {
       this.last = this.now()
@@ -202,7 +235,7 @@ export class Session {
   /** Another tab has changed this house. */
   async elsewhere(news: string | null): Promise<void> {
     const [id, rev] = (news ?? '').split(' ')
-    if (id && id === this.id && Number(rev) !== this.rev && !this.busy) await this.fetchHouse().catch(() => {})
+    if (id && id === this.id && Number(rev) > this.rev && !this.busy && !this.moving) await this.fetchHouse().catch(() => {})
   }
 
   // ---- one turn
@@ -210,20 +243,22 @@ export class Session {
   /** A second wish waits until Santa has finished the first. */
   say(what: Blob | string): Promise<void> {
     const note = this.tools.leaf.note(typeof what === 'string' ? what : undefined)
-    this.waiting++
+    const turn = { stopper: new AbortController(), sent: false }
+    this.turns.push(turn)
     this.tools.leaf.working(true)
-    const mine = this.queue.then(() => this.turn(what, note))
+    const mine = this.queue.then(() => this.turn(what, note, turn))
     this.queue = mine.finally(() => {
       note.end()
-      this.waiting--
-      if (!this.waiting) this.tools.leaf.working(false)
+      this.turns.shift()
+      if (!this.busy) this.tools.leaf.working(false)
     })
     return this.queue
   }
 
-  private async turn(what: Blob | string, note: Note): Promise<void> {
-    const stopper = new AbortController()
-    this.running = stopper
+  private async turn(what: Blob | string, note: Note, turn: { stopper: AbortController; sent: boolean }): Promise<void> {
+    const { stopper } = turn
+    if (stopper.signal.aborted) return
+    this.read++ // An earlier wake cannot declare this turn’s house missing.
     const patience = this.tools.patience ?? 45_000
     let watch: ReturnType<typeof setTimeout> | undefined
     const alive = () => {
@@ -233,7 +268,13 @@ export class Session {
     let ended = false
     let started = false
     try {
-      if (!this.id || this.making) await this.make()
+      if (!this.id || this.making) {
+        // Creation can also belong to a wake or the next wish. Cancel only this wait.
+        const stopped = new Promise<void>((resolve) => stopper.signal.addEventListener('abort', () => resolve(), { once: true }))
+        await Promise.race([this.make(), stopped])
+        if (stopper.signal.aborted) return
+      }
+      turn.sent = true
       alive()
       const typed = typeof what === 'string'
       const res = await this.ask(`/api/houses/${encodeURIComponent(this.id ?? '')}/say`, {
@@ -255,7 +296,12 @@ export class Session {
         }
       }
     } catch (error) {
-      if (stopper.signal.aborted && stopper.signal.reason === 'another house') return
+      if (stopper.signal.aborted && stopper.signal.reason !== 'silence') return
+      if (!turn.sent) {
+        note.adds(error instanceof Sorry ? error.body.line : SANTA.broke)
+        if (typeof what === 'string') this.tools.leaf.giveBack(what)
+        return
+      }
       if (error instanceof Sorry) {
         note.adds(error.body.line)
         if (typeof what === 'string') this.tools.leaf.giveBack(what)
@@ -265,7 +311,6 @@ export class Session {
       }
     } finally {
       clearTimeout(watch)
-      if (this.running === stopper) this.running = null
     }
     if (!ended) {
       // The stream broke. What the server has kept is the truth, and it goes on the table whole.
@@ -320,8 +365,10 @@ export class Session {
 
   /** "That's plenty": the server ends the turn, and what it has kept lands at once. */
   async stop(): Promise<void> {
-    if (!this.busy || !this.id) return
+    const turn = this.turns[0]
+    if (!turn) return
     this.tools.kitchen.stop()
+    if (!turn.sent || !this.id) return turn.stopper.abort('stopped')
     await this.ask(`/api/houses/${encodeURIComponent(this.id)}/stop`, { method: 'POST' }).catch(() => {})
     this.tools.kitchen.stop()
   }
@@ -337,7 +384,8 @@ export class Session {
   }
 
   async report(id: string): Promise<void> {
-    await this.ask(`/api/village/${encodeURIComponent(id)}/report`, { method: 'POST' })
+    const reply = await this.json<{ ok: boolean }>(`/api/village/${encodeURIComponent(id)}/report`, { method: 'POST' })
+    if (reply.ok !== true) throw new Error('report failed')
   }
 
   setOut(name: string, by: string): Promise<VillageHouse> {
@@ -346,31 +394,48 @@ export class Session {
     return this.json('/api/village', { method: 'POST', body: JSON.stringify(body) })
   }
 
-  /** A copy of a village house, or an empty board, comes to the table. The old house waits in the cupboard. */
-  async swap(from?: string): Promise<void> {
-    this.running?.abort('another house')
-    await this.queue
-    const before = this.pieces.size ? this.id : null
-    await this.making?.catch(() => {})
-    await this.make(from)
-    if (before) this.tools.store.setItem(KEYS.before, before)
+  // House ids have no spaces. This also reads the single id saved by older pages.
+  private cupboard(): string[] {
+    return (this.tools.store.getItem(KEYS.before) ?? '').split(' ').filter((id) => id && id !== this.id)
   }
 
   get before(): string | null {
-    const id = this.tools.store.getItem(KEYS.before)
-    return id && id !== this.id ? id : null
+    return this.cupboard()[0] ?? null
   }
 
-  /** The house from the cupboard and the one on the table change places. */
+  private changeBoard(reply: HouseReply, copy: boolean, save = true): void {
+    const { store } = this.tools
+    const kept = this.cupboard().filter((id) => id !== reply.id)
+    // An untouched village copy belongs to the village. After a revision it is the visitor's remix.
+    if (save && this.id && this.pieces.size && this.copy !== `${this.id} ${this.rev}`) kept.unshift(this.id)
+    if (kept.length) store.setItem(KEYS.before, kept.slice(0, 5).join(' '))
+    else store.removeItem(KEYS.before)
+    this.copy = copy ? `${reply.id} ${reply.rev}` : null
+    if (this.copy) store.setItem(KEYS.copy, this.copy)
+    else store.removeItem(KEYS.copy)
+    this.board++
+    this.take(reply)
+  }
+
+  /** Serialize board changes with wishes. Leave the board and cupboard alone until the new house arrives. */
+  private move(load: () => Promise<HouseReply>, copy: boolean): Promise<void> {
+    this.turns[0]?.stopper.abort('another house')
+    this.moving++
+    const moved = this.queue.then(async () => {
+      await this.making?.catch(() => {})
+      this.read++
+      this.changeBoard(await load(), copy)
+    }).finally(() => { this.moving-- })
+    this.queue = moved.catch(() => {})
+    return moved
+  }
+
+  swap(from?: string): Promise<void> {
+    return this.move(() => this.create(from), !!from)
+  }
+
   async back(): Promise<void> {
     const id = this.before
-    if (!id) return
-    this.running?.abort('another house')
-    await this.queue
-    const now = this.pieces.size ? this.id : null
-    this.id = id
-    await this.fetchHouse()
-    if (now) this.tools.store.setItem(KEYS.before, now)
-    else this.tools.store.removeItem(KEYS.before)
+    if (id) await this.move(() => this.load(id), false)
   }
 }

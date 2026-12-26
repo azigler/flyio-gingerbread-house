@@ -1,4 +1,5 @@
 // The leaf: what the person says in ballpoint, what Santa says in print.
+import { store } from './store.ts'
 import { make, need } from './dom.ts'
 import { SANTA, span } from './lines.ts'
 import type { Leaf, Note } from './session.ts'
@@ -24,6 +25,7 @@ export class LeafView implements Leaf {
   private readonly title = need<HTMLElement>('#title h2')
   private readonly under = need<HTMLElement>('#title p')
   private said: Said[] = []
+  private pending: string[] = []
   private pieces = 0
   private busy = false
   private name = ''
@@ -35,9 +37,12 @@ export class LeafView implements Leaf {
 
   /** Said once to a screen reader. */
   announce(text: string): void {
+    this.pending.push(text)
+    if (this.pending.length > 1) return
     this.announcer.textContent = ''
     requestAnimationFrame(() => {
-      this.announcer.textContent = text
+      this.announcer.textContent = this.pending.join(' ')
+      this.pending = []
     })
   }
 
@@ -57,17 +62,13 @@ export class LeafView implements Leaf {
   private remember(who: Said['who'], text: string): void {
     if (!text) return
     this.said = [...this.said, { who, text }].slice(-KEEP)
-    try {
-      localStorage.setItem('ginger.said', JSON.stringify(this.said))
-    } catch {
-      // Then he forgets.
-    }
+    store.setItem('ginger.said', JSON.stringify(this.said))
   }
 
   /** What was said before the page was closed. */
   recall(): void {
     try {
-      const said = JSON.parse(localStorage.getItem('ginger.said') ?? '[]') as Said[]
+      const said = JSON.parse(store.getItem('ginger.said') ?? '[]') as Said[]
       if (!Array.isArray(said) || !said.length) return
       this.notes.replaceChildren()
       for (const { who, text } of said) this.put(who === 'mine' ? 'mine' : 'santa', make('p', {}, String(text)))
@@ -80,7 +81,7 @@ export class LeafView implements Leaf {
   forget(): void {
     this.said = []
     this.notes.replaceChildren()
-    localStorage.removeItem('ginger.said')
+    store.removeItem('ginger.said')
   }
 
   /** Santa says something by himself. */
@@ -104,6 +105,7 @@ export class LeafView implements Leaf {
     if (words !== undefined) this.remember('mine', words)
     let santa: HTMLLIElement | null = null
     let line: HTMLParagraphElement | null = null
+    let heard = false
     let unread = ''
     let all = ''
     const waiting = () => {
@@ -126,7 +128,10 @@ export class LeafView implements Leaf {
     this.flush = flush
     return {
       heard: (text) => {
-        if (words !== undefined || !text.trim()) return
+        if (!text.trim() || heard) return
+        heard = true
+        this.announce(SANTA.youSaid(words ?? text))
+        if (words !== undefined) return
         mine.replaceChildren(make('p', {}, text))
         this.remember('mine', text)
         this.down()
@@ -189,7 +194,10 @@ export class LeafView implements Leaf {
     const button = (text: string, run: () => void, more = '') => make('button', { type: 'button', class: `link ${more}`, click: run }, text)
     const kids = this.busy
       ? [make('p'), button(SANTA.stop, () => this.onStop(), 'red')]
-      : [this.pieces ? button(SANTA.setOut, () => this.onSetOut(), 'red') : null, this.pieces ? button(SANTA.newBoard, () => this.onFresh()) : null, !this.pieces && this.canGoBack() ? button(SANTA.putBack, () => this.onBack()) : null].filter((k) => k !== null)
+      : this.pieces
+        ? [button(SANTA.setOut, () => this.onSetOut(), 'red'), button(SANTA.newBoard, () => this.onFresh())]
+        : []
+    if (this.canGoBack()) kids.push(button(SANTA.putBack, () => this.onBack()))
     const focused = this.aside.contains(document.activeElement)
     this.aside.replaceChildren(...kids)
     this.aside.hidden = !kids.length

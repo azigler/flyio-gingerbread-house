@@ -1,5 +1,6 @@
 // The village: the houses of others in the snow, each with its tag.
 import type { VillageHouse } from '../server/wire.ts'
+import { store } from './store.ts'
 import { make } from './dom.ts'
 import { SANTA } from './lines.ts'
 import { paintHouse } from './paint.ts'
@@ -40,23 +41,38 @@ export async function openVillage(root: HTMLElement, { session, leave, brought }
   const plot = (house: VillageHouse) => {
     const canvas = make('canvas', { role: 'img', 'aria-label': `${house.name}, a gingerbread house` })
     canvas.dataset.id = house.id
+    const trouble = make('p', { role: 'alert', hidden: true })
+    const explain = (error: unknown) => {
+      trouble.hidden = false
+      trouble.textContent = error instanceof Error && 'body' in error ? error.message : SANTA.villageBroke
+    }
     const bring = make('button', { type: 'button', class: 'bring' }, SANTA.bring)
     bring.addEventListener('click', async () => {
+      trouble.hidden = true
       bring.textContent = SANTA.bringing
       bring.disabled = true
       try {
         await session.swap(house.id)
         brought(house)
       } catch (error) {
-        bring.textContent = error instanceof Error && 'body' in error ? error.message : SANTA.villageBroke
+        bring.disabled = false
+        bring.textContent = SANTA.bring
+        explain(error)
       }
     })
     const report = make('button', { type: 'button', class: 'link' }, SANTA.report)
     report.addEventListener('click', async () => {
-      await session.report(house.id).catch(() => {})
-      report.replaceWith(make('p', { role: 'status' }, SANTA.reported))
+      trouble.hidden = true
+      report.disabled = true
+      try {
+        await session.report(house.id)
+        report.replaceWith(make('p', { role: 'status' }, SANTA.reported))
+      } catch (error) {
+        report.disabled = false
+        explain(error)
+      }
     })
-    const item = make('li', { class: 'plot' }, canvas, make('div', { class: 'tag paper' }, make('h3', {}, house.name), make('p', { class: 'by' }, SANTA.by(house.by)), bring, report))
+    const item = make('li', { class: 'plot' }, canvas, make('div', { class: 'tag paper' }, make('h3', {}, house.name), make('p', { class: 'by' }, SANTA.by(house.by)), bring, report, trouble))
     near.observe(canvas)
     return item
   }
@@ -85,7 +101,7 @@ export async function openVillage(root: HTMLElement, { session, leave, brought }
 export function askNames(session: Session, name: string, done: (house: VillageHouse) => void): void {
   const wrong = make('p', { class: 'wrong', role: 'alert', hidden: true })
   const house = make('input', { name: 'house', maxlength: '40', required: true, value: name, autocomplete: 'off' })
-  const by = make('input', { name: 'by', maxlength: '24', required: true, value: localStorage.getItem('ginger.by') ?? '', autocomplete: 'nickname', enterkeyhint: 'done' })
+  const by = make('input', { name: 'by', maxlength: '24', required: true, value: store.getItem('ginger.by') ?? '', autocomplete: 'nickname', enterkeyhint: 'done' })
   const send = make('button', { type: 'submit', class: 'red-pill' }, SANTA.setOut)
   const form = make(
     'form',
@@ -106,7 +122,7 @@ export function askNames(session: Session, name: string, done: (house: VillageHo
     send.textContent = SANTA.setOutBusy
     try {
       const one = await session.setOut(house.value.trim(), by.value.trim())
-      localStorage.setItem('ginger.by', by.value.trim())
+      store.setItem('ginger.by', by.value.trim())
       slip.close()
       done(one)
     } catch (error) {

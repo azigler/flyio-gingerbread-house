@@ -8,6 +8,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createServer } from 'vite'
+import { SANTA } from '../web/lines.ts'
 
 const from = process.env.PLAYWRIGHT
 const to = process.argv[2]
@@ -51,8 +52,27 @@ for (const [name, [width, height, touch]] of Object.entries(sizes)) {
   }
   const rest = () => page.waitForFunction(() => document.querySelector('#aside button')?.textContent?.startsWith('Set it out'), null, { timeout: 60_000 })
 
+  // Walk the whole page with storage denied, including the tour, names and cupboard.
+  if (painted) await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('Denied', 'SecurityError') } })
+  })
   await page.goto(home)
   await page.waitForSelector('[data-kitchen]')
+  await page.evaluate(() => {
+    const read: string[] = []
+    Object.assign(window, { read })
+    new MutationObserver(() => {
+      const text = document.querySelector('#announce')?.textContent
+      if (text) read.push(text)
+    }).observe(document.querySelector('#announce')!, { childList: true })
+  })
+  const checkSpeech = async () => {
+    await page.waitForFunction(() => (window as unknown as { read: string[] }).read.join(' ').includes('Shall I build you a tower for it?'))
+    const spoken = await page.evaluate(() => (window as unknown as { read: string[] }).read.join(' '))
+    const mine = await page.textContent('#notes .mine p')
+    const santa = (await page.locator('#notes .santa:last-child p').allTextContents()).join(' ')
+    assert.equal(spoken.replace(/\s+/g, ' '), `You said: ${mine} ${santa}`.replace(/\s+/g, ' '))
+  }
   if (!painted) {
   await page.waitForTimeout(900)
   await inView('#talk')
@@ -78,7 +98,7 @@ for (const [name, [width, height, touch]] of Object.entries(sizes)) {
     await page.locator('#talk').dispatchEvent('pointerup', { button: 0, pointerId: 1 })
     await page.waitForTimeout(150)
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'words')
-    assert.match(await page.textContent('#notes li:last-child'), /Write it down for me/)
+    assert.match(await page.textContent('#notes li:last-child'), /You can write to me instead/)
     await inView('#words')
     await shot('4-no-microphone')
     if (name === 'phone') {
@@ -97,7 +117,7 @@ for (const [name, [width, height, touch]] of Object.entries(sizes)) {
   await page.waitForTimeout(1200)
   if ((await page.getAttribute('#talk', 'data-state')) !== 'hearing') {
     // A slow machine: the microphone took so long that the page thinks there was a question. Then the next hold talks.
-    assert.match(await page.textContent('#talk-says'), /Now hold it/)
+    assert.match(await page.textContent('#talk-says'), /Now hold this/)
     await page.mouse.up()
     await page.mouse.down()
     await page.waitForTimeout(1200)
@@ -128,6 +148,7 @@ for (const [name, [width, height, touch]] of Object.entries(sizes)) {
   await inView('#notes li:last-child')
   await inView('#talk')
   await shot('7-house')
+  await checkSpeech()
 
   if (name === 'phone') {
   // The graphics card loses its memory.
@@ -143,20 +164,11 @@ for (const [name, [width, height, touch]] of Object.entries(sizes)) {
   }
   } else {
   await page.click('#tour .link')
-  await page.evaluate(() => {
-    const read: string[] = []
-    Object.assign(window, { read })
-    new MutationObserver(() => {
-      const text = document.querySelector('#announce')?.textContent
-      if (text) read.push(text)
-    }).observe(document.querySelector('#announce')!, { childList: true })
-  })
   await page.fill('#words', 'I want a crooked cottage for two mice')
   await page.press('#words', 'Enter')
   await rest()
   await page.waitForTimeout(100)
-  const read = (await page.evaluate(() => (window as unknown as { read: string[] }).read)) as string[]
-  assert.equal(read.filter((t) => t.includes('crooked cottage for two mice')).length, 1, `Santa's words are read out once: ${JSON.stringify(read)}`)
+  await checkSpeech()
   await page.click('#cover')
   await page.waitForTimeout(700)
   await page.click('.part >> text=long drips')
@@ -179,13 +191,63 @@ for (const [name, [width, height, touch]] of Object.entries(sizes)) {
   await page.waitForSelector('.plot')
   await page.waitForTimeout(900)
   await shot('11-village')
-  await page.locator('.bring').nth(1).click()
+  // Both village actions fail once. Only a confirmed report gets a thank you.
+  await page.evaluate(() => {
+    const send = window.fetch
+    const fail = new Set(['report', 'houses'])
+    window.fetch = (path, init) => {
+      if (init?.method === 'POST' && fail.delete(String(path).split('/').at(-1)!)) {
+        return Promise.resolve(new Response(null, { status: 503 }))
+      }
+      return send(path, init)
+    }
+  })
+  const plot = page.locator('.plot').nth(1)
+  const report = plot.locator('button.link')
+  await report.click()
+  await plot.locator('[role=alert]').waitFor()
+  assert.equal(await plot.locator('[role=status]').count(), 0)
+  assert.ok(await report.isEnabled())
+  await report.click()
+  await plot.locator('[role=status]').waitFor()
+  const bring = plot.locator('.bring')
+  await bring.click()
+  await plot.locator('[role=alert]').waitFor()
+  assert.ok(await bring.isEnabled())
+  await bring.click()
   await page.waitForFunction(() => document.querySelector('#village')?.hasAttribute('hidden'))
   await page.waitForTimeout(900)
   await shot('12-brought')
+  const back = page.getByRole('button', { name: 'Bring back the house I had before' })
+  assert.ok(await back.isVisible())
+  await page.getByRole('button', { name: 'Start on a fresh board' }).click()
+  await page.locator('#notes').getByText(SANTA.fresh).waitFor()
+  assert.ok(await back.isVisible())
+  await back.click()
+  await page.locator('#notes').getByText(SANTA.isBack).waitFor()
+  await rest()
+
+  // The second finger cannot release the first one.
+  const talk = page.locator('#talk')
+  await talk.dispatchEvent('pointerdown', { button: 0, pointerId: 7 })
+  await page.waitForSelector('#talk[data-state=hearing]')
+  await talk.dispatchEvent('pointerdown', { button: 0, pointerId: 8 })
+  await talk.dispatchEvent('pointerup', { pointerId: 8 })
+  assert.equal(await talk.getAttribute('data-state'), 'hearing')
+  await talk.dispatchEvent('pointercancel', { pointerId: 7 })
+  await page.waitForSelector('#talk[data-state=rest]')
 
   // The space bar, from the body of the page.
   await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+  await page.keyboard.down('Space')
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await page.waitForSelector('#talk[data-state=rest]')
+  // The browser lost keyup while blurred.
+  await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })))
+  assert.equal(await talk.getAttribute('data-state'), 'hearing')
+  await page.keyboard.press('Escape')
+  await page.keyboard.up('Space')
+  await page.waitForSelector('#talk[data-state=rest]')
   await page.keyboard.down('Space')
   await page.waitForTimeout(700)
   assert.equal(await page.getAttribute('#talk', 'data-state'), 'hearing')

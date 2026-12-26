@@ -1,15 +1,16 @@
 // Three cards on the first visit. They are never in the way: the button works while they are there.
+import { store } from './store.ts'
 import { gumdrop, make } from './dom.ts'
 import { SANTA } from './lines.ts'
 
 const SEEN = 'ginger.tour'
 
 export function tour(): { end: () => void } {
-  if (localStorage.getItem(SEEN)) return { end() {} }
+  if (store.getItem(SEEN)) return { end() {} }
   let at = 0
   const card = make('section', { id: 'tour', 'aria-label': SANTA.tourName })
   const end = () => {
-    localStorage.setItem(SEEN, '1')
+    store.setItem(SEEN, '1')
     const inside = card.contains(document.activeElement)
     card.remove()
     if (inside) document.querySelector<HTMLElement>('#talk')?.focus()
