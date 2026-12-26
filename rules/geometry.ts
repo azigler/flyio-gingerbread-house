@@ -24,7 +24,7 @@ export const CORRECTIONS = {
   claddingRise: 0.5,
   claddingDepth: 1,
   collisionMove: 4,
-  boardCollisionParts: ['chimney', 'figure', 'yard', 'lantern'] as readonly string[],
+  boardCollisionParts: ['figure', 'yard', 'lantern'] as readonly string[],
   boardSearchSteps: 24,
   boardFitParts: ['snowy tree', 'pine tree'] as readonly string[],
   wallEdgeParts: ['trim', 'light', 'drip', 'sweet'] as readonly string[],
@@ -893,6 +893,7 @@ export function retrySupport(
   tryExact: (candidate: Placement) => Piece | Failure,
 ): Piece | undefined {
   if (failure.why !== 'floating' && failure.why !== 'through') return undefined
+  if (order.row && failure.why === 'through' && failure.by && pieces.get(failure.by)?.row === order.row) return undefined
   const part = getPart(order.part)
   const parent = pieces.get(order.on)
   if (!parent || !part || part.family === 'opening') return undefined
@@ -1362,7 +1363,7 @@ export function correctPlacement(order: Placement, pieces: ReadonlyMap<string, P
   const nearDecor = parent && isWall(parent) && (fitted.face ?? (part.wallMounted ? 'front' : 'top')) !== 'top'
     && CORRECTIONS.wallEdgeParts.includes(part.kind)
   const nearLantern = parent && part.kind === 'lantern'
-  if (result.why === 'through' && (nearBoard || nearDecor || nearLantern)) {
+  if (result.why === 'through' && !order.row && (nearBoard || nearDecor || nearLantern)) {
     const pos = project(fitted, pieces)
     const retry = pos && nearest(fitted, pieces, undefined, { pos, limit: CORRECTIONS.collisionMove })
     if (retry) return tryExact({ ...fitted, ...retry })
