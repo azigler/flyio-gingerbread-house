@@ -38,7 +38,7 @@ if (params.has('perf')) {
     const api = window.scene
     if (!api) return
     const { meanMs, jsMeanMs, p95Ms } = api.frameTime5s
-    const fps = meanMs ? (1000 / meanMs).toFixed(1) : '…'
+    const fps = meanMs ? (1000 / meanMs).toFixed(1) : '--'
     output.value = [
       `${api.partsDrawn}/40 drawn  ·  ${api.partsInAir} in the air`,
       `${api.calls} draws  ·  ${api.triangles.toLocaleString()} triangles  ·  ${api.pixelRatio.toFixed(2)}×`,
