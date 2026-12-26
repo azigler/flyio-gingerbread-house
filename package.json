@@ -7,6 +7,7 @@
     "node": ">=26"
   },
   "scripts": {
+    "start": "node server/index.ts",
     "check": "tsc --noEmit",
     "test": "tsc --noEmit && node --test"
   },

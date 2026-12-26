@@ -1,0 +1,107 @@
+import { DatabaseSync } from 'node:sqlite'
+import { randomUUID } from 'node:crypto'
+import { haiku, sol } from '../agent/connectors.ts'
+import type { Exchange } from '../agent/santa.ts'
+import type { State } from '../rules/types.ts'
+import type { VillageOne, VillagePage } from './wire.ts'
+
+const pacific = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Los_Angeles' })
+const dollar = 1_000_000_000
+export type Saved = { id: string; rev: number; state: State; history: Exchange[]; wish: number }
+const summary = 'id,name,by,at,pieces'
+
+export class Store {
+  db: DatabaseSync
+  now: () => number
+  constructor(path: string, now = Date.now) {
+    this.now = now
+    this.db = new DatabaseSync(path)
+    this.db.exec(`
+      PRAGMA journal_mode=WAL;
+      CREATE TABLE IF NOT EXISTS houses(id TEXT PRIMARY KEY, guest TEXT, data TEXT);
+      CREATE TABLE IF NOT EXISTS village(id TEXT UNIQUE, name TEXT, by TEXT, at TEXT, pieces INTEGER,
+        state TEXT, ours INTEGER DEFAULT 0, hidden INTEGER DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS reports(id TEXT, address TEXT, PRIMARY KEY(id,address));
+      CREATE TABLE IF NOT EXISTS activity(address TEXT, kind TEXT, at INTEGER, day TEXT);
+      CREATE INDEX IF NOT EXISTS visitor ON activity(address,kind,at);
+      CREATE TABLE IF NOT EXISTS calls(day TEXT, model TEXT, cost INTEGER);
+      CREATE TABLE IF NOT EXISTS audio(seconds REAL);
+    `)
+  }
+
+  day() { return pacific.format(this.now()) }
+
+  model(cheap = false) {
+    const day = this.day()
+    const { total, today } = this.db.prepare(`SELECT total(cost) total,
+      total(cost) FILTER (WHERE day=? AND model=?) today FROM calls`).get(day, sol)!
+    if (Number(total) >= (day < '2027-01-02' ? 16 : 24) * dollar) return null
+    return cheap || Number(today) >= 1.5 * dollar ? haiku : sol
+  }
+
+  charge(model: string, cost: number) {
+    this.db.prepare('INSERT INTO calls VALUES(?,?,?)').run(this.day(), model, Math.round(cost * dollar))
+  }
+
+  // Reserve the full recording before listening. Settle against Deepgram's duration.
+  recording() {
+    const used = this.db.prepare('SELECT total(seconds) used FROM audio').get()!
+    if (Number(used.used) + 30 > 36_000) return null
+    const { lastInsertRowid } = this.db.prepare('INSERT INTO audio VALUES(30)').run()
+    return (seconds: number) => {
+      if (Number.isFinite(seconds) && seconds > 0)
+        this.db.prepare('UPDATE audio SET seconds=? WHERE rowid=?').run(seconds, lastInsertRowid)
+    }
+  }
+
+  admit(address: string, kind: 'turn' | 'house' | 'post') {
+    const now = this.now()
+    const day = this.day()
+    const { hour, today } = this.db.prepare(`SELECT count(*) FILTER (WHERE at>?) hour,
+      count(*) FILTER (WHERE day=?) today FROM activity WHERE address=? AND kind=?`).get(now - 3600000, day, address, kind)!
+    if (Number(hour) >= (kind === 'turn' ? 40 : 5) || (kind === 'turn' && Number(today) >= 150)) return false
+    this.db.prepare('INSERT INTO activity VALUES(?,?,?,?)').run(address, kind, now, day)
+    return true
+  }
+
+  create(guest: string, state: State) {
+    const house: Saved = { id: randomUUID(), rev: 0, state, history: [], wish: state.wishes.at(-1)?.wish ?? 0 }
+    this.db.prepare('INSERT INTO houses VALUES(?,?,?)').run(house.id, guest, JSON.stringify(house))
+    return house
+  }
+
+  house(id: string, guest: string): Saved | undefined {
+    const row = this.db.prepare('SELECT data FROM houses WHERE id=? AND guest=?').get(id, guest)
+    return row && JSON.parse(String(row.data))
+  }
+
+  save(house: Saved) {
+    this.db.prepare('UPDATE houses SET data=? WHERE id=?').run(JSON.stringify(house), house.id)
+  }
+
+  publish(state: State, name: string, by: string): VillageOne {
+    const id = randomUUID(), at = new Date(this.now()).toISOString(), pieces = state.pieces.length
+    this.db.prepare('INSERT INTO village(id,name,by,at,pieces,state) VALUES(?,?,?,?,?,?)')
+      .run(id, name, by, at, pieces, JSON.stringify(state))
+    return { id, name, by, at, pieces, state }
+  }
+
+  village(id: string): VillageOne | undefined {
+    const row = this.db.prepare(`SELECT ${summary},state FROM village WHERE id=? AND NOT hidden`).get(id)
+    if (row) return { ...row, state: JSON.parse(String(row.state)) } as VillageOne
+  }
+
+  page(after: string | null): VillagePage {
+    const houses = this.db.prepare(`SELECT ${summary} FROM village
+      WHERE NOT hidden AND (? IS NULL OR rowid < (SELECT rowid FROM village WHERE id=?))
+      ORDER BY rowid DESC LIMIT 21`).all(after, after) as unknown as VillagePage['houses']
+    if (houses.length <= 20) return { houses }
+    return { houses: houses.slice(0, 20), next: houses[19]!.id }
+  }
+
+  report(id: string, address: string) {
+    this.db.prepare('INSERT OR IGNORE INTO reports VALUES(?,?)').run(id, address)
+    this.db.prepare(`UPDATE village SET hidden=1 WHERE id=? AND NOT ours
+      AND (SELECT count(*) FROM reports WHERE id=?)>=3`).run(id, id)
+  }
+}
