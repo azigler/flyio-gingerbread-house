@@ -1,0 +1,90 @@
+import { openHouse } from './rules.ts'
+import type { Answer, Order, Side } from '../rules/types.ts'
+import { complete, listen, type Gateway } from '../agent/connectors.ts'
+import { readOrders } from '../agent/orders.ts'
+import { flour, mixer, oven, prompt, type Message } from '../agent/santa.ts'
+import type { Saved, Store } from './store.ts'
+import type { SayLine } from './wire.ts'
+
+export type Wish = { sees?: Side } & ({ text: string } | { audio: Uint8Array<ArrayBuffer>; type: string })
+type Rejection = { order: Order; answer: Extract<Answer, { status: 'refused' }> }
+
+export async function turn(store: Store, gateway: Gateway, saved: Saved, wish: Wish, signal: AbortSignal,
+  send: (line: SayLine) => void, slept?: number, open = openHouse) {
+  const house = open(saved.state)
+  const refused: Rejection[] = []
+  const skipped: Rejection['answer'][] = []
+  let line: string | undefined
+  let listening = 'audio' in wish
+  try {
+    if (!store.model()) { line = flour; return }
+    let text: string
+    if ('audio' in wish) {
+      const settle = store.recording()
+      if (!settle) { line = "My ears need a little rest. Would you type your wish for me?"; return }
+      const heard = await listen(gateway, wish.audio, wish.type, signal)
+      settle(heard.seconds)
+      if (heard.seconds > 30.5) { line = "Could you tell me a little at a time? I can hear half a minute at once."; return }
+      text = heard.text
+    } else text = wish.text.trim()
+    signal.throwIfAborted()
+    send({ t: 'heard', rev: saved.rev, text, slept })
+    if (!text) { line = mixer; return }
+    listening = false
+    if (wish.sees) house.look(wish.sees)
+    const messages = prompt(house.state(), saved.history, text, slept)
+    const number = ++saved.wish
+
+    function place(order: Order, snap = true): boolean {
+      signal.throwIfAborted()
+      const answer = house.apply([order], number)[0]!
+      if (answer.status === 'placed') {
+        const state = house.state()
+        if (JSON.stringify(state) !== JSON.stringify(saved.state)) {
+          saved.state = state
+          saved.rev++
+          store.save(saved)
+        }
+      }
+      send({ t: 'part', rev: saved.rev, order, answer })
+      if (answer.status === 'placed') {
+        // A partially placed row already owns its id. Do not replay the row.
+        if ('refused' in answer && Array.isArray(answer.refused)) skipped.push(...answer.refused)
+        return true
+      }
+      if (snap && answer.nearest) return place({ ...order, ...answer.nearest }, false)
+      refused.push({ order, answer })
+      return false
+    }
+
+    async function round(input: Message[], repair?: Rejection[]) {
+      const model = store.model()
+      if (!model) { line = flour; return }
+      const stream = complete(gateway, model, input, signal, cost => store.charge(model, cost))
+      return readOrders(stream, text => send({ t: 'say', rev: saved.rev, text }), order => {
+        if (repair) {
+          const item = repair.shift()
+          if (!item || order.op !== item.order.op) return
+          refused.splice(refused.indexOf(item), 1)
+        }
+        place(order)
+      }, !!repair)
+    }
+    const santa = await round(messages)
+    if (!santa) return
+    const fix = refused.filter(({ answer }) => ['no_such_part', 'wrong_roof', 'id_taken'].includes(answer.why))
+    if (fix.length) {
+      await round([...prompt(house.state(), saved.history, text), { role: 'assistant', content: santa },
+        { role: 'system', content: 'Repair only these refusals. Output just one corrected JSON order per line, same operations in the same order. No speech. ' + JSON.stringify(fix) }], fix)
+    }
+    saved.history = [...saved.history, { visitor: text, santa }].slice(-6)
+    store.save(saved)
+    if (refused.length || skipped.length) line ??= "I couldn't quite get everything to stick. Shall we try a little more icing?"
+  } catch {
+    if (!signal.aborted) line = listening ? mixer : oven
+  } finally {
+    const open = !!store.model()
+    send({ t: 'done', rev: saved.rev, pieces: saved.state.pieces.length,
+      refused: [...refused.map(item => item.answer), ...skipped].map(({ id, why }) => ({ id, why })), line: line ?? (open ? undefined : flour), open })
+  }
+}

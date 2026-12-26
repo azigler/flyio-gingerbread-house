@@ -1,0 +1,458 @@
+import { httpServer } from './index.ts'
+import { Duplex } from 'node:stream'
+import { once } from 'node:events'
+import { flour, mixer, oven } from '../agent/santa.ts'
+import { haiku, sol, type Gateway } from '../agent/connectors.ts'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { addressOf, bakery } from './app.ts'
+import { fakeReply, fakes } from './fakes.ts'
+import { Store } from './store.ts'
+import type { SayLine } from './wire.ts'
+
+function kitchen(gateway = fakes(), store = new Store(':memory:'), wake?: () => number | undefined) {
+  const app = bakery(store, gateway, wake)
+  async function call(path: string, body?: unknown, headers: Record<string, string> = {}, signal?: AbortSignal) {
+    const raw = body instanceof Uint8Array
+    const request = new Request('http://test/api/' + path, {
+      method: body === undefined ? 'GET' : 'POST',
+      body: raw ? new Uint8Array(body) : JSON.stringify(body),
+      headers: { 'x-guest': 'baker', 'content-type': 'application/json', ...headers }, signal,
+    })
+    const response = await app.api(request, '127.0.0.1')
+    assert.equal(response.headers.get('cache-control'), 'no-store')
+    return response
+  }
+  async function create() {
+    return 'houses/' + (await (await call('houses', {})).json()).id
+  }
+  return { call, create, store, app }
+}
+
+async function lines(response: Response): Promise<SayLine[]> {
+  assert.equal(response.status, 200)
+  return (await response.text()).trim().split('\n').map(line => JSON.parse(line))
+}
+
+test('one whole turn through both fakes and a reload', async t => {
+  const { call, create } = kitchen()
+  const path = await create()
+  const events = await lines(await call(path + '/say', new Uint8Array([1]), { 'content-type': 'audio/webm;codecs=opus' }))
+  for (const event of events) t.diagnostic(JSON.stringify(event))
+  assert.deepEqual(events.map(e => [e.t, e.rev]), [['heard', 0], ['say', 0], ['part', 1], ['done', 1]])
+  const get = await (await call(path)).json()
+  const part = events[2]
+  assert.ok(part?.t === 'part' && part.answer.status === 'placed')
+  assert.deepEqual(get.state.pieces, part.answer.pieces)
+  assert.equal(get.rev, 1)
+  assert.equal(get.state.pieces[0].id, 'snowman')
+})
+
+async function done(response: Response) {
+  const event = (await lines(response)).at(-1)
+  assert.ok(event?.t === 'done')
+  return event
+}
+
+test('empty audio skips both connectors', async () => {
+  let calls = 0
+  const { call, create } = kitchen(async (...args) => { calls++; return fakes()(...args) })
+  const end = await done(await call(await create() + '/say', new Uint8Array(), { 'content-type': 'audio/mp4' }))
+  assert.equal(calls, 0)
+  assert.equal(end.line, mixer)
+})
+
+test('malformed coordinates cannot land an order', async () => {
+  const { call, create } = kitchen(fakes(fakeReply.replace('[12,-18]', '["nonsense",0]')))
+  const end = await done(await call(await create() + '/say', { text: 'build' }))
+  assert.equal(end.rev, 0)
+  assert.equal(end.line, oven)
+})
+
+test('an IPv4 visitor counts the same on a mapped socket', () => {
+  assert.equal(addressOf('::ffff:192.0.2.1'), '192.0.2.1')
+  assert.equal(addressOf('::ffff:0.1.0.1'), '0.1.0.1')
+  assert.equal(addressOf('2001:db8::1'), addressOf('2001:0db8:0:0:fe::4'))
+  assert.notEqual(addressOf('2001:db8::1'), addressOf('2001:db8:0:1::1'))
+})
+
+test('no speech leaks from a reply without the separator', async () => {
+  const { call, create } = kitchen(fakes('meaningless noise'))
+  const events = await lines(await call(await create() + '/say', { text: 'More icing' }))
+  assert.deepEqual(events.map(e => e.t), ['heard', 'done'])
+  assert.equal((events.at(-1) as { line: string }).line, oven)
+})
+
+test('silence, unsupported formats, unicode limits and all accepted media types', async () => {
+  const calls: string[] = []
+  const { call, create } = kitchen(async (...args) => {
+    calls.push(args[0] + ':' + args[3])
+    return fakes(undefined, '  ')(...args)
+  })
+  const say = await create() + '/say'
+  for (const type of ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg; codecs=opus']) {
+    const end = await done(await call(say, new Uint8Array(1_000_000), { 'content-type': type }))
+    assert.equal(end.line, mixer)
+  }
+  assert.equal((await call(say, new Uint8Array(1_000_001), { 'content-type': 'audio/ogg' })).status, 413)
+  assert.equal((await call(say, new Uint8Array(1), { 'content-type': 'audio/wav' })).status, 400)
+  assert.equal((await call(say, { text: '🍬'.repeat(501) })).status, 400)
+  assert.equal((await done(await call(say, { text: '  ' }))).line, mixer)
+  assert.deepEqual(calls, ['deepgram:audio/webm', 'deepgram:audio/mp4', 'deepgram:audio/ogg'])
+  assert.equal((await done(await call(say, { text: '🍬'.repeat(500) }))).rev, 1)
+})
+
+test('usage survives restart, changes model at $1.50 PT, saves $8 until Jan 2 and closes at $24', async t => {
+  const dir = mkdtempSync(join(process.cwd(), '.bakery-'))
+  const file = join(dir, 'houses.sqlite')
+  let time = Date.parse('2026-12-31T07:59:00Z')
+  const costs = [1.50, 0.50, 14, 8]
+  const models: string[] = []
+  const gateway: Gateway = async (...args) => {
+    const { model, max_tokens, reasoning } = JSON.parse(String(args[1]))
+    models.push(model)
+    assert.equal(max_tokens, 3500)
+    assert.deepEqual(reasoning, model === sol ? { effort: 'low' } : { enabled: false })
+    return fakes("I'd love to!\n---\n", '', costs.shift())(...args)
+  }
+  const start = () => kitchen(gateway, new Store(file, () => time))
+  let k = start()
+  t.after(() => { k.store.db.close(); rmSync(dir, { recursive: true }) })
+  const path = await k.create()
+  const say = () => k.call(path + '/say', { text: 'A dragon?' })
+  assert.equal((await done(await say())).open, true)
+  k.store.db.close()
+  k = start()
+  assert.equal((await done(await say())).open, true)
+  time += 60_000
+  assert.equal((await done(await say())).open, false)
+  time = Date.parse('2027-01-02T07:59:59Z')
+  assert.equal((await (await say()).json()).line, flour)
+  time += 1000
+  assert.equal((await done(await say())).line, flour)
+  assert.deepEqual(models, [sol, haiku, sol, sol])
+  assert.equal((await say()).status, 403)
+  assert.equal((await (await k.call(path)).json()).open, false)
+  assert.equal((await k.call('village')).status, 200)
+})
+
+test('hourly turn 41, daily turn 151 and separate five-per-hour limits', async () => {
+  let now = Date.parse('2026-12-27T08:00:00Z')
+  const { call, create, store } = kitchen(fakes(), new Store(':memory:', () => now))
+  const say = await create() + '/say'
+  const ip = { 'fly-client-ip': '2001:db8::1' }
+  for (let n = 0; n < 40; n++) await done(await call(say, { text: '' }, ip))
+  const blocked = await call(say, { text: '' }, { 'fly-client-ip': '2001:db8::2', 'x-forwarded-for': '192.0.2.9' })
+  assert.equal(blocked.status, 429)
+  assert.equal((await blocked.json()).error, 'too_many')
+  const other = { 'fly-client-ip': '2001:db8:0:1::1' }
+  assert.equal((await done(await call(say, { text: '' }, other))).line, mixer)
+  for (const kind of ['house', 'post'] as const) {
+    for (let n = 0; n < 5; n++) assert.equal(store.admit('visitor', kind), true)
+    assert.equal(store.admit('visitor', kind), false)
+  }
+  for (let i = 40; i < 150; i++) {
+    if (i % 40 === 0) now += 3600_000
+    assert.ok(store.admit(addressOf(ip['fly-client-ip']), 'turn'))
+  }
+  assert.equal(store.admit(addressOf(ip['fly-client-ip']), 'turn'), false)
+  now += 24 * 3600_000
+  assert.ok(store.admit(addressOf(ip['fly-client-ip']), 'turn'))
+})
+
+test('village snapshot, remix, guest isolation, duplicate reports and third address', async () => {
+  const { call, create, store } = kitchen()
+  const path = await create()
+  await done(await call(path + '/say', { text: 'never publish this conversation' }))
+  const entry = { house: path.slice(7), name: 'Sugar Cottage', by: 'Tilly' }
+  const stranger = { 'x-guest': 'other' }
+  assert.equal((await call(path, undefined, stranger)).status, 404)
+  assert.equal((await call('village', entry, stranger)).status, 404)
+  const published = await (await call('village', entry)).json()
+  const url = 'village/' + published.id
+  assert.equal(published.name, entry.name)
+  assert.equal(store.db.prepare('SELECT model FROM calls ORDER BY rowid DESC').get()?.model, haiku)
+  await done(await call(path + '/say', { text: 'some more' }))
+  const snapshot = await (await call(url, undefined, stranger)).json()
+  assert.equal(snapshot.pieces, 1)
+  assert.ok(!JSON.stringify(snapshot).includes('never publish'))
+  const copy = await (await call('houses', { from: published.id }, stranger)).json()
+  assert.deepEqual(copy.state, snapshot.state)
+  assert.notEqual(copy.id, entry.house)
+  const report = async (ip: string) => {
+    const reply = await call(url + '/report', {}, { 'fly-client-ip': ip })
+    assert.deepEqual(await reply.json(), { ok: true })
+  }
+  await report('2001:db8::1')
+  await report('2001:db8::2')
+  await report('192.0.2.1')
+  assert.equal((await call(url)).status, 200)
+  assert.equal((await (await call('village')).json()).houses.length, 1)
+  await report('192.0.2.2')
+  assert.equal((await call(url)).status, 404)
+  assert.equal((await (await call('village')).json()).houses.length, 0)
+  assert.equal((await call('houses', { from: published.id })).status, 404)
+})
+
+// Keep a connector between two frames until stop, close, or a test releases it.
+function suspended(first = '') {
+  const started = Promise.withResolvers<AbortSignal>()
+  const release = Promise.withResolvers<void>()
+  const gateway: Gateway = async (_service, _body, signal) => {
+    started.resolve(signal)
+    const bytes = new TextEncoder()
+    return new Response(new ReadableStream({
+      start(stream) {
+        signal.addEventListener('abort', () => stream.error(signal.reason), { once: true })
+        if (first) stream.enqueue(bytes.encode('data: ' + JSON.stringify({ choices: [{ delta: { content: first } }] }) + '\n\n'))
+        void release.promise.then(() => {
+          if (signal.aborted) return
+          stream.enqueue(bytes.encode('data: {"usage":{"cost":0.01}}\n\ndata: [DONE]\n\n'))
+          stream.close()
+        })
+      },
+    }))
+  }
+  return { gateway, started: started.promise, release: release.resolve }
+}
+
+test('stop after one order saves it before the stream finishes and releases a waiting say', async () => {
+  const hold = suspended(fakeReply)
+  let calls = 0
+  const { call, create } = kitchen((...args) => (++calls === 1 ? hold.gateway : fakes('All gone!\n---\n{"op":"undo"}\n'))(...args))
+  const path = await create()
+  const first = await call(path + '/say', { text: 'a snowman' })
+  const signal = await hold.started
+  const reader = first.body!.getReader()
+  for (const t of ['heard', 'say', 'part']) {
+    const next = await reader.read()
+    assert.equal(JSON.parse(new TextDecoder().decode(next.value)).t, t)
+  }
+  assert.equal((await (await call(path)).json()).state.pieces.length, 1)
+  const second = await call(path + '/say', { text: 'undo' }, { 'fly-client-ip': '192.0.2.1' })
+  assert.equal(calls, 1)
+  await call(path + '/stop', {})
+  assert.ok(signal.aborted)
+  const end = JSON.parse(new TextDecoder().decode((await reader.read()).value))
+  assert.deepEqual(end, { t: 'done', rev: 1, pieces: 1, refused: [], open: true })
+  assert.equal((await reader.read()).done, true)
+  const events = await lines(second)
+  assert.equal(calls, 2)
+  assert.equal(events[0]?.rev, 1)
+  assert.equal(events.at(-1)?.rev, 2)
+  assert.equal((await (await call(path)).json()).state.pieces.length, 0)
+})
+
+test('page abort, reader cancel and shutdown abort the connector before the first order', async () => {
+  for (const mode of ['abort', 'cancel', 'shutdown']) {
+    const hold = suspended()
+    const { call, create, app, store } = kitchen(hold.gateway)
+    const path = await create()
+    const before = store.house(path.slice(7), 'baker')
+    const controller = new AbortController()
+    const response = await call(path + '/say', { text: 'a snowman', sees: 'back' }, {}, controller.signal)
+    const signal = await hold.started
+    if (mode === 'abort') controller.abort()
+    else if (mode === 'cancel') await response.body!.cancel()
+    else app.close()
+    assert.equal(signal.aborted, true)
+    if (mode !== 'cancel') assert.equal((await done(response)).rev, 0)
+    assert.deepEqual(store.house(path.slice(7), 'baker'), before)
+  }
+})
+
+test('only three turns run, and another house from the same address also waits', async () => {
+  const hold = suspended(fakeReply)
+  let calls = 0
+  const { call, create } = kitchen((...args) => { calls++; return hold.gateway(...args) })
+  const replies = []
+  for (const address of ['1', '1', '2', '3', '4']) {
+    replies.push(await call(await create() + '/say', { text: 'snow' }, { 'fly-client-ip': '192.0.2.' + address }))
+  }
+  assert.equal(calls, 3)
+  hold.release()
+  for (const reply of replies) {
+    const events = await lines(reply)
+    assert.equal(events.at(-1)?.rev, 1)
+    if (reply === replies.at(-1)) assert.equal(events[0]?.t, 'say')
+  }
+  assert.equal(calls, 5)
+})
+
+test('first byte timeout includes a stall after headers, for both connectors', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  for (const audio of [true, false]) {
+    const hold = suspended()
+    const { call, create } = kitchen(hold.gateway)
+    const response = await call(await create() + '/say', audio ? new Uint8Array([1]) : { text: 'a wish' },
+      audio ? { 'content-type': 'audio/ogg' } : {})
+    const signal = await hold.started
+    t.mock.timers.tick(9_999)
+    assert.equal(signal.aborted, false)
+    t.mock.timers.tick(1)
+    assert.equal(signal.aborted, true)
+    const end = await done(response)
+    assert.equal(end.line, audio ? mixer : oven)
+    assert.equal(end.rev, 0)
+  }
+})
+
+test('one retry before data, no retry or rollback after bad data, cost still charged', async () => {
+  let calls = 0
+  const { call, create, store } = kitchen(async (...args) => {
+    if (++calls === 1) throw Error('connection lost')
+    return fakes(fakeReply + 'not JSON\n{"op":"clear"}\n', '', 1.50)(...args)
+  })
+  const path = await create()
+  const end = await done(await call(path + '/say', { text: 'snow' }))
+  assert.equal(calls, 2)
+  assert.equal(end.line, oven)
+  assert.equal(end.pieces, 1)
+  assert.equal(store.model(), haiku)
+  assert.equal((await (await call(path)).json()).rev, 1)
+})
+
+test('two failed connection attempts leave the previous house alone', async () => {
+  for (const sound of [true, false]) {
+    let attempts = 0
+    const { call, create } = kitchen(async (...args) => {
+      if (++attempts === 1) return fakes()(...args)
+      throw Error('offline')
+    })
+    const path = await create()
+    await done(await call(path + '/say', { text: 'snow' }))
+    const before = await (await call(path)).json()
+    const end = await done(await call(path + '/say', sound ? new Uint8Array([1]) : { text: 'a tree', sees: 'left' },
+      sound ? { 'content-type': 'audio/mp4', 'x-sees': 'right' } : {}))
+    assert.equal(attempts, 3)
+    assert.equal(end.line, sound ? mixer : oven)
+    assert.deepEqual(await (await call(path)).json(), before)
+  }
+})
+
+test('wake, view, current pieces and only the last six exchanges reach Santa', async () => {
+  const prompts: string[] = []
+  let slept: number | undefined = 321
+  const { call, create } = kitchen(async (...args) => {
+    if (args[0] === 'openrouter') prompts.push(JSON.stringify(JSON.parse(String(args[1])).messages))
+    return fakes(prompts.length < 2 ? fakeReply : 'Shall we add a mouse?\n---\n')(...args)
+  }, undefined, () => { const seconds = slept; slept = undefined; return seconds })
+  const path = await create()
+  const events = await lines(await call(path + '/say', new Uint8Array([1]), { 'content-type': 'audio/mp4', 'x-sees': 'left' }))
+  assert.deepEqual(events[0], { t: 'heard', text: 'A snowman out front', rev: 0, slept: 321 })
+  assert.match(prompts[0]!, /dozing by the oven/)
+  assert.match(prompts[0]!, /looking at the left/)
+  for (let i = 1; i <= 8; i++) await done(await call(path + '/say', { text: 'wish-' + i, sees: 'back' }))
+  const last = prompts.at(-1)!
+  assert.match(last, /snowman.*board/)
+  assert.match(last, /looking at the back/)
+  assert.doesNotMatch(last, /wish-1|dozing by the oven/)
+  assert.equal(last.match(/Shall we add a mouse/g)?.length, 6)
+  assert.deepEqual(last.match(/wish-\d/g), ['wish-2', 'wish-3', 'wish-4', 'wish-5', 'wish-6', 'wish-7', 'wish-8'])
+})
+
+test('real Node HTTP parser, static page and streamed API over an in-memory socket', async t => {
+  const dist = mkdtempSync(join(process.cwd(), '.page-'))
+  t.after(() => rmSync(dist, { recursive: true }))
+  writeFileSync(join(dist, 'index.html'), '<title>Gingerbread</title>')
+  const { app } = kitchen()
+  const server = httpServer(app, dist)
+  async function exchange(path: string, body?: string) {
+    let output = ''
+    const socket = new Duplex({
+      read() {},
+      write(chunk, _, next) { output += chunk.toString(); next() },
+    })
+    server.emit('connection', socket)
+    const finished = once(socket, 'finish')
+    socket.push(Buffer.from([
+      (body ? 'POST ' : 'GET ') + path + ' HTTP/1.1', 'Host: test', 'Connection: close', 'X-Guest: tab',
+      'Content-Type: application/json', 'Content-Length: ' + Buffer.byteLength(body ?? ''), '', body ?? '',
+    ].join('\r\n')))
+    await finished
+    socket.destroy()
+    return output
+  }
+  const page = await exchange('/')
+  assert.match(page, /200 OK/)
+  assert.match(page, /script-src 'self';/)
+  assert.match(page, /<title>Gingerbread<\/title>/)
+  const created = await exchange('/api/houses', '{}')
+  assert.match(created, /cache-control: no-store/i)
+  const id = /"id":"([a-z0-9-]+)"/.exec(created)?.[1]
+  assert.ok(id, created)
+  const turn = await exchange('/api/houses/' + id + '/say', '{"text":"Snow"}')
+  assert.match(turn, /application\/x-ndjson/)
+  assert.deepEqual(turn.match(/"t":"[a-z]+"/g), ['"t":"heard"', '"t":"say"', '"t":"part"', '"t":"done"'])
+  const missing = await exchange('/api/houses/absent')
+  assert.match(missing, /404 Not Found/)
+  assert.match(missing, /cache-control: no-store/i)
+})
+
+test('village names pass a local filter then one cheap review, with a fallback on refusal', async () => {
+  let reviews = 0
+  const { call, create, store } = kitchen(async (...args) => {
+    reviews++
+    const response = await fakes()(...args)
+    return new Response((await response.text()).replace('"YES"', '"NO"'))
+  })
+  const house = (await create()).slice(7)
+  const publish = async (by: string) => call('village', { house, name: 'Sugar', by })
+  assert.equal((await publish('x'.repeat(25))).status, 400)
+  assert.equal((await (await publish('123 456 7890')).json()).by, 'A North Pole Baker')
+  assert.equal(reviews, 0)
+  assert.equal((await (await publish('Merry')).json()).name, 'The Peppermint Cottage')
+  assert.equal(reviews, 1)
+  assert.deepEqual({ ...store.db.prepare('SELECT model,cost FROM calls').get() }, { model: haiku, cost: 10_000_000 })
+  for (let i = 0; i < 3; i++) assert.equal((await publish('Merry')).status, 200)
+  assert.equal((await publish('Merry')).status, 429)
+})
+
+test('village pagination has a stable cursor and our own houses stay visible', async () => {
+  const { call, create, store } = kitchen()
+  const state = (await (await call(await create())).json()).state
+  const entries = Array.from({ length: 21 }, (_, i) => store.publish(state, String(i), 'Santa'))
+  store.db.prepare('UPDATE village SET ours=1 WHERE id=?').run(entries[0]!.id)
+  const page = await (await call('village')).json()
+  assert.equal(page.houses.length, 20)
+  assert.equal(page.next, entries[1]!.id)
+  assert.ok(!('state' in page.houses[0]))
+  for (const address of ['a', 'b', 'c']) store.report(entries[0]!.id, address)
+  store.publish(state, 'another', 'Santa')
+  const last = await (await call('village?after=' + page.next)).json()
+  assert.equal(last.houses.length, 1)
+  assert.equal(last.houses[0].id, entries[0]!.id)
+  assert.equal(last.next, undefined)
+})
+
+test('a wish from another address cannot pass an earlier wish waiting for this house', async () => {
+  const hold = suspended(fakeReply)
+  const seen: string[] = []
+  const { call, create } = kitchen((...args) => {
+    const messages = JSON.parse(String(args[1])).messages
+    seen.push(JSON.parse(messages.at(-1).content).visitor)
+    return hold.gateway(...args)
+  })
+  const one = await create(), two = await create()
+  const a = await call(one + '/say', { text: 'first' })
+  const b = await call(two + '/say', { text: 'second' })
+  const c = await call(two + '/say', { text: 'third' }, { 'fly-client-ip': '192.0.2.1' })
+  assert.deepEqual(seen, ['first'])
+  hold.release()
+  for (const response of [a, b, c]) await done(response)
+  assert.deepEqual(seen.slice(0, 3), ['first', 'second', 'third'])
+})
+
+test('unbuilt writing icing stays out of the published house', async () => {
+  const { call, create } = kitchen(fakes('How about a peppermint instead?\n---\n' +
+    '{"op":"add","id":"sign","on":"board","part":"peppermint","text":"Private words"}'))
+  const path = await create()
+  const end = await done(await call(path + '/say', { text: 'Private words' }))
+  assert.equal(end.refused[0]?.why, 'not_yet')
+  const post = await call('village', { house: path.slice(7), name: 'Snow', by: 'Baker' })
+  assert.equal(post.status, 200)
+  assert.doesNotMatch(await post.text(), /Private words/)
+})
