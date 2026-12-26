@@ -3,7 +3,8 @@ import { Duplex } from 'node:stream'
 import { once } from 'node:events'
 import { flour, mixer, oven } from '../agent/santa.ts'
 import { haiku, sol, type Gateway } from '../agent/connectors.ts'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { openHouse } from '../rules/index.ts'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import test from 'node:test'
@@ -69,7 +70,8 @@ test('a bad line is left out and the lines around it still land', async () => {
   const { call, create } = kitchen(fakes(fakeReply + 'and now the tree\n{"op":"add","id":"tree","part":"pine tr\n{"op":"add","id":"tree","part":"pine tree","on":"board","at":[-18,-10],"why":"pretty"}\n'))
   const end = await done(await call(await create() + '/say', { text: 'build' }))
   assert.equal(end.pieces, 2)
-  assert.equal(end.line, undefined)
+  assert.deepEqual(end.refused, [{ why: 'bad_order' }])
+  assert.match(end.line!, /stick/)
 })
 
 test('an IPv4 visitor counts the same on a mapped socket', () => {
@@ -380,6 +382,15 @@ test('real Node HTTP parser, static page and streamed API over an in-memory sock
     socket.destroy()
     return output
   }
+  mkdirSync(join(dist, 'assets'))
+  writeFileSync(join(dist, 'assets', 'page.js'), 'void 0')
+  await t.test('bad escapes and NUL return 404', async () => {
+    for (const path of ['/%00', '/bad%']) assert.match(await exchange(path), /404 Not Found/)
+  })
+  await t.test('cache built assets and revalidate the page', async () => {
+    assert.match(await exchange('/assets/page.js'), /cache-control: public, max-age=31536000, immutable/i)
+    for (const path of ['/', '/index.html']) assert.match(await exchange(path), /cache-control: no-cache/i)
+  })
   const page = await exchange('/')
   assert.match(page, /200 OK/)
   assert.match(page, /script-src 'self';/)
@@ -459,4 +470,86 @@ test('unbuilt writing icing stays out of the published house', async () => {
   const post = await call('village', { house: path.slice(7), name: 'Snow', by: 'Baker' })
   assert.equal(post.status, 200)
   assert.doesNotMatch(await post.text(), /Private words/)
+})
+
+test('invalid Fly addresses share the socket limit', async () => {
+  const { call } = kitchen()
+  for (let n = 0; n <= 5; n++)
+    assert.equal((await call('houses', {}, { 'fly-client-ip': 'visitor' + n })).status, n < 5 ? 200 : 429)
+  assert.equal((await call('houses', {}, { 'fly-client-ip': '192.0.2.9' })).status, 200)
+})
+
+for (const limit of [2, 30]) test('waiting wishes stop at ' + limit, async t => {
+  const hold = suspended()
+  const { call, create, app } = kitchen(hold.gateway)
+  t.after(() => { app.close(); hold.release() })
+  const path = await create() + '/say'
+  const say = (n: number) => call(path, { text: 'snow' }, { 'fly-client-ip': '192.0.2.' + (limit === 2 ? 1 : n) })
+  for (let i = 0; i <= limit; i++) assert.equal((await say(i)).status, 200)
+  const denied = await say(limit + 1)
+  assert.equal(denied.status, 429)
+  assert.equal((await denied.json()).error, 'too_many')
+})
+
+test('wish 200 lands, a queued wish sees the full board, then say returns too_long', async () => {
+  const hold = suspended('Down it comes!\n---\n{"op":"clear"}\n')
+  const { call, store } = kitchen(hold.gateway)
+  const house = openHouse()
+  for (let i = 1; i <= 199; i++) house.apply([i % 2 ? { op: 'add', part: 'snowman', id: 's', on: 'board' } : { op: 'clear' }], i)
+  assert.equal(house.state().wishes.length, 199)
+  const saved = store.create('baker', house.state())
+  const say = () => call('houses/' + saved.id + '/say', { text: 'clear' })
+  const first = await say(), next = await say()
+  hold.release()
+  const end = await done(first)
+  assert.equal(end.rev, 1)
+  assert.match((await done(next)).line!, /memories/)
+  const blocked = await say()
+  assert.equal(blocked.status, 400)
+  const body = await blocked.json()
+  assert.equal(body.error, 'too_long')
+  assert.match(body.line, /fresh board.*village/)
+  assert.equal(store.house(saved.id, 'baker')?.state.wishes.length, 200)
+  assert.equal(store.db.prepare('SELECT count(*) n FROM calls').get()?.n, 1)
+})
+
+function villageHouse(store: Store, count = 5) {
+  const house = openHouse()
+  for (let i = 0; i < count; i++)
+    house.apply([{ op: 'add', id: 'sweet-' + i, part: 'peppermint', on: 'board', at: [i * 6 - 12, 0] }], 1)
+  assert.equal(house.state().pieces.length, count)
+  return store.create('baker', house.state())
+}
+
+test('the village needs five pieces and accepts each revision once, even on concurrent posts', async () => {
+  const { call, store } = kitchen()
+  const post = (house: string) => call('village', { house, name: 'Snow', by: 'Tilly' })
+  assert.equal((await post(villageHouse(store, 4).id)).status, 400)
+  const saved = villageHouse(store)
+  const results = await Promise.all([post(saved.id), post(saved.id)])
+  assert.equal(results.filter(r => r.ok).length, 1)
+  assert.equal((await post(saved.id)).ok, false)
+  saved.rev++
+  store.save(saved)
+  assert.equal((await post(saved.id)).status, 200)
+  assert.equal(store.page(null).houses.length, 2)
+})
+
+test('the same revision cannot be published twice', async () => {
+  const { call, store } = kitchen()
+  const post = { house: villageHouse(store).id, name: 'Snow', by: 'Tilly' }
+  assert.equal((await call('village', post)).status, 200)
+  assert.equal((await call('village', post)).ok, false)
+  assert.equal(store.db.prepare('SELECT count(*) n FROM calls').get()?.n, 1)
+})
+
+test('reports are limited to twenty per address per hour', async () => {
+  let now = Date.now()
+  const { call, store } = kitchen(fakes(), new Store(':memory:', () => now))
+  const id = store.publish(villageHouse(store).state, 'Snow', 'Tilly').id
+  const report = () => call('village/' + id + '/report', {})
+  for (let i = 0; i < 20; i++) assert.equal((await report()).status, 200)
+  assert.equal((await report()).status, 429)
+  now += 3600_000
+  assert.equal((await report()).status, 200)
 })

@@ -4,7 +4,7 @@ import { openHouse } from '../rules/index.ts'
 import type { Answer, OpenHouse, Order, Why } from '../rules/types.ts'
 import { haiku, sol, type Gateway } from '../agent/connectors.ts'
 import { mixer, oven } from '../agent/santa.ts'
-import { readOrders } from '../agent/orders.ts'
+import { readOrder, readOrders, unsafe } from '../agent/orders.ts'
 import { fakes, fakeReply } from './fakes.ts'
 import { turn } from './turn.ts'
 import { Store } from './store.ts'
@@ -127,4 +127,113 @@ test('contact details and code stay out of speech, the good sentences do not, an
   assert.equal(await spoken('Ho ho! Call (123) 456-7890. Mrs. Claus will love it.' + order), 'Ho ho! Mrs. Claus will love it.')
   assert.equal(await spoken('One! Two! Three! Four!' + order), 'One! Two! Three!')
   assert.equal(await spoken('An oh-so-cozy cottage it is.\nWith **snow** on top.' + order), 'An oh-so-cozy cottage it is. With snow on top.')
+})
+
+test('301 aborted calls reach the spending limit before a 302nd can start', async () => {
+  const store = new Store(':memory:', () => Date.parse('2026-12-27T12:00:00Z'))
+  store.db.exec("INSERT INTO calls VALUES('2026-12-25', 'prior', 13245000000)")
+  const saved = store.create('guest', openHouse().state())
+  const models: string[] = []
+  const gateway: Gateway = async (...args) => {
+    models.push(JSON.parse(String(args[1])).model)
+    return fakes('Here we go!\n')(...args)
+  }
+  for (let i = 0; i < 302; i++) {
+    const stop = new AbortController()
+    await turn(store, gateway, saved, { text: 'snow' }, stop.signal, e => {
+      if (e.t === 'say') stop.abort()
+    })
+    assert.equal(stop.signal.aborted, i < 301)
+  }
+  assert.equal(models.length, 301)
+  assert.deepEqual(models.slice(49, 51), [sol, haiku])
+  assert.equal(store.db.prepare('SELECT sum(cost) n FROM calls').get()?.n, 16_000_000_000)
+  assert.equal(store.model(), null)
+})
+
+test('a retry reserves again before sending and zero cost keeps the reserve', async () => {
+  const store = new Store(':memory:')
+  const saved = store.create('guest', openHouse().state())
+  const totals: unknown[] = []
+  await turn(store, async (...args) => {
+    totals.push(store.db.prepare('SELECT sum(cost) n FROM calls').get()?.n)
+    if (totals.length === 1) throw Error('lost')
+    return fakes(fakeReply, '', 0)(...args)
+  }, saved, { text: 'snow' }, new AbortController().signal, () => {})
+  assert.deepEqual(totals, [30_000_000, 60_000_000])
+  assert.equal(store.db.prepare('SELECT sum(cost) n FROM calls').get()?.n, 60_000_000)
+})
+
+test('a lost low-rate recording reserves its bytes and counts toward the dollar limit', async () => {
+  const store = new Store(':memory:', () => Date.parse('2026-12-27T12:00:00Z'))
+  const saved = store.create('guest', openHouse().state())
+  const stop = new AbortController()
+  await turn(store, async () => { stop.abort(); throw Error('lost') }, saved,
+    { audio: new Uint8Array(900_000), type: 'audio/ogg' }, stop.signal, () => {})
+  assert.equal(store.db.prepare('SELECT sum(seconds) n FROM audio').get()?.n, 1200)
+  store.db.exec("INSERT INTO calls VALUES('2026-12-25', 'prior', 15913999999)")
+  assert.equal(store.model(), sol)
+  store.db.exec('UPDATE calls SET cost=cost+1')
+  assert.equal(store.model(), null)
+})
+
+test('a failed replay cannot replace yesterday’s pieces', async () => {
+  const store = new Store(':memory:')
+  const house = openHouse()
+  house.apply([{ op: 'add', id: 'tree', part: 'pine tree', on: 'board' }], 1)
+  const state = house.state()
+  assert.equal(state.pieces.length, 1)
+  state.wishes[0]!.orders[0] = { op: 'add', id: 'tree', part: 'retired', on: 'board' }
+  const saved = store.create('guest', state)
+  const before = structuredClone(saved)
+  const events: SayLine[] = []
+  await turn(store, fakes(), saved, { text: 'again' }, new AbortController().signal, e => events.push(e))
+  assert.deepEqual(store.house(saved.id, 'guest'), before)
+  assert.deepEqual(events, [{ t: 'done', rev: 0, pieces: 1, refused: [], line: oven, open: true }])
+})
+
+test('a speech-only repair leaves the first round and its refusal intact', async () => {
+  const store = new Store(':memory:')
+  const saved = store.create('guest', openHouse().state())
+  const events: SayLine[] = []
+  const answers = [fakeReply + '{"op":"add","id":"oops","part":"missing","on":"board"}', 'Oh dear!']
+  await turn(store, (...args) => fakes(answers.shift())(...args), saved, { text: 'snow' },
+    new AbortController().signal, e => events.push(e))
+  assert.equal(answers.length, 0)
+  assert.equal(store.house(saved.id, 'guest')?.history.length, 1)
+  const end = events.at(-1)
+  assert.ok(end?.t === 'done' && end.pieces === 1 && end.refused.length === 1)
+  assert.match(end.line!, /stick/)
+})
+
+test('arrays, envelopes, adjacent objects and pretty JSON work across deltas', async () => {
+  const a = { op: 'undo', ignored: '}"\\[{' }, b = { op: 'clear' }
+  for (const raw of [JSON.stringify([a,b]), JSON.stringify({ orders: [a,b] }),
+    JSON.stringify(a) + JSON.stringify(b), JSON.stringify(a, null, 2) + '\n' + JSON.stringify(b)]) {
+    const orders: Order[] = []
+    async function* deltas() { yield* 'Lovely!\n' + raw }
+    await readOrders(deltas(), () => {}, o => orders.push(o))
+    assert.deepEqual(orders, [{ op: 'undo' }, b], raw)
+  }
+})
+
+test('a code fence without a separator stays out of speech', async () => {
+  async function* deltas() { yield 'Lovely!\n\x60\x60\x60json\n{"op":"clear"}\n\x60\x60\x60' }
+  assert.equal(await readOrders(deltas(), () => {}, () => {}), 'Lovely!')
+})
+
+test('Santa can count candy and mention St. Nick without repeating contact details', () => {
+  for (const text of ["I'll line 6 candy canes along the lane for you!", "…2 doors, or my name isn't St. Nick!", "24 - 18 - 16"])
+    assert.equal(unsafe(text), false, text)
+  for (const text of ['Call (123) 456-7890.', '145 Candy Lane', '123-4567']) assert.equal(unsafe(text), true, text)
+})
+
+test('order ids must be strings and can include a year and month', () => {
+  for (const id of [{}, ['a', 'b']]) assert.equal(readOrder(JSON.stringify({ op: 'show', id })), undefined)
+  assert.deepEqual(readOrder('{"op":"show","id":"window-2026-12"}'), { op: 'show', id: 'window-2026-12' })
+})
+
+test('the pantry has no material names to publish', () => {
+  const order = { op: 'add', part: 'snowman', id: 's', on: 'board' }
+  assert.deepEqual(readOrder(JSON.stringify({ ...order, material: 'private words' })), order)
 })
