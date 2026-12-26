@@ -21,8 +21,11 @@ export const SANTA = {
   hold: 'Hold this and tell Santa', // approved
   asking: 'Your browser wants a word first',
   ready: 'Now hold it and talk to me',
-  hearing: 'I’m listening! Let go when you’re done',
+  hearing: 'I’m listening! Let go to send',
   closing: 'Got it, thank you!',
+  help: 'Hold the space bar down while you talk and let go when you’re done. If you’d sooner use the Enter key, press it once to begin and once more to send.',
+  space: 'The space bar works just as well.',
+  closed: 'The flour’s all gone',
   stop: 'That’s plenty for now, Santa',
 
   // the typing line

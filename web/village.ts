@@ -1,0 +1,121 @@
+// The village: the houses of others in the snow, each with its tag.
+import type { VillageHouse } from '../server/wire.ts'
+import { make } from './dom.ts'
+import { SANTA } from './lines.ts'
+import { paintHouse } from './paint.ts'
+import type { Session } from './session.ts'
+
+export interface VillageTools {
+  session: Session
+  leave(): void
+  brought(house: VillageHouse): void
+}
+
+export async function openVillage(root: HTMLElement, { session, leave, brought }: VillageTools): Promise<void> {
+  const street = make('ul', { class: 'street', 'aria-label': SANTA.village })
+  const head = make('h2', { tabindex: '-1' }, SANTA.village)
+  root.replaceChildren(
+    make('header', {}, make('div', { class: 'sign paper' }, head, make('p', {}, SANTA.villageUnder)), make('button', { type: 'button', class: 'red-pill home', click: leave }, SANTA.villageLeave)),
+    street,
+  )
+  head.focus()
+  street.scrollLeft = 0
+
+  // A house is fetched and painted when somebody walks up to it.
+  const near = new IntersectionObserver(
+    (seen) => {
+      for (const { isIntersecting, target } of seen) {
+        if (!isIntersecting) continue
+        near.unobserve(target)
+        const canvas = target as HTMLCanvasElement
+        session
+          .neighbour(canvas.dataset.id ?? '')
+          .then((one) => paintHouse(canvas, one.state.pieces))
+          .catch(() => {})
+      }
+    },
+    { root: street, rootMargin: '0px 400px' },
+  )
+
+  const plot = (house: VillageHouse) => {
+    const canvas = make('canvas', { role: 'img', 'aria-label': `${house.name}, a gingerbread house` })
+    canvas.dataset.id = house.id
+    const bring = make('button', { type: 'button', class: 'bring' }, SANTA.bring)
+    bring.addEventListener('click', async () => {
+      bring.textContent = SANTA.bringing
+      bring.disabled = true
+      try {
+        await session.swap(house.id)
+        brought(house)
+      } catch (error) {
+        bring.textContent = error instanceof Error && 'body' in error ? error.message : SANTA.villageBroke
+      }
+    })
+    const report = make('button', { type: 'button', class: 'link' }, SANTA.report)
+    report.addEventListener('click', async () => {
+      await session.report(house.id).catch(() => {})
+      report.replaceWith(make('p', { role: 'status' }, SANTA.reported))
+    })
+    const item = make('li', { class: 'plot' }, canvas, make('div', { class: 'tag paper' }, make('h3', {}, house.name), make('p', { class: 'by' }, SANTA.by(house.by)), bring, report))
+    near.observe(canvas)
+    return item
+  }
+
+  const walk = async (after?: string): Promise<void> => {
+    try {
+      const { houses, next } = await session.village(after)
+      street.append(...houses.map(plot))
+      if (!street.children.length) street.append(make('li', { class: 'nobody sign paper' }, SANTA.villageEmpty))
+      if (next) {
+        const more = make('li', { class: 'more' }, make('button', { type: 'button', class: 'red-pill' }, SANTA.villageMore))
+        more.addEventListener('click', () => {
+          more.remove()
+          void walk(next)
+        })
+        street.append(more)
+      }
+    } catch (error) {
+      street.append(make('li', { class: 'nobody sign paper' }, error instanceof Error && 'body' in error ? error.message : SANTA.villageBroke))
+    }
+  }
+  await walk()
+}
+
+/** The slip for the two names. */
+export function askNames(session: Session, name: string, done: (house: VillageHouse) => void): void {
+  const wrong = make('p', { class: 'wrong', role: 'alert', hidden: true })
+  const house = make('input', { name: 'house', maxlength: '40', required: true, value: name, autocomplete: 'off' })
+  const by = make('input', { name: 'by', maxlength: '24', required: true, value: localStorage.getItem('ginger.by') ?? '', autocomplete: 'nickname', enterkeyhint: 'done' })
+  const send = make('button', { type: 'submit', class: 'red-pill' }, SANTA.setOut)
+  const form = make(
+    'form',
+    {},
+    make('h2', {}, SANTA.setOut),
+    make('p', {}, SANTA.setOutUnder),
+    make('label', {}, SANTA.houseName, house),
+    make('label', {}, SANTA.builderName, by),
+    wrong,
+    make('div', { class: 'steps' }, make('button', { type: 'button', class: 'link', click: () => slip.close() }, SANTA.setOutNo), send),
+  )
+  const slip = make('dialog', { 'aria-label': SANTA.setOut }, form)
+  slip.addEventListener('close', () => slip.remove())
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault()
+    if (!house.value.trim() || !by.value.trim()) return
+    send.disabled = true
+    send.textContent = SANTA.setOutBusy
+    try {
+      const one = await session.setOut(house.value.trim(), by.value.trim())
+      localStorage.setItem('ginger.by', by.value.trim())
+      slip.close()
+      done(one)
+    } catch (error) {
+      wrong.hidden = false
+      wrong.textContent = error instanceof Error && 'body' in error ? error.message : SANTA.broke
+      send.disabled = false
+      send.textContent = SANTA.setOut
+    }
+  })
+  document.body.append(slip)
+  slip.showModal()
+}

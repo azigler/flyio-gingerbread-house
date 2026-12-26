@@ -1,0 +1,203 @@
+// The leaf: what the person says in ballpoint, what Santa says in print.
+import { make, need } from './dom.ts'
+import { SANTA, span } from './lines.ts'
+import type { Leaf, Note } from './session.ts'
+
+const KEEP = 12
+interface Said {
+  who: 'mine' | 'santa'
+  text: string
+}
+
+export class LeafView implements Leaf {
+  /** Santa's side of the row over the button. */
+  onStop: () => void = () => {}
+  onSetOut: () => void = () => {}
+  onFresh: () => void = () => {}
+  onBack: () => void = () => {}
+  canGoBack: () => boolean = () => false
+  onOpen: (open: boolean) => void = () => {}
+  private readonly notes = need<HTMLOListElement>('#notes')
+  private readonly aside = need<HTMLElement>('#aside')
+  private readonly words = need<HTMLInputElement>('#words')
+  private readonly announcer = need<HTMLElement>('#announce')
+  private readonly title = need<HTMLElement>('#title h2')
+  private readonly under = need<HTMLElement>('#title p')
+  private said: Said[] = []
+  private pieces = 0
+  private busy = false
+  private name = ''
+
+  /** Said once to a screen reader. */
+  announce(text: string): void {
+    this.announcer.textContent = ''
+    requestAnimationFrame(() => {
+      this.announcer.textContent = text
+    })
+  }
+
+  private down(): void {
+    this.notes.scrollTop = this.notes.scrollHeight
+  }
+
+  private put(who: Said['who'], ...inside: (Node | string)[]): HTMLLIElement {
+    for (const old of this.notes.querySelectorAll('.new')) if (who === 'mine' || old.classList.contains('santa')) old.classList.remove('new')
+    const item = make('li', { class: `${who} new` }, ...inside)
+    this.notes.append(item)
+    while (this.notes.children.length > KEEP) this.notes.firstElementChild?.remove()
+    this.down()
+    return item
+  }
+
+  private remember(who: Said['who'], text: string): void {
+    if (!text) return
+    this.said = [...this.said, { who, text }].slice(-KEEP)
+    try {
+      localStorage.setItem('ginger.said', JSON.stringify(this.said))
+    } catch {
+      // Then he forgets.
+    }
+  }
+
+  /** What was said before the page was closed. */
+  recall(): void {
+    try {
+      const said = JSON.parse(localStorage.getItem('ginger.said') ?? '[]') as Said[]
+      if (!Array.isArray(said) || !said.length) return
+      this.notes.replaceChildren()
+      for (const { who, text } of said) this.put(who === 'mine' ? 'mine' : 'santa', make('p', {}, String(text)))
+      this.said = said
+    } catch {
+      // An old or broken note is no loss.
+    }
+  }
+
+  forget(): void {
+    this.said = []
+    this.notes.replaceChildren()
+    localStorage.removeItem('ginger.said')
+  }
+
+  /** Santa says something by himself. */
+  tell(line: string): void {
+    const last = this.notes.lastElementChild
+    if (last?.classList.contains('santa') && last.textContent === line) return this.announce(line)
+    this.put('santa', make('p', {}, line))
+    this.announce(line)
+  }
+
+  note(words?: string): Note {
+    const queued = this.busy
+    const ns = 'http://www.w3.org/2000/svg'
+    const scribble = document.createElementNS(ns, 'svg')
+    scribble.setAttribute('class', 'scribble')
+    scribble.setAttribute('viewBox', '0 0 150 24')
+    const ink = document.createElementNS(ns, 'path')
+    ink.setAttribute('d', 'M4 15c6-14 10-10 8 0 6-12 12-10 10 0 5-9 9-11 11-3s9 4 12-6c2 12 8 10 13 0 0 12 9 9 13-1 2 10 9 9 13 1 5-9 9-6 8 2 7-11 12-8 11 1 6-10 11-9 13-1s9 3 12-5')
+    scribble.append(ink)
+    const mine = this.put('mine', words === undefined ? scribble : make('p', {}, words))
+    if (words !== undefined) this.remember('mine', words)
+    let santa: HTMLLIElement | null = null
+    let line: HTMLParagraphElement | null = null
+    let unread = ''
+    let all = ''
+    const waiting = () => {
+      santa = this.put('santa', make('p', {}, queued ? SANTA.waiting : words === undefined ? SANTA.justSound : SANTA.thinking))
+      santa.classList.add('wait')
+    }
+    waiting()
+    const speak = (): HTMLLIElement => {
+      if (!santa) santa = this.put('santa')
+      if (santa.classList.contains('wait')) {
+        santa.classList.remove('wait')
+        santa.replaceChildren()
+      }
+      return santa
+    }
+    const flush = () => {
+      if (unread.trim()) this.announce(unread.trim())
+      unread = ''
+    }
+    this.flush = flush
+    return {
+      heard: (text) => {
+        if (words !== undefined) return
+        mine.replaceChildren(make('p', {}, text))
+        this.remember('mine', text)
+        this.down()
+      },
+      says: (bit) => {
+        this.flush = flush
+        if (!line) speak().append((line = make('p')))
+        line.append(bit)
+        unread += bit
+        all += bit
+        this.down()
+      },
+      adds: (text) => {
+        speak().append(make('p', {}, text))
+        unread += ` ${text}`
+        all += ` ${text}`
+        this.down()
+      },
+      slept: (seconds) => {
+        const text = SANTA.slept(span(seconds))
+        speak().append(make('p', {}, text))
+        unread += `${text} `
+        all += `${text} `
+      },
+      end: () => {
+        flush()
+        this.remember('santa', all.trim())
+        if (words === undefined && mine.contains(scribble)) mine.remove()
+        if (santa?.classList.contains('wait')) santa.remove()
+      },
+    }
+  }
+  private flush: () => void = () => {}
+
+  working(on: boolean): void {
+    this.busy = on
+    this.row()
+  }
+
+  landing(part: string): void {
+    this.flush()
+    const p = this.aside.querySelector('p')
+    if (p) p.textContent = SANTA.landing(part)
+  }
+
+  count(pieces: number): void {
+    this.pieces = pieces
+    this.title.textContent = pieces ? this.name || SANTA.yours : SANTA.title
+    this.under.textContent = pieces ? SANTA.yoursUnder(pieces) : SANTA.titleUnder
+    if (!this.busy) this.row()
+  }
+
+  called(name: string): void {
+    this.name = name
+    this.count(this.pieces)
+  }
+
+  /** The row over the button: what comes down now, or what to do with a finished house. */
+  private row(): void {
+    const button = (text: string, run: () => void, more = '') => make('button', { type: 'button', class: `link ${more}`, click: run }, text)
+    const kids = this.busy
+      ? [make('p'), button(SANTA.stop, () => this.onStop(), 'red')]
+      : [this.pieces ? button(SANTA.setOut, () => this.onSetOut(), 'red') : null, this.pieces ? button(SANTA.newBoard, () => this.onFresh()) : null, !this.pieces && this.canGoBack() ? button(SANTA.putBack, () => this.onBack()) : null].filter((k) => k !== null)
+    const focused = this.aside.contains(document.activeElement)
+    this.aside.replaceChildren(...kids)
+    this.aside.hidden = !kids.length
+    if (focused) need<HTMLElement>('#talk').focus()
+    this.down()
+  }
+
+  open(on: boolean): void {
+    this.onOpen(on)
+  }
+
+  giveBack(words: string): void {
+    if (!this.words.value) this.words.value = words
+    this.words.dispatchEvent(new Event('input'))
+  }
+}
