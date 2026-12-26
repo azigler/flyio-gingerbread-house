@@ -20,10 +20,8 @@ export async function turn(store: Store, gateway: Gateway, saved: Saved, wish: W
     if (!store.model()) { line = flour; return }
     let text: string
     if ('audio' in wish) {
-      const settle = store.recording()
-      if (!settle) { line = "My ears need a little rest. Would you type your wish for me?"; return }
-      const heard = await listen(gateway, wish.audio, wish.type, signal)
-      settle(heard.seconds)
+      const heard = await listen(gateway, wish.audio, wish.type, signal, () => store.recording(wish.audio.byteLength))
+      if (!heard) { line = "My ears need a little rest. Would you type your wish for me?"; return }
       if (heard.seconds > 30.5) { line = "Could you tell me a little at a time? I can hear half a minute at once."; return }
       text = heard.text
     } else text = wish.text.trim()
@@ -60,7 +58,7 @@ export async function turn(store: Store, gateway: Gateway, saved: Saved, wish: W
     async function round(input: Message[], repair?: Rejection[]) {
       const model = store.model()
       if (!model) { line = flour; return }
-      const stream = complete(gateway, model, input, signal, cost => store.charge(model, cost))
+      const stream = complete(gateway, model, input, signal, () => store.reserve(model))
       return readOrders(stream, text => send({ t: 'say', rev: saved.rev, text }), order => {
         if (repair) {
           const item = repair.shift()

@@ -23,9 +23,15 @@ export function connectors(): Gateway {
   })
 }
 
+type Reserve = () => ((actual: number) => void) | null
+
 // A successful header isn't a byte of speech. Retry a broken connection only before data.
-async function* read(gateway: Gateway, service: Service, body: Parameters<Gateway>[1], signal: AbortSignal, type: string) {
+async function* read(gateway: Gateway, service: Service, body: Parameters<Gateway>[1], signal: AbortSignal, type: string, reserve: Reserve) {
   for (let attempt = 0; ; attempt++) {
+    signal.throwIfAborted()
+    // Each attempt can incur a bill, even if we receive no bytes.
+    const settle = reserve()
+    if (!settle) return
     const controller = new AbortController()
     const combined = AbortSignal.any([signal, controller.signal, AbortSignal.timeout(60_000)])
     const timer = setTimeout(() => controller.abort(), 10_000)
@@ -41,10 +47,10 @@ async function* read(gateway: Gateway, service: Service, body: Parameters<Gatewa
         clearTimeout(timer)
         received += chunk.length
         if (received > 2_000_000) throw Error('Connector overflow')
-        yield decoder.decode(chunk, { stream: true })
+        yield { text: decoder.decode(chunk, { stream: true }), settle }
       }
       if (!received) throw Error('No data')
-      yield decoder.decode()
+      yield { text: decoder.decode(), settle }
       return
     } catch (error) {
       if (attempt || received || combined.aborted) throw error
@@ -55,23 +61,29 @@ async function* read(gateway: Gateway, service: Service, body: Parameters<Gatewa
   }
 }
 
-export async function listen(gateway: Gateway, audio: Uint8Array<ArrayBuffer>, type: string, signal: AbortSignal) {
+export async function listen(gateway: Gateway, audio: Uint8Array<ArrayBuffer>, type: string, signal: AbortSignal, reserve: Reserve) {
   let json = ''
-  for await (const chunk of read(gateway, 'deepgram', audio, signal, type)) json += chunk
+  let settle
+  for await (const chunk of read(gateway, 'deepgram', audio, signal, type, reserve)) {
+    json += chunk.text
+    settle = chunk.settle
+  }
+  if (!settle) return null
   const data = JSON.parse(json)
+  settle(data.metadata?.duration)
   const text = data.results.channels[0].alternatives[0]?.transcript ?? ''
   if (typeof text !== 'string') throw Error('Bad transcript')
   return { text: text.trim(), seconds: data.metadata?.duration }
 }
 
 export async function* complete(gateway: Gateway, model: string, messages: Message[], signal: AbortSignal,
-  charge: (cost: number) => void, max_tokens = 3500) {
+  reserve: Reserve, max_tokens = 3500) {
   const body = JSON.stringify({ model, messages, max_tokens, stream: true, stream_options: { include_usage: true },
     reasoning: model === sol ? { effort: 'low' } : { enabled: false } })
   let buffer = ''
   let paid = false
-  for await (const chunk of read(gateway, 'openrouter', body, signal, 'application/json')) {
-    buffer += chunk
+  for await (const { text, settle } of read(gateway, 'openrouter', body, signal, 'application/json', reserve)) {
+    buffer += text
     let end
     while ((end = buffer.indexOf('\n')) >= 0) {
       signal.throwIfAborted()
@@ -86,8 +98,8 @@ export async function* complete(gateway: Gateway, model: string, messages: Messa
       }
       const event = JSON.parse(data)
       const cost = event.usage?.cost
-      if (!paid && Number.isFinite(cost) && cost >= 0) {
-        charge(cost)
+      if (!paid && Number.isFinite(cost) && cost > 0) {
+        settle(cost)
         paid = true
       }
       const choice = event.choices?.[0]

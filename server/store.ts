@@ -33,21 +33,28 @@ export class Store {
 
   model(cheap = false) {
     const day = this.day()
-    const { total, today } = this.db.prepare(`SELECT total(cost) total,
+    const { total, today } = this.db.prepare(`SELECT total(cost) + round((SELECT total(seconds) FROM audio) * 0.0043 * ${dollar} / 60) total,
       total(cost) FILTER (WHERE day=? AND model=?) today FROM calls`).get(day, sol)!
     if (Number(total) >= (day < '2027-01-02' ? 16 : 24) * dollar) return null
     return cheap || Number(today) >= 1.5 * dollar ? haiku : sol
   }
 
-  charge(model: string, cost: number) {
-    this.db.prepare('INSERT INTO calls VALUES(?,?,?)').run(this.day(), model, Math.round(cost * dollar))
+  reserve(model: string) {
+    if (this.model(model === haiku) !== model) return null
+    const estimate = model === sol ? 0.03 : 0.005
+    const { lastInsertRowid } = this.db.prepare('INSERT INTO calls VALUES(?,?,?)')
+      .run(this.day(), model, estimate * dollar)
+    return (cost: number) => {
+      this.db.prepare('UPDATE calls SET cost=? WHERE rowid=?').run(Math.round(cost * dollar), lastInsertRowid)
+    }
   }
 
-  // Reserve the full recording before listening. Settle against Deepgram's duration.
-  recording() {
+  // Low-rate Opus may contain much more than the page's 30 seconds.
+  recording(bytes: number) {
+    const reserve = Math.max(30, bytes / 750)
     const used = this.db.prepare('SELECT total(seconds) used FROM audio').get()!
-    if (Number(used.used) + 30 > 36_000) return null
-    const { lastInsertRowid } = this.db.prepare('INSERT INTO audio VALUES(30)').run()
+    if (!this.model() || Number(used.used) + reserve > 36_000) return null
+    const { lastInsertRowid } = this.db.prepare('INSERT INTO audio VALUES(?)').run(reserve)
     return (seconds: number) => {
       if (Number.isFinite(seconds) && seconds > 0)
         this.db.prepare('UPDATE audio SET seconds=? WHERE rowid=?').run(seconds, lastInsertRowid)
