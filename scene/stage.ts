@@ -1,7 +1,8 @@
 import * as THREE from 'three'
+import { BOARD_RADIUS_CM } from '../rules/parts.ts'
 import { createRoom, randomStream } from './room.ts'
 
-export const BOARD_RADIUS = 30
+export const BOARD_RADIUS = BOARD_RADIUS_CM
 export const CLOTH_Y = -3.25
 export const CLOTH_SINK = .12
 
