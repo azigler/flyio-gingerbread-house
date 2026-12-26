@@ -85,7 +85,6 @@ function roofPipes({ min, max }: THREE.Box3, compactRings?: number) {
 
 type WallEnd = {
   foot: THREE.Vector3
-  outside: THREE.Vector3
   edge: THREE.Vector3
   halfDepth: number
   top: number
@@ -94,30 +93,46 @@ type WallEnd = {
 function wallEnds(piece: Piece, kind: 'gable' | 'wall'): WallEnd[] {
   const rotation = new THREE.Quaternion().fromArray(piece.quat)
   const foot = new THREE.Vector3().fromArray(piece.pos)
-  const outside = new THREE.Vector3(0, 0, 1).applyQuaternion(rotation)
   const top = foot.y + piece.size[1] * (kind === 'gable' ? 4 / 7 : 1)
   return [-1, 1].map(side => {
     const edge = new THREE.Vector3(side, 0, 0).applyQuaternion(rotation)
-    return { foot: foot.clone().addScaledVector(edge, piece.size[0] / 2), outside, edge, top, halfDepth: piece.size[2] / 2 }
+    return { foot: foot.clone().addScaledVector(edge, piece.size[0] / 2), edge, top, halfDepth: piece.size[2] / 2 }
   })
+}
+
+function meetAtCorner(a: WallEnd, b: WallEnd) {
+  if (Math.abs(a.edge.dot(b.edge)) > .1) return false
+  const offset = b.foot.clone().sub(a.foot)
+  // Thick walls can move inward to keep their facade in place. Their biscuit
+  // ends still meet even when their center-line endpoints no longer coincide.
+  const bevelAllowance = .15
+  return Math.abs(offset.dot(a.edge)) <= b.halfDepth + bevelAllowance
+    && Math.abs(offset.dot(b.edge)) <= a.halfDepth + bevelAllowance
+}
+
+function cornerFoot(a: WallEnd, b: WallEnd, radius: number) {
+  // Each end points out of the biscuit. Use that direction to find its
+  // exposed edge even when the neighbouring wall faces the other way.
+  const alongA = Math.min(a.foot.dot(a.edge) + .42 * radius, b.foot.dot(a.edge) + b.halfDepth - .48 * radius)
+  const alongB = Math.min(b.foot.dot(b.edge) + .42 * radius, a.foot.dot(b.edge) + a.halfDepth - .48 * radius)
+  const cosine = a.edge.dot(b.edge)
+  const foot = a.edge.clone().multiplyScalar(alongA - cosine * alongB)
+    .addScaledVector(b.edge, alongB - cosine * alongA)
+    .divideScalar(1 - cosine * cosine)
+  foot.y = Math.max(a.foot.y, b.foot.y)
+  return foot
 }
 
 function wallCorners(ends: WallEnd[], rings: number) {
   const corners: THREE.BufferGeometry[] = []
   for (let i = 0; i < ends.length; i++) {
     const a = ends[i]!
-    const neighbour = ends.findIndex((b, index) => index > i
-      && a.foot.distanceToSquared(b.foot) < .65 ** 2
-      && a.edge.dot(b.outside) > .9 && b.edge.dot(a.outside) > .9)
+    const neighbour = ends.findIndex((b, index) => index > i && meetAtCorner(a, b))
     if (neighbour < 0) continue
     const [b] = ends.splice(neighbour, 1)
     if (!b) continue
-    // Sink one bead into the two biscuit ends. A pair of separate strips
-    // would stand apart as soon as a wide gable meets a narrow side wall.
-    const foot = a.foot.clone().lerp(b.foot, .5)
-      .addScaledVector(a.outside, a.halfDepth * .45)
-      .addScaledVector(b.outside, b.halfDepth * .45)
     const radius = THREE.MathUtils.clamp(.22 + .65 * Math.max(a.halfDepth, b.halfDepth), .54, .95)
+    const foot = cornerFoot(a, b, radius)
     const top = Math.min(a.top, b.top) + .22
     const seed = foot.x * 3.13 + foot.z * 4.71
     corners.push(piped(rail([foot.x, foot.y - .30, foot.z], [foot.x, top, foot.z], seed),

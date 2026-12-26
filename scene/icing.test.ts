@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as THREE from 'three'
+import { openHouse } from '../rules/index.ts'
 import type { Piece } from '../rules/types.ts'
 import { createPiping } from './icing.ts'
 
@@ -39,6 +40,39 @@ test('a wall corner has one continuous bead with its feet in the snow and both w
     const bounds = mesh.geometry.boundingBox!
     assert(bounds.min.y < 0, 'the snow covers the foot')
     assert(bounds.max.y > 12, 'the bead reaches the eave')
+  } finally {
+    piping.dispose()
+    material.dispose()
+  }
+})
+
+test('an accepted thick or reverse-facing side wall shares the same kind of seam', () => {
+  const board = new THREE.Group()
+  const material = new THREE.MeshBasicMaterial()
+  const piping = createPiping(board, material, () => undefined)
+  const mesh = board.children[0] as THREE.Mesh<THREE.BufferGeometry>
+
+  try {
+    for (const [turn, depth] of [[270, 3.9], [90, 1]] as const) {
+      const house = openHouse()
+      house.apply([
+        { op: 'add', id: 'front', part: 'plain wall', on: 'board', at: [0, -8], size: [20, 12, 1] },
+        { op: 'add', id: 'side', part: 'pretzel logs', on: 'board', at: [10, 0], turn, size: [16, 12, depth] },
+      ], 1)
+      const pieces = house.state().pieces
+      assert.equal(pieces.length, 2)
+      const side = pieces.find(piece => piece.id === 'side')
+      assert(side)
+      if (depth > 3) assert(side.pos[0] < 9.35, 'the rules inset the thick wall')
+
+      piping.refresh(new Map(pieces.map(piece => [piece.id, piece])))
+      assert.equal(mesh.visible, true, 'the biscuit footprints meet')
+      const vertices = mesh.geometry.getAttribute('position')
+      assert.equal(vertices.count, 15 * 9, 'one bead')
+      const mid = Array.from({ length: vertices.count }, (_, i) => i).filter(i => Math.abs(vertices.getY(i) - 6) < 1)
+      assert(mid.some(i => vertices.getX(i) < 10 && Math.abs(vertices.getZ(i) - 8) < .5))
+      assert(mid.some(i => vertices.getZ(i) < 8 && Math.abs(vertices.getX(i) - side.pos[0]) < depth / 2))
+    }
   } finally {
     piping.dispose()
     material.dispose()
