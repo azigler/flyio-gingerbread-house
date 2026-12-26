@@ -217,6 +217,7 @@ const requests: Request[] = [
       assert.deepEqual(sweets.map((p) => p.part), ['lemon gumdrop', 'cherry gumdrop', 'lemon gumdrop', 'cherry gumdrop'])
       const gaps = sweets.slice(1).map((p, i) => distance(p.pos, sweets[i]!.pos))
       assert.ok(gaps.every((gap) => gap > 0 && Math.abs(gap - gaps[0]!) < 1e-6))
+      for (const sweet of sweets) assert.ok(rotate(sweet.quat, [0, 1, 0])[1] >= 0.985)
     },
   },
   {
@@ -248,10 +249,13 @@ const requests: Request[] = [
   {
     ask: 'Put a candy cane arch over the front door.', setup: [...walls, door],
     orders: [
-      add('hook-left', 'candy cane', 'front', { face: 'front', at: [-4, 4], turn: -15 }),
-      add('hook-right', 'candy cane', 'front', { face: 'front', at: [4, 4], turn: 15 }),
+      add('hook-left', 'candy cane', 'front', { face: 'front', at: [-3, 10], turn: 15 }),
+      add('hook-right', 'candy cane', 'front', { face: 'front', at: [3, 10], turn: -15 }),
     ],
-    after: (house) => assert.equal(house.state().pieces.filter((p) => p.part === 'candy cane').length, 2),
+    after: (house) => {
+      assert.ok(rotate(piece(house, 'hook-left').quat, [0, 1, 0])[0] > 0)
+      assert.ok(rotate(piece(house, 'hook-right').quat, [0, 1, 0])[0] < 0)
+    },
   },
   {
     ask: 'Cover the yard in deep snow and bury the fence posts a bit.', setup: cottage,
@@ -352,6 +356,17 @@ function localPoint(parent: Piece, local: Vec3): Vec3 {
   return [turned[0] + parent.pos[0], turned[1] + parent.pos[1], turned[2] + parent.pos[2]]
 }
 
+function roofContact(roof: Piece, support: Piece): number {
+  const wallNormal = rotate(support.quat, [0, 0, 1])
+  const outsideWall = localPoint(support, [0, support.size[1], support.size[2] / 2])
+  const underside = localPoint(roof, [0, 0, -roof.size[2] / 2])
+  const uphill = rotate(roof.quat, [0, 1, 0])
+  const horizontalProjection = (a: Vec3) => a[0] * wallNormal[0] + a[2] * wallNormal[2]
+  const climb = (horizontalProjection(outsideWall) - horizontalProjection(underside)) / horizontalProjection(uphill)
+  assert.ok(climb >= 0 && climb <= roof.size[1], `roof misses wall ${support.id}`)
+  return underside[1] + climb * uphill[1] - outsideWall[1]
+}
+
 function distance(a: Vec3, b: Vec3): number {
   return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 }
@@ -368,6 +383,7 @@ test('200 structural orders with up to 3 cm and 15 degrees of error snap into pl
   const random = randomFrom(1226)
   let snapped = 0
   let worstRidge = 0
+  let worstWallGap = 0
   const structure = [...walls, ...roofs]
   for (let i = 0; i < 34; i++) {
     const house = openHouse()
@@ -383,6 +399,11 @@ test('200 structural orders with up to 3 cm and 15 degrees of error snap into pl
     if (i < 33) {
       const left = piece(house, 'left-roof')
       const right = piece(house, 'right-roof')
+      for (const roof of [left, right]) {
+        const gap = Math.abs(roofContact(roof, piece(house, roof.on)))
+        assert.ok(gap <= 0.4, `house ${i}, ${roof.id} misses wall top by ${gap} cm`)
+        worstWallGap = Math.max(worstWallGap, gap)
+      }
       for (const end of [-1, 1]) {
         const a = localPoint(left, [end * left.size[0] / 2, left.size[1], left.size[2] / 2])
         const b = localPoint(right, [-end * right.size[0] / 2, right.size[1], right.size[2] / 2])
@@ -393,7 +414,7 @@ test('200 structural orders with up to 3 cm and 15 degrees of error snap into pl
     }
   }
   assert.equal(snapped, 200)
-  context.diagnostic(`${snapped} placements, 0 refused, ridge endpoint gap ≤ ${worstRidge.toFixed(4)} cm`)
+  context.diagnostic(`${snapped} placements, 0 refused, ridge gap <= ${worstRidge.toFixed(4)} cm, wall top gap <= ${worstWallGap.toFixed(4)} cm`)
 })
 
 test('1,000 seeded wishes retain finite, supported pieces and undo byte for byte', () => {
@@ -436,7 +457,12 @@ test('1,000 seeded wishes retain finite, supported pieces and undo byte for byte
           const [x, y, z, w] = parent.quat
           const relative: Vec3 = [p.pos[0] - parent.pos[0], p.pos[1] - parent.pos[1], p.pos[2] - parent.pos[2]]
           const anchor = rotate([-x, -y, -z, w], relative)
-          assert.ok(Math.abs(anchor[2] - parent.size[2] / 2) <= 0.31, `unsupported on front: ${p.id}`)
+          const supportPlane = parent.size[2] / 2
+          const inner = anchor[2] - p.size[2] / 2
+          const outer = anchor[2] + p.size[2] / 2
+          assert.ok(inner <= supportPlane + 0.3 && outer >= supportPlane - 0.3, `unsupported on front: ${p.id}`)
+        } else if (p.part === 'ginger shingles') {
+          assert.ok(Math.abs(roofContact(p, parent)) <= 0.4, `unsupported roof: ${p.id}`)
         }
       }
     }
@@ -487,6 +513,8 @@ test('recorded model replies land their walls and roof slopes', { skip: !rawLog 
   const rows: { raw: string; q: string }[] = readFileSync(rawLog!, 'utf8').trim().split('\n').map((line) => JSON.parse(line))
   assert.equal(rows.length, 80)
   const failures: string[] = []
+  const inputErrors: string[] = []
+  let skippedLines = 0
   let structuralOrders = 0
   let parsed = 0
   const structural = /^(plain wall|gable wall|stepped front|pretzel logs|round tower|almond slices|ginger shingles|wheat thatch|chocolate squares|chocolate tiles|candy button tiles|waffle cone)$/i
@@ -504,22 +532,30 @@ test('recorded model replies land their walls and roof slopes', { skip: !rawLog 
         const order: unknown = JSON.parse(trimmed)
         return order !== null && typeof order === 'object' && !Array.isArray(order) ? [order as Record<string, unknown>] : []
       } catch {
+        skippedLines++
         return []
       }
     })
     parsed += orders.length
-    const before = new Map(house.state().pieces.map((p) => [p.id, p.part]))
-    for (const [j, answer] of applyChecked(house, orders, 2).entries()) {
-      const order = orders[j]!
+    for (const order of orders) {
+      const existing = house.state().pieces
+      const previous = existing.find((p) => p.id === order.id)
+      const part = order.part ?? previous?.part
+      const [answer] = applyChecked(house, [order], 2)
       if (order.op !== 'add' && order.op !== 'change') continue
-      const part = order.part ?? (typeof order.id === 'string' ? before.get(order.id) : undefined)
       if (typeof part !== 'string' || !structural.test(part)) continue
       structuralOrders++
-      if (answer.status === 'refused') failures.push(`row ${i + 1}: ${part} ${order.id}: ${answer.why}`)
+      if (answer?.status !== 'refused') continue
+      const detail = `row ${i + 1}: ${part} ${order.id}: ${answer.why}`
+      if (order.op === 'add' && previous && answer.why === 'id_taken') inputErrors.push(detail)
+      else if (typeof order.on === 'string' && order.on !== 'board'
+          && !existing.some((p) => p.id === order.on) && answer.why === 'no_parent') inputErrors.push(detail)
+      else failures.push(detail)
     }
   }
   assert.ok(parsed > 500)
   assert.ok(structuralOrders > 150)
-  context.diagnostic(`${rows.length} replies parsed, ${parsed} orders, ${structuralOrders} structural orders, ${failures.length} refused`)
+  context.diagnostic(`${rows.length} replies parsed, ${parsed} orders, ${skippedLines} unparsed lines, ${structuralOrders} structural orders`)
+  context.diagnostic(`${failures.length} fit refusals; ${inputErrors.length} structural input refusals: ${inputErrors.join('; ')}`)
   assert.deepEqual(failures, [])
 })

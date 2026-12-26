@@ -1,5 +1,6 @@
-import { nearest, place, project, RULES, segment } from './geometry.ts'
+import { nearest, place, project, relatedRoofs, RULES, segment } from './geometry.ts'
 import type { Placement } from './geometry.ts'
+import { getPart } from './parts.ts'
 import type {
   Along, Answer, Face, Fields, House, Order, Piece, Refusal, Side, State,
   StopAnswer, Vec2, Why,
@@ -301,10 +302,23 @@ class RulesHouse implements House {
   private change(order: Extract<Order, { op: 'change' }>): Answer {
     const old = this.standing.get(order.id)
     if (!old) return refused('change', 'no_such_id', order.id)
-    const ids = [order.id]
-    const descendants = this.descendants(ids)
     const { op, ...delta } = order
     const entry = { ...old.order, ...delta }
+    const geometryEdited = delta.on !== undefined || delta.face !== undefined || delta.at !== undefined
+      || delta.turn !== undefined || delta.size !== undefined
+    const targetPart = delta.part === undefined ? undefined : getPart(delta.part)
+    const roofSwap = targetPart?.kind === 'roof' && getPart(old.piece.part)?.kind === 'roof'
+    if (!geometryEdited && (delta.part === undefined || roofSwap)) {
+      const piece = { ...old.piece, ...(targetPart === undefined ? {} : { part: targetPart.name }),
+        ...(delta.material === undefined ? {} : { material: delta.material }) }
+      if (!changed(old.piece, piece)) return placed(op, order.id)
+      this.keep(piece, entry)
+      return placed(op, order.id, [piece])
+    }
+
+    const linked = relatedRoofs(old.piece, this.pieces)
+    const ids = [order.id, ...linked]
+    const dependents = [...linked.map(id => this.standing.get(id)!), ...this.descendants(ids)]
     if (delta.on !== undefined && ids.includes(delta.on)) return refused(op, 'no_parent', order.id, delta.on)
     const remaining = new Map(this.pieces)
     for (const id of ids) remaining.delete(id)
@@ -325,7 +339,7 @@ class RulesHouse implements House {
     remaining.set(updated.id, updated)
     const moved: Piece[] = []
     const gone: string[] = []
-    for (const child of descendants) {
+    for (const child of dependents) {
       let anchor = child.order
       let result = place(anchor, remaining, this.disabledRule)
       if ('why' in result && remaining.has(anchor.on)) {
@@ -376,6 +390,7 @@ class RulesHouse implements House {
         const gone = [...this.pieces.keys()]
         this.standing.clear()
         this.pieces.clear()
+        if (gone.length > 0) this.sees = 'front'
         return placed('clear', undefined, [], [], gone)
       }
     }

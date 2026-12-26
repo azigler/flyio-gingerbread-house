@@ -137,3 +137,19 @@ test('known fields are copied and reserved text gets a spoken alternative', () =
   assert.deepEqual(house.state(), before)
   assert.equal(Object.keys(PARTS).length, 48)
 })
+
+test('changing a host can move or remove a child without resizing it', () => {
+  const house = openHouse()
+  const setup = house.apply([
+    add('wall', 'plain wall'),
+    { op: 'add', id: 'window', part: 'sugar window', on: 'wall', face: 'front', at: [0, 1.5], size: [4, 7.5, 1] },
+  ], 1)
+  assert.ok(setup.every(answer => answer.status === 'placed'))
+  const [answer] = house.apply([{ op: 'change', id: 'wall', size: [18, 8.2, 1] }], 2)
+  assert.ok(answer?.status === 'placed')
+  assert.deepEqual(answer.gone, ['window'])
+  assert.equal(answer.moved.length, 0)
+  const undo = house.undo()
+  assert.ok(undo.status === 'placed')
+  assert.deepEqual(undo.pieces.map(piece => [piece.id, piece.size]), [['window', [4, 7.5, 1]]])
+})

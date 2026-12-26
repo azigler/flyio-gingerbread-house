@@ -105,6 +105,7 @@ export interface State {
   v: 1
   /** The wishes in order, so that undo works after a load. */
   wishes: { wish: number; orders: Order[]; seesBefore?: Side }[]
+  /** Placements for drawing. Load reconstructs the house and undo from its wishes. */
   pieces: Piece[]
   /** The side that the person sees now. */
   sees: Side
