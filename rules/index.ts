@@ -304,6 +304,16 @@ class RulesHouse implements House {
     if (drop) {
       for (const candidate of candidates) candidate.at = [candidate.at![0], candidate.at![1] - drop]
     }
+    // Sweets up a gable sit just under the roof that hangs over it: lower the whole row until the most of it fits.
+    if (path.length === 3 && this.disabledRule === undefined && !this.previousFit) {
+      let best = { lower: 0, fit: -1 }
+      for (let lower = 0; lower <= 6 && best.fit < candidates.length; lower += .5) {
+        const fit = candidates.filter(candidate => !('why' in
+          correctPlacement({ ...candidate, at: [candidate.at![0], candidate.at![1] - lower] }, this.pieces, this.disabledRule))).length
+        if (fit > best.fit) best = { lower, fit }
+      }
+      for (const candidate of candidates) candidate.at = [candidate.at![0], candidate.at![1] - best.lower]
+    }
     const adjusted = this.disabledRule === undefined
       ? insetRoofRow(this.previousFit ? candidates : seatStepRow(candidates, this.pieces), this.pieces) : candidates
     const built: Piece[] = []

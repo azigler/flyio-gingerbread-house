@@ -16,6 +16,10 @@ import type { Scene } from './types.ts'
 
 const sides: Side[] = ['front', 'right', 'back', 'left']
 const slotSeconds = .35
+// The parts of one row come down together in about this time, however many they are.
+const rowSeconds = .9
+// After this many parts the visitor sees the front again; a small change keeps the side that it is on.
+const newHouseParts = 12
 const ghostSeconds = .15
 const cameraSeconds = 1.2
 const empty: State = { v: 1, wishes: [], pieces: [], sees: 'front' }
@@ -129,6 +133,8 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   let drag: { id: number; x: number; angle: number; moved: boolean } | undefined
   let onSide: ((side: Side) => void) | undefined
   let shown: Side = 'front'
+  let dropsSinceRest = 0
+  let quietSince = 0
   let rotation = { from: frontAngle, to: frontAngle, at: 0, duration: .48 }
   let bump: { where: THREE.Vector3; at: number; puffed: boolean } | undefined
 
@@ -214,6 +220,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     airborne.set(piece.id, { kind, piece, model, ghost, from, fromSize, fromTurn, at, impact, end, puffed: false })
     if (kind === 'drop') {
       turns.push({ id: piece.id, drop: at, side: piece.side, at: at + .08 })
+      dropsSinceRest++
     }
   }
 
@@ -222,6 +229,11 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
       const next = turns.shift()!
       if (airborne.get(next.id)?.at === next.drop) turn(next.side, next.at)
     }
+    if (drag || queue.length || turns.length || airborne.size) quietSince = time
+    // Santa may stop for breath between two parts, so this waits a moment.
+    if (time - quietSince < 1.2) return
+    if (dropsSinceRest >= newHouseParts) turn('front', time)
+    dropsSinceRest = 0
   }
 
   function updateFlights(time: number) {
@@ -305,13 +317,17 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
         if (landed.delete(id)) contactDirty = frameBoundsDirty = true
       }
       for (const piece of answer.moved) start(piece, when, 'slide')
-      if (showPart) focusPart(showPart, when)
+      if (showPart) {
+        focusPart(showPart, when)
+        dropsSinceRest = -Infinity
+      }
     } })
+    const step = Math.min(slotSeconds, rowSeconds / Math.max(1, answer.pieces.length))
     answer.pieces.forEach((piece, i) => queue.push({
-      at: at + i * slotSeconds,
+      at: at + i * step,
       run(when) { start(piece, when, 'drop') },
     }))
-    nextSlot = at + Math.max(1, answer.pieces.length) * slotSeconds
+    nextSlot = at + Math.max(slotSeconds, answer.pieces.length * step)
     for (const refusal of answer.refused ?? []) refuse(refusal)
   }
 
@@ -320,6 +336,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     queue.length = 0
     nextSlot = clock
     turns.length = 0
+    dropsSinceRest = 0
     powder.clear()
     nudge.visible = false
     bump = undefined
@@ -576,6 +593,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     const { moved } = drag
     drag = undefined
     if (!moved) return
+    dropsSinceRest = -Infinity
     const index = Math.round((frontAngle - orient(clock)) / (Math.PI / 2))
     const side = sides[(index % 4 + 4) % 4]!
     const from = orient(clock)
