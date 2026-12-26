@@ -1,5 +1,6 @@
 // The village: the houses of others in the snow, each with its tag.
 import type { VillageHouse } from '../server/wire.ts'
+import { store } from './store.ts'
 import { make } from './dom.ts'
 import { SANTA } from './lines.ts'
 import { paintHouse } from './paint.ts'
@@ -85,7 +86,7 @@ export async function openVillage(root: HTMLElement, { session, leave, brought }
 export function askNames(session: Session, name: string, done: (house: VillageHouse) => void): void {
   const wrong = make('p', { class: 'wrong', role: 'alert', hidden: true })
   const house = make('input', { name: 'house', maxlength: '40', required: true, value: name, autocomplete: 'off' })
-  const by = make('input', { name: 'by', maxlength: '24', required: true, value: localStorage.getItem('ginger.by') ?? '', autocomplete: 'nickname', enterkeyhint: 'done' })
+  const by = make('input', { name: 'by', maxlength: '24', required: true, value: store.getItem('ginger.by') ?? '', autocomplete: 'nickname', enterkeyhint: 'done' })
   const send = make('button', { type: 'submit', class: 'red-pill' }, SANTA.setOut)
   const form = make(
     'form',
@@ -106,7 +107,7 @@ export function askNames(session: Session, name: string, done: (house: VillageHo
     send.textContent = SANTA.setOutBusy
     try {
       const one = await session.setOut(house.value.trim(), by.value.trim())
-      localStorage.setItem('ginger.by', by.value.trim())
+      store.setItem('ginger.by', by.value.trim())
       slip.close()
       done(one)
     } catch (error) {

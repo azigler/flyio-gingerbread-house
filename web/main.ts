@@ -1,4 +1,5 @@
 // The page. Everything that a person sees first is in index.html; this file wakes it up.
+import { store } from './store.ts'
 import { make, need } from './dom.ts'
 import { Microphone } from './ear.ts'
 import { Hold, type HoldState } from './hold.ts'
@@ -28,7 +29,7 @@ const kitchen = new LateKitchen(
     session.sees = side
   },
 )
-session = new Session({ fetch: (path, init) => fetch(path, init), store: localStorage, kitchen, leaf })
+session = new Session({ fetch: (path, init) => fetch(path, init), store, kitchen, leaf })
 
 // ---- the button
 const ear = new Microphone()
@@ -246,13 +247,13 @@ function leaveVillage(): void {
 toVillage.addEventListener('click', () => void goToVillage())
 
 function keepName(name: string): void {
-  localStorage.setItem('ginger.name', name)
+  store.setItem('ginger.name', name)
 }
 
 leaf.onStop = () => void session.stop()
 leaf.onSetOut = async () => {
   const { askNames } = await import('./village.ts')
-  askNames(session, localStorage.getItem('ginger.name') ?? '', (house) => {
+  askNames(session, store.getItem('ginger.name') ?? '', (house) => {
     keepName(house.name)
     leaf.called(house.name)
     leaf.tell(SANTA.setOutDone(house.name))
@@ -287,7 +288,7 @@ matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', (e) =>
 need('#talkbox').append(make('p', { id: 'space', 'aria-hidden': 'true' }, SANTA.space))
 full()
 if (session.id) {
-  leaf.called(localStorage.getItem('ginger.name') ?? '')
+  leaf.called(store.getItem('ginger.name') ?? '')
   leaf.recall()
   session
     .start()

@@ -1,4 +1,5 @@
 // The leaf: what the person says in ballpoint, what Santa says in print.
+import { store } from './store.ts'
 import { make, need } from './dom.ts'
 import { SANTA, span } from './lines.ts'
 import type { Leaf, Note } from './session.ts'
@@ -57,17 +58,13 @@ export class LeafView implements Leaf {
   private remember(who: Said['who'], text: string): void {
     if (!text) return
     this.said = [...this.said, { who, text }].slice(-KEEP)
-    try {
-      localStorage.setItem('ginger.said', JSON.stringify(this.said))
-    } catch {
-      // Then he forgets.
-    }
+    store.setItem('ginger.said', JSON.stringify(this.said))
   }
 
   /** What was said before the page was closed. */
   recall(): void {
     try {
-      const said = JSON.parse(localStorage.getItem('ginger.said') ?? '[]') as Said[]
+      const said = JSON.parse(store.getItem('ginger.said') ?? '[]') as Said[]
       if (!Array.isArray(said) || !said.length) return
       this.notes.replaceChildren()
       for (const { who, text } of said) this.put(who === 'mine' ? 'mine' : 'santa', make('p', {}, String(text)))
@@ -80,7 +77,7 @@ export class LeafView implements Leaf {
   forget(): void {
     this.said = []
     this.notes.replaceChildren()
-    localStorage.removeItem('ginger.said')
+    store.removeItem('ginger.said')
   }
 
   /** Santa says something by himself. */

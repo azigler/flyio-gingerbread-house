@@ -51,6 +51,10 @@ for (const [name, [width, height, touch]] of Object.entries(sizes)) {
   }
   const rest = () => page.waitForFunction(() => document.querySelector('#aside button')?.textContent?.startsWith('Set it out'), null, { timeout: 60_000 })
 
+  // Walk the whole page with storage denied, including the tour, names and cupboard.
+  if (painted) await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('Denied', 'SecurityError') } })
+  })
   await page.goto(home)
   await page.waitForSelector('[data-kitchen]')
   if (!painted) {
