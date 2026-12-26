@@ -23,6 +23,8 @@ export const CORRECTIONS = {
   thickWall: 3,
   claddingRise: 0.5,
   claddingDepth: 1,
+  collisionMove: 4,
+  boardCollisionParts: ['chimney', 'figure', 'yard', 'sweet', 'lantern'] as readonly string[],
   boardSearchSteps: 24,
   boardFitParts: ['snowy tree', 'pine tree'] as readonly string[],
   wallEdgeParts: ['trim', 'light', 'drip', 'sweet'] as readonly string[],
@@ -1095,7 +1097,9 @@ export function project(order: Placement, pieces: ReadonlyMap<string, Piece>, di
   return 'piece' in candidate ? candidate.piece.pos : undefined
 }
 
-export function place(order: Placement, pieces: ReadonlyMap<string, Piece>, disabledRule?: number): Piece | Failure {
+export function place(
+  order: Placement, pieces: ReadonlyMap<string, Piece>, disabledRule?: number, probe = false,
+): Piece | Failure {
   const candidate = plan(order, pieces, disabledRule)
   if ('why' in candidate) return candidate
   const { piece, part, parent } = candidate
@@ -1123,7 +1127,7 @@ export function place(order: Placement, pieces: ReadonlyMap<string, Piece>, disa
   if (disabledRule !== 2) {
     const other = obstructing(piece, part, parent, pieces, order.slopeMate)
     if (other) {
-      if (disabledRule !== 9) {
+      if (!probe && disabledRule !== 9) {
         const corner = towerCorner(piece, part, other, pieces)
         if (corner) return corner
       }
@@ -1299,7 +1303,11 @@ export function correctPlacement(order: Placement, pieces: ReadonlyMap<string, P
   const result = fitted === order ? exact : tryExact(fitted)
   if (!('why' in result)) return result
 
-  const face = order.face ?? 'front'
+  let face = order.face ?? 'front'
+  // A side wall's exterior is its local front. A model can address it by
+  // the world side instead, which would otherwise select the thin end grain.
+  if (parent && (face === 'left' || face === 'right') && face === parent.side && isPlanarWall(parent)
+      && frameOf(parent, face).width < shape[0] + 2 * RULES[6].edge) face = 'front'
   if (part.family === 'opening' && parent && isWall(parent) && face !== 'top') {
     const frame = frameOf(parent, face)
     const inset = (part.kind === 'door' ? 1 : 2) * RULES[6].edge
@@ -1319,10 +1327,19 @@ export function correctPlacement(order: Placement, pieces: ReadonlyMap<string, P
   if (supported) return supported
   if (!parent && order.on === 'board' && result.why === 'off_board'
       && (part.kind === 'snow' || CORRECTIONS.boardFitParts.includes(part.name) || wallKinds.has(part.kind))) {
-    return tryExact(moveToBoard(fitted, part, pieces))
+    const moved = moveToBoard(fitted, part, pieces)
+    const attempt = tryExact(moved)
+    if (!('why' in attempt)) return attempt
+    if (attempt.why === 'through') {
+      const pos = project(moved, pieces)
+      const retry = pos && nearest(moved, pieces, undefined, { pos, limit: CORRECTIONS.collisionMove })
+      if (retry) return tryExact({ ...moved, ...retry })
+    }
+    return attempt
   }
   if (parent && (fitted.face ?? (part.wallMounted ? 'front' : 'top')) === 'top' && !isSlope(parent)
-      && result.why === 'floating' && !wallKinds.has(part.kind) && !roofKinds.has(part.kind)) {
+      && result.why === 'floating' && partOf(parent)?.kind !== 'gable'
+      && !wallKinds.has(part.kind) && !roofKinds.has(part.kind)) {
     const frame = frameOf(parent, 'top')
     const [x, y] = fitted.at ?? [0, 0]
     const size = pieceDimensions(part, fitted.size)
@@ -1331,6 +1348,15 @@ export function correctPlacement(order: Placement, pieces: ReadonlyMap<string, P
     const halfY = Math.max(0, frame.length / 2 + RULES[3].edgeSlack - radiusOn(footprint, frame.up))
     const corrected = tryExact({ ...fitted, at: [clamp(x, -halfX, halfX), clamp(y, -halfY, halfY)] })
     if (!('why' in corrected)) return corrected
+  }
+  const nearBoard = !parent && order.on === 'board' && CORRECTIONS.boardCollisionParts.includes(part.kind)
+  const nearDecor = parent && isWall(parent) && (fitted.face ?? (part.wallMounted ? 'front' : 'top')) !== 'top'
+    && CORRECTIONS.wallEdgeParts.includes(part.kind)
+  const nearLantern = parent && part.kind === 'lantern'
+  if (result.why === 'through' && (nearBoard || nearDecor || nearLantern)) {
+    const pos = project(fitted, pieces)
+    const retry = pos && nearest(fitted, pieces, undefined, { pos, limit: CORRECTIONS.collisionMove })
+    if (retry) return tryExact({ ...fitted, ...retry })
   }
   return result
 }
@@ -1455,8 +1481,16 @@ export function stripLocations(
   if (lower <= upper) {
     const fitted: Vec2 = [x, clamp(at[1], lower, upper)]
     if (fitted[0] !== at[0] || fitted[1] !== at[1]) variants.push({ ...order, face, at: fitted })
-    if (face !== 'top' && part.kind === 'drip' && fitted[1] >= memberSize[1] + spanY) {
-      variants.push({ ...order, face, at: fitted, hangFromEdge: true })
+    if (face !== 'top') {
+      const hangs = part.kind === 'drip'
+      if (hangs && fitted[1] >= memberSize[1] + spanY) {
+        variants.push({ ...order, face, at: fitted, hangFromEdge: true })
+      }
+      for (const drop of CORRECTIONS.edgeDrop) {
+        const y = fitted[1] - drop
+        if (y < lower) break
+        variants.push({ ...order, face, at: [x, y], ...(hangs && y >= memberSize[1] + spanY ? { hangFromEdge: true } : {}) })
+      }
     }
   }
   return variants
@@ -1470,7 +1504,9 @@ export function nearest(
 ): Patch | undefined {
   const part = getPart(order.part)
   const parent = pieces.get(order.on)
-  const old = place(order, pieces, disabledRule)
+  // Advice only needs directly valid patches. Running a full tower search
+  // inside each probe repeats the same collision checks hundreds of times.
+  const old = place(order, pieces, disabledRule, true)
   if (!part || !('why' in old)
       || old.why === 'wrong_roof' || old.why === 'no_parent' || old.why === 'no_such_part') return undefined
   const face = order.face ?? (parent && part.wallMounted ? 'front' : 'top')
@@ -1520,7 +1556,7 @@ export function nearest(
   let distance = Infinity
   const target = limit?.pos ?? project(order, pieces, disabledRule)
   for (const patch of candidates) {
-    const found = place({ ...order, ...patch }, pieces, disabledRule)
+    const found = place({ ...order, ...patch }, pieces, disabledRule, true)
     if ('why' in found) continue
     const delta = target ? length(sub(found.pos, target)) : 0
     if ((!limit || delta <= limit.limit + EPS) && delta < distance) {
