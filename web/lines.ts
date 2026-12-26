@@ -1,5 +1,5 @@
 // Every word on the page is Santa's. The lines marked with a number are from the ten that Zig approved, word for word.
-// The others are written in the same voice and wait for an editor.
+// The others are written in the same voice; another model edited them on December 26.
 
 export const SANTA = {
   // on the leaf
@@ -11,19 +11,19 @@ export const SANTA = {
   broughtTitle: 'A house from the village',
   yoursUnder: (pieces: number) =>
     pieces === 1 ? 'That’s one piece, and the icing’s still wet.' : `That’s ${pieces} pieces, and the icing’s still wet.`,
-  landing: (part: string) => `Coming down now: ${part}`,
+  landing: (part: string) => `Here comes the next bit: ${part}`,
   thinking: 'Hold on, I’m just finding my glasses.',
   waiting: 'I heard you! Let me finish this bit first.',
   justSound: 'Let me see if I got all that.',
-  slept: (span: string) => `You caught me dozing by the oven there. I’d been out for ${span}.`,
+  slept: (span: string) => `You caught me dozing by the oven there! I’d nodded off for ${span}.`,
 
   // the button
   hold: 'Hold this and tell Santa', // approved
-  asking: 'Your browser wants a word first',
-  ready: 'Now hold it and talk to me',
+  asking: 'Your browser has a question for you',
+  ready: 'Now hold this and talk to me',
   hearing: 'I’m listening! Let go to send',
   closing: 'Got it, thank you!',
-  help: 'Hold the space bar down while you talk and let go when you’re done. If you’d sooner use the Enter key, press it once to begin and once more to send.',
+  help: 'You can hold the space bar while you talk, and let go when you’re done. Or press Enter to start and press it again when you’re done.',
   space: 'The space bar works just as well.',
   closed: 'The flour’s all gone',
   stop: 'That’s plenty for now, Santa',
@@ -34,14 +34,14 @@ export const SANTA = {
 
   // hints
   micReady: 'Wonderful, now I can hear you. Hold the button down again and tell me all about it.',
-  micNone: 'I can’t hear a thing from here, so I think your browser is keeping the microphone to itself. That’s all right! Write it down for me and I’ll read it by the fire.',
+  micNone: 'I don’t think your browser is letting me use the microphone. You can write to me instead, and I’ll read it by the fire.',
   tap: 'Oh, that was quick! Keep the button held down while you talk, and let go when you’ve finished.',
 
   // trouble
   deaf: 'Oh dear, I didn’t catch all of that. One of the elves has the big mixer going and it’s awfully loud in here. Would you hold the button down and tell me again, a little closer this time?', // 7
   broke: 'My oven’s gone cold on me, and I’m sorry about that. Your house is safe right where you left it. Let me get the fire going again, and then ask me one more time.', // 8
   flour: 'Well, you’ve all kept me so busy that we’ve gone through every last bag of flour at the North Pole! I can’t bake any new houses for now, but the lights are still on in the village and you’re welcome to wander around as long as you like.', // 9
-  noPicture: 'Your browser won’t show me the kitchen table, I’m afraid. You can still tell me what to build, and I’ll set it out in the village for you to see.',
+  noPicture: 'I’m afraid your browser can’t show you my kitchen table. Tell me what to bake anyway, and I’ll set it out in the village for you to see.',
 
   // the tour
   tour: [
@@ -81,7 +81,7 @@ export const SANTA = {
     'Surprise me, Santa!',
   ],
   howTitle: 'How I do it',
-  how: 'I’m an agent, and I live on one little Sprite at Fly.io. I hear you through the Deepgram connector and I think through the OpenRouter connector. I check every piece against the rules of gingerbread before it goes on the board, and when one won’t stand up I try it another way. There isn’t a single key in my kitchen, because the connectors look after those. We drew our plans before December 26, and every line of the code was written from that morning on.',
+  how: 'I’m an agent, and my kitchen runs on one little Sprite at Fly.io. The Deepgram connector helps me hear you, and the OpenRouter connector helps me think. Those connectors mind the keys for me, so I don’t keep any in the kitchen. I check each piece against the rules of gingerbread before it goes on the board, and if it won’t stand up I try it another way. We drew up our plans before December 26, but we didn’t write a line of code until that morning.',
 
   // the village
   toVillage: 'The village',
@@ -109,7 +109,7 @@ export const SANTA = {
   setOutBusy: 'I’m putting my coat on',
   setOutDone: (name: string) => `I’ve set ${name} out in the snow and lit the lamp beside it. It looks right at home there.`,
   newBoard: 'Start on a fresh board',
-  fresh: 'A nice clean board! I’ve put the other one up in the cupboard for you. What are we building this time?',
+  fresh: 'I’ve put your other house up in the cupboard and brought out a nice clean board. What are we building this time?',
 } as const
 
 export function span(seconds: number): string {
