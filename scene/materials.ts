@@ -23,11 +23,11 @@ function map(ctx: CanvasRenderingContext2D, colorSpace: THREE.ColorSpace) {
 function pores() {
   const rng = randomStream(7286)
   return Array.from({ length: 1100 }, (_, i) => {
-    const bubble = i < 24
+    const bubble = i < 38
     return {
       x: rng() * crumbSize, y: rng() * crumbSize, angle: rng() * Math.PI,
-      radius: bubble ? 1.55 + 2.30 * rng() : .33 + 1.28 * rng() ** 2,
-      weight: .32 + .56 * rng(),
+      radius: bubble ? 2.1 + 2.8 * rng() : .48 + 1.45 * rng() ** 2,
+      weight: .39 + .57 * rng(),
       bubble,
     }
   })
@@ -115,13 +115,14 @@ function biscuit(geometry: THREE.BufferGeometry, crumbs: ReturnType<typeof pores
     for (let x = 0; x < crumbSize; x++) {
       const texel = y * crumbSize + x
       const d = distance[texel]!
-      const toast = Math.exp(-d / 18) + .33 * Math.exp(-d / 3)
-      const mottling = 5 * Math.sin(x * .067 + y * .046) * Math.cos(y * .09 - x * .079)
-        + 3 * Math.sin(x * .19 + y * .121) + 10 * (rng() - .5)
+      const toast = Math.exp(-d / 21) + .28 * Math.exp(-d / 4)
+      const mottling = 13 * Math.sin(x * .043 + y * .051) * Math.cos(y * .062 - x * .079)
+        + 8 * Math.cos(x * .096 - y * .124) * Math.sin(y * .055 + x * .074)
+        + 4 * Math.sin(x * .25 + y * .18) + 15 * (rng() - .5)
       const i = texel * 4
-      color.data[i] = 191 - 53 * toast + mottling
-      color.data[i + 1] = 111 - 49 * toast + .74 * mottling
-      color.data[i + 2] = 61 - 29 * toast + .53 * mottling
+      color.data[i] = 198 - 65 * toast + mottling
+      color.data[i + 1] = 117 - 57 * toast + .88 * mottling
+      color.data[i + 2] = 65 - 35 * toast + .65 * mottling
       color.data[i + 3] = 255
     }
   }
@@ -167,7 +168,7 @@ export function finishPastry(base: ReturnType<typeof createParts>) {
     if (bakedWalls.has(name)) {
       const crust = frontUV(body.geometry)
       const color = biscuit(crust, crumbs)
-      const crumb = new THREE.MeshStandardMaterial({ map: color, bumpMap: bump, bumpScale: .22, roughness: .87 })
+      const crumb = new THREE.MeshStandardMaterial({ map: color, bumpMap: bump, bumpScale: .32, roughness: .87 })
       meshes = [{ geometry: crust, material: crumb }, ...definition.slice(1)]
       geometry.add(crust)
       materials.add(crumb)
