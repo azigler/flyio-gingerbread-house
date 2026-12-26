@@ -57,6 +57,21 @@ for (const [name, [width, height, touch]] of Object.entries(sizes)) {
   })
   await page.goto(home)
   await page.waitForSelector('[data-kitchen]')
+  await page.evaluate(() => {
+    const read: string[] = []
+    Object.assign(window, { read })
+    new MutationObserver(() => {
+      const text = document.querySelector('#announce')?.textContent
+      if (text) read.push(text)
+    }).observe(document.querySelector('#announce')!, { childList: true })
+  })
+  const checkSpeech = async () => {
+    await page.waitForFunction(() => (window as unknown as { read: string[] }).read.join(' ').includes('Shall I build you a tower for it?'))
+    const spoken = await page.evaluate(() => (window as unknown as { read: string[] }).read.join(' '))
+    const mine = await page.textContent('#notes .mine p')
+    const santa = (await page.locator('#notes .santa:last-child p').allTextContents()).join(' ')
+    assert.equal(spoken.replace(/\s+/g, ' '), `You said: ${mine} ${santa}`.replace(/\s+/g, ' '))
+  }
   if (!painted) {
   await page.waitForTimeout(900)
   await inView('#talk')
@@ -82,7 +97,7 @@ for (const [name, [width, height, touch]] of Object.entries(sizes)) {
     await page.locator('#talk').dispatchEvent('pointerup', { button: 0, pointerId: 1 })
     await page.waitForTimeout(150)
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'words')
-    assert.match(await page.textContent('#notes li:last-child'), /Write it down for me/)
+    assert.match(await page.textContent('#notes li:last-child'), /You can write to me instead/)
     await inView('#words')
     await shot('4-no-microphone')
     if (name === 'phone') {
@@ -101,7 +116,7 @@ for (const [name, [width, height, touch]] of Object.entries(sizes)) {
   await page.waitForTimeout(1200)
   if ((await page.getAttribute('#talk', 'data-state')) !== 'hearing') {
     // A slow machine: the microphone took so long that the page thinks there was a question. Then the next hold talks.
-    assert.match(await page.textContent('#talk-says'), /Now hold it/)
+    assert.match(await page.textContent('#talk-says'), /Now hold this/)
     await page.mouse.up()
     await page.mouse.down()
     await page.waitForTimeout(1200)
@@ -132,6 +147,7 @@ for (const [name, [width, height, touch]] of Object.entries(sizes)) {
   await inView('#notes li:last-child')
   await inView('#talk')
   await shot('7-house')
+  await checkSpeech()
 
   if (name === 'phone') {
   // The graphics card loses its memory.
@@ -147,20 +163,11 @@ for (const [name, [width, height, touch]] of Object.entries(sizes)) {
   }
   } else {
   await page.click('#tour .link')
-  await page.evaluate(() => {
-    const read: string[] = []
-    Object.assign(window, { read })
-    new MutationObserver(() => {
-      const text = document.querySelector('#announce')?.textContent
-      if (text) read.push(text)
-    }).observe(document.querySelector('#announce')!, { childList: true })
-  })
   await page.fill('#words', 'I want a crooked cottage for two mice')
   await page.press('#words', 'Enter')
   await rest()
   await page.waitForTimeout(100)
-  const read = (await page.evaluate(() => (window as unknown as { read: string[] }).read)) as string[]
-  assert.equal(read.filter((t) => t.includes('crooked cottage for two mice')).length, 1, `Santa's words are read out once: ${JSON.stringify(read)}`)
+  await checkSpeech()
   await page.click('#cover')
   await page.waitForTimeout(700)
   await page.click('.part >> text=long drips')

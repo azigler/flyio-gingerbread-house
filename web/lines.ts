@@ -12,6 +12,7 @@ export const SANTA = {
   yoursUnder: (pieces: number) =>
     pieces === 1 ? 'That’s one piece, and the icing’s still wet.' : `That’s ${pieces} pieces, and the icing’s still wet.`,
   landing: (part: string) => `Here comes the next bit: ${part}`,
+  youSaid: (words: string) => `You said: ${words}`,
   thinking: 'Hold on, I’m just finding my glasses.',
   waiting: 'I heard you! Let me finish this bit first.',
   justSound: 'Let me see if I got all that.',

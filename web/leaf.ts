@@ -25,6 +25,7 @@ export class LeafView implements Leaf {
   private readonly title = need<HTMLElement>('#title h2')
   private readonly under = need<HTMLElement>('#title p')
   private said: Said[] = []
+  private pending: string[] = []
   private pieces = 0
   private busy = false
   private name = ''
@@ -36,9 +37,12 @@ export class LeafView implements Leaf {
 
   /** Said once to a screen reader. */
   announce(text: string): void {
+    this.pending.push(text)
+    if (this.pending.length > 1) return
     this.announcer.textContent = ''
     requestAnimationFrame(() => {
-      this.announcer.textContent = text
+      this.announcer.textContent = this.pending.join(' ')
+      this.pending = []
     })
   }
 
@@ -101,6 +105,7 @@ export class LeafView implements Leaf {
     if (words !== undefined) this.remember('mine', words)
     let santa: HTMLLIElement | null = null
     let line: HTMLParagraphElement | null = null
+    let heard = false
     let unread = ''
     let all = ''
     const waiting = () => {
@@ -123,7 +128,10 @@ export class LeafView implements Leaf {
     this.flush = flush
     return {
       heard: (text) => {
-        if (words !== undefined || !text.trim()) return
+        if (!text.trim() || heard) return
+        heard = true
+        this.announce(SANTA.youSaid(words ?? text))
+        if (words !== undefined) return
         mine.replaceChildren(make('p', {}, text))
         this.remember('mine', text)
         this.down()
