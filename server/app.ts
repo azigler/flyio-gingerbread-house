@@ -28,7 +28,7 @@ export function addressOf(ip: string) {
   if (isIP(ip) !== 6) return ip
   const normal = new URL('http://[' + ip + ']').hostname.slice(1, -1)
   if (normal.startsWith('::ffff:')) {
-    const value = parseInt(normal.slice(7).replace(':', ''), 16)
+    const value = normal.split(':').slice(-2).reduce((n, word) => n * 65536 + parseInt(word, 16), 0)
     return [24, 16, 8, 0].map(n => (value >>> n) & 255).join('.')
   }
   const [head, tail] = normal.split('::')
@@ -139,7 +139,7 @@ export function bakery(store: Store, gateway: Gateway, wake = (): number | undef
     if (!audio && typeof body.text !== 'string') return trouble('bad_request')
     if (!audio && [...body.text].length > 500) return trouble('too_long')
     if (!store.admit(address, 'turn')) return trouble('too_many')
-    const wish: Wish = audio ? { audio: bytes, type, sees } : { text: body.text, sees }
+    const wish: Wish = audio && bytes.length ? { audio: bytes, type, sees } : { text: body.text ?? '', sees }
     const controller = new AbortController()
     const signal = AbortSignal.any([req.signal, controller.signal])
     const encoder = new TextEncoder()

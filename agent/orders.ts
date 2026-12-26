@@ -6,17 +6,34 @@ export function unsafe(text: string) {
 }
 
 // The kitchen decides geometry. Keep unrelated model output off the wire and out of saved wishes.
-function order(line: string): Order {
-  const o = JSON.parse(line)
-  const fields = ['part', 'on', 'face', 'at', 'turn', 'size', 'material', 'text']
-  const allowed = new Map([
+const fields = ['part', 'on', 'face', 'at', 'turn', 'size', 'material', 'text']
+const keys = new Map([
     ['undo', []], ['clear', []], ['show', ['id']], ['remove', ['id']],
     ['add', ['id', ...fields]], ['change', ['id', ...fields]],
     ['row', ['id', 'part', 'on', 'face', 'size', 'material', 'turn', 'along', 'count', 'gap']],
-  ]).get(o?.op)
+  ])
+function vector(value: unknown, length: number) {
+  return Array.isArray(value) && value.length === length && value.every(Number.isFinite)
+}
+function word(value: unknown) {
+  return typeof value === 'string' && value.length > 0 && value.length <= 64 && !unsafe(value) && !/[\r\n]/.test(value)
+}
+function order(line: string): Order {
+  const o = JSON.parse(line)
+  const allowed = keys.get(o?.op)
   if (!allowed || Object.keys(o).some(key => key !== 'op' && !allowed.includes(key))
     || (allowed.includes('id') && (typeof o.id !== 'string' || !id.test(o.id)))
     || (o.on !== undefined && (typeof o.on !== 'string' || !id.test(o.on)))
+    || (o.at !== undefined && !vector(o.at, 2))
+    || (o.size !== undefined && !Number.isFinite(o.size) && !vector(o.size, 3))
+    || (o.turn !== undefined && !Number.isFinite(o.turn))
+    || (o.face !== undefined && !['front', 'back', 'left', 'right', 'top'].includes(o.face))
+    || (o.material !== undefined && !word(o.material))
+    || (o.text !== undefined && (!word(o.text) || [...o.text].length > 24))
+    || (o.part !== undefined && !word(o.part) && !(o.op === 'row' && Array.isArray(o.part) && o.part.length && o.part.every(word)))
+    || (o.op === 'row' && (
+      !(['ridge', 'eave', 'edge'].includes(o.along) || (Array.isArray(o.along) && o.along.length === 2 && o.along.every((p: unknown) => vector(p, 2))))
+      || (o.count === undefined ? !(Number.isFinite(o.gap) && o.gap > 0) : !(Number.isSafeInteger(o.count) && o.count > 0))))
     || (['add', 'row'].includes(o.op) && (!o.on || !o.part))) throw Error('Bad order')
   return o
 }
@@ -28,13 +45,16 @@ export async function readOrders(stream: AsyncIterable<string>, speak: (s: strin
   function parse(line: string) {
     if (!line || broken) return
     if (!orders) {
-      if (line === '---' && spoken) { orders = true; return }
+      if (line === '---' && spoken) {
+        orders = true
+        speak(spoken)
+        return
+      }
       if (spoken || line.length > 600 || unsafe(line) || !/[\p{L}]/u.test(line) || /^[{[\-*#]/.test(line)) {
         broken = true
         return
       }
       spoken = line
-      speak(line)
     } else {
       if (repair && line === '---' && !count) return
       if (++count > 40) { broken = true; return }
