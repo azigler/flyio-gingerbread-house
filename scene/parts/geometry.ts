@@ -45,7 +45,7 @@ export function rounded(x: number, y: number, width: number, height: number, rad
   return shape
 }
 
-function arched(width: number, low: number, high: number) {
+export function arched(width: number, low: number, high: number) {
   const left = -width / 2
   const right = width / 2
   const shoulder = high - (high - low) * 0.27

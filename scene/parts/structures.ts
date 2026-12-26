@@ -33,7 +33,7 @@ function triangles(points: Point[]) {
 }
 
 function ridgeTile(x: number, y: number, width: number, height: number, base: number, top: number, color: string) {
-  const ring = (inset: number, z: number): Point[] => [
+  const ring = (inset: number, z: number): [Point, Point, Point, Point] => [
     [x - width / 2 + inset, y - height / 2 + inset, z],
     [x + width / 2 - inset, y - height / 2 + inset, z],
     [x + width / 2 - inset, y + height / 2 - inset, z],
@@ -44,7 +44,7 @@ function ridgeTile(x: number, y: number, width: number, height: number, base: nu
   const points = [upper[0], upper[1], upper[2], upper[0], upper[2], upper[3]]
   for (let side = 0; side < lower.length; side++) {
     const next = (side + 1) % lower.length
-    points.push(lower[side], lower[next], upper[next], lower[side], upper[next], upper[side])
+    points.push(lower[side]!, lower[next]!, upper[next]!, lower[side]!, upper[next]!, upper[side]!)
   }
   return pigmented(triangles(points), color, 0.06)
 }
@@ -93,7 +93,7 @@ export function applyGroup1({ register, icing, candy, pane }: PartTools) {
     for (let column = 0; column < 4; column++) {
       const color = cocoa[(row * 2 + column * 3) % cocoa.length]
       chocolate.push(ridgeTile((column - 1.5) * 0.25, (row + 0.5) * 0.25, 0.226, 0.228,
-        0.19, 0.44 + 0.02 * ((row + column) % 2), color))
+        0.19, 0.44 + 0.02 * ((row + column) % 2), color ?? cocoa[0]!))
     }
   }
   register('chocolate squares', { geometry: merged(chocolate), material: candy })

@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { getPart, PARTS } from '../rules/parts.ts'
 import type { PartGroup } from '../rules/parts.ts'
 import { snowman } from './parts/figures.ts'
-import { blob, merged, outline, pigmented, piping, plate, rounded } from './parts/geometry.ts'
+import { arched, blob, merged, outline, pigmented, piping, plate, rounded } from './parts/geometry.ts'
 import type { PartMesh, PartTools, Pigment } from './parts/geometry.ts'
 import { group1Lights } from './parts/lights.ts'
 import { applyGroup1 as group1Structures } from './parts/structures.ts'
@@ -59,7 +59,7 @@ function pastryTextures() {
       context.fillRect(x - radius, y - radius, radius * 2, radius * 2)
     }
     for (let i = 0; i < 3800; i++) {
-      const radius = 0.22 + Math.pow(next(), 4) * 1.55
+      const radius = 0.22 + next() ** 4 * 1.55
       const x = next() * 256
       const y = next() * 256
       context.fillStyle = i % 3 ? '#5532224e' : '#fff2d99a'
@@ -253,7 +253,7 @@ export function createParts() {
         .translate(Math.sin(angle) * (radius - 0.001), y, Math.cos(angle) * (radius - 0.001)),
       grain % 3 ? '#ffe6cd' : top, 0.12))
     }
-    register(name + ' gumdrop',
+    register(`${name} gumdrop`,
       {
         geometry: merged([pigmented(body, (_x, y) => y < 0.145 ? bottom : y > 0.83 ? top : middle, 0.08), ...sugar]),
         material: candy,
@@ -356,7 +356,7 @@ export function createParts() {
     ['icicle drip', 'long drips'],
     ['gumdrop', 'cherry gumdrop'],
   ])
-  for (const [name] of drops) aliases.set('gumdrop ' + name, name + ' gumdrop')
+  for (const [name] of drops) aliases.set(`gumdrop ${name}`, `${name} gumdrop`)
   const sweets = new Map<string, readonly PartMesh[]>()
   function neutralSweet(part?: string): readonly PartMesh[] {
     const entry = part ? PARTS[part] : undefined
