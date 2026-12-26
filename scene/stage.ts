@@ -128,7 +128,7 @@ export function createStage() {
       const aim = THREE.MathUtils.lerp(16.5, 23, tallPane) - 2.5 * desk - 2.8 * shortPane
       return { desk, empty: { aim, distance } }
     },
-    frame({ aim, distance }: CameraPose, aspect: number, physicalHeight: number) {
+    frame({ aim, distance }: CameraPose, aspect: number, physicalHeight: number, emptyDistance: number) {
       camera.position.set(0, aim + distance * cameraElevation.sine, distance * cameraElevation.cosine)
       const far = Math.max(250, distance + 250)
       if (camera.aspect !== aspect || camera.far !== far) {
@@ -139,7 +139,8 @@ export function createStage() {
       camera.lookAt(0, aim, 0)
       camera.updateMatrixWorld()
       backEdge.set(0, CLOTH_Y, -51.5).project(camera)
-      room.resize((1 - backEdge.y) / 2, physicalHeight, aspect)
+      const near = THREE.MathUtils.smoothstep(1 - distance / emptyDistance, .10, .45)
+      room.resize((1 - backEdge.y) / 2, physicalHeight, aspect, 1 + .18 * near)
     },
     update(time: number) {
       room.update(time)

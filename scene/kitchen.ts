@@ -364,7 +364,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     pose.distance = Math.max(pose.distance, landedFit?.safeDistance(pose.aim) ?? 0)
     if (framed && Math.abs(pose.aim - framed.aim) < 1e-5 && Math.abs(pose.distance - framed.distance) < 1e-5) return
     framed = pose
-    stage.frame(pose, aspect, canvas.height)
+    stage.frame(pose, aspect, canvas.height, emptyPose.distance)
   }
 
   function resize() {

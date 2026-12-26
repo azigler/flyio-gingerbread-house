@@ -296,7 +296,7 @@ function paintFire() {
   return ctx
 }
 
-function createGarlandLights(band: { value: number }, time: { value: number }, aspect: { value: number }) {
+function createGarlandLights(band: { value: number }, time: { value: number }, aspect: { value: number }, spread: { value: number }) {
   const rng = randomStream(1771)
   const centers: number[] = []
   const corners: number[] = []
@@ -325,17 +325,17 @@ function createGarlandLights(band: { value: number }, time: { value: number }, a
   geometry.setIndex(indices)
   const material = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, toneMapped: false,
-    uniforms: { band, time, aspect },
+    uniforms: { band, time, aspect, spread },
     vertexShader: /* glsl */ `
       attribute vec2 corner, signal;
-      uniform float band, time, aspect;
+      uniform float band, time, aspect, spread;
       varying vec2 disc;
       varying float brightness, candle;
       void main() {
         disc = corner;
         candle = signal.y;
         brightness = signal.x < 0. ? 1. : .91 + .09 * sin(time * 1.32 + signal.x);
-        vec2 center = vec2(position.x, 1. - band + band * position.y);
+        vec2 center = vec2(.5 + (position.x - .5) * spread, 1. - band + band * position.y);
         vec2 radius = position.z * vec2(1., aspect * mix(1., 1.35, candle));
         gl_Position = vec4(2. * (center + corner * radius) - 1., .99998, 1.);
       }
@@ -367,10 +367,11 @@ export function createRoom() {
   const time = { value: 0 }
   const heat = { value: 1 }
   const aspect = { value: .6 }
+  const spread = { value: 1 }
   const geometry = new THREE.PlaneGeometry(2, 2)
   const material = new THREE.ShaderMaterial({
     depthWrite: false, depthTest: false, toneMapped: false,
-    uniforms: { ambient: { value: ambient }, fire: { value: fire }, band, time, heat },
+    uniforms: { ambient: { value: ambient }, fire: { value: fire }, band, time, heat, spread },
     vertexShader: /* glsl */ `
       varying vec2 tex;
       void main() { tex = uv; gl_Position = vec4(position.xy, .9999, 1.); }
@@ -379,9 +380,9 @@ export function createRoom() {
       varying vec2 tex;
       uniform sampler2D ambient;
       uniform sampler2D fire;
-      uniform float time, band, heat;
+      uniform float time, band, heat, spread;
       void main() {
-        vec2 p = vec2(tex.x, clamp((tex.y + band - 1.) / band, .0, 1.));
+        vec2 p = vec2(.5 + (tex.x - .5) / spread, clamp((tex.y + band - 1.) / band, .0, 1.));
         vec3 base = texture2D(ambient, p).rgb;
         float sway = .016 * sin(time*2.8+p.y*24.) + .006 * sin(time*4.1-p.y*13.);
         float lift = .014 * sin(time*2.1+p.x*10.);
@@ -396,7 +397,7 @@ export function createRoom() {
   const room = new THREE.Mesh(geometry, material)
   room.frustumCulled = false
   room.renderOrder = -10
-  const garland = createGarlandLights(band, time, aspect)
+  const garland = createGarlandLights(band, time, aspect, spread)
   room.add(garland.lights)
 
   const rng = randomStream(5916)
@@ -407,9 +408,9 @@ export function createRoom() {
   const pixels = { value: 400 }
   const flakeMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, toneMapped: false,
-    uniforms: { band, time, pixels },
+    uniforms: { band, time, pixels, spread },
     vertexShader: /* glsl */ `
-      uniform float band, time, pixels;
+      uniform float band, time, pixels, spread;
       varying float alpha;
       void main() {
         float age = fract(position.y + time / mix(11.5,22.,position.z));
@@ -418,7 +419,7 @@ export function createRoom() {
         float y = mix(.90,.377,fall);
         float bars = smoothstep(.008,.014,abs(x-.750)) * smoothstep(.011,.022,abs(y-.652));
         alpha = bars * smoothstep(0.,.045,age) * (1.-smoothstep(.88,.997,age)) * mix(.28,.74,position.z);
-        gl_Position = vec4(x*2.-1., (1.-band+band*y)*2.-1., .999, 1.);
+        gl_Position = vec4((x*2.-1.)*spread, (1.-band+band*y)*2.-1., .999, 1.);
         gl_PointSize = max(1.3, pixels * mix(.0023,.006,position.z));
       }
     `,
@@ -441,8 +442,10 @@ export function createRoom() {
       time.value = seconds
       heat.value = 1 + .08 * Math.sin(seconds * 2.8) + .035 * Math.sin(seconds * 4.1)
     },
-    resize(horizon: number, physicalHeight: number, viewportAspect: number) {
-      band.value = horizon / .89
+    resize(horizon: number, physicalHeight: number, viewportAspect: number, roomSpread: number) {
+      // At close range, keep the hearth and the window to either side of the house.
+      band.value = Math.max(.16, horizon / .89)
+      spread.value = roomSpread
       pixels.value = physicalHeight * band.value
       aspect.value = viewportAspect
     },
