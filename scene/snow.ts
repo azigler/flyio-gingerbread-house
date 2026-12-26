@@ -163,6 +163,45 @@ function spill(ctx: CanvasRenderingContext2D, pieces: Piece[]) {
   }
 }
 
+// Snow catches the wide penumbra from the room's key. The box-filtered
+// comparison taps use its existing depth map, with no additional shadow pass.
+// Other receivers keep Three's tighter filter for the details on the biscuit.
+function softenSnowShadows(material: THREE.MeshStandardMaterial) {
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <shadowmap_pars_fragment>', `
+      #if defined(USE_SHADOWMAP) && defined(SHADOWMAP_TYPE_PCF)
+        #define getShadow standardKeyShadow
+      #endif
+      #include <shadowmap_pars_fragment>
+      #if defined(USE_SHADOWMAP) && defined(SHADOWMAP_TYPE_PCF)
+        #undef getShadow
+        float getShadow(sampler2DShadow depthMap, vec2 mapSize, float strength,
+          float bias, float radius, vec4 projected) {
+          vec3 coord = projected.xyz / projected.w;
+          #ifdef USE_REVERSED_DEPTH_BUFFER
+            coord.z -= bias;
+          #else
+            coord.z += bias;
+          #endif
+          if (any(lessThan(coord.xy, vec2(0.0))) ||
+              any(greaterThan(coord.xy, vec2(1.0))) || coord.z > 1.0) return 1.0;
+          vec2 stepSize = radius * 2.8 / mapSize;
+          float sum = 0.0;
+          for (int row = 0; row < 4; row++) {
+            for (int col = 0; col < 4; col++) {
+              vec2 cell = vec2(float(col), float(row)) - 1.5;
+              vec2 offset = mat2(.96, .28, -.28, .96) * cell;
+              vec2 weight = vec2(1.0) - abs(cell) * .35;
+              sum += texture(depthMap, vec3(coord.xy + offset * stepSize, coord.z)) * weight.x * weight.y;
+            }
+          }
+          return mix(1.0, sum / 6.76, strength);
+        }
+      #endif
+    `)
+  }
+}
+
 /** A board-local cover. The snow deforms around pieces at their rule-given heights. */
 export function createSnow(board: THREE.Group, materialTint: (name?: string) => string) {
   const { geometry, positions, base, edgeWeight, extendRim } = surface()
@@ -176,6 +215,7 @@ export function createSnow(board: THREE.Group, materialTint: (name?: string) => 
     color: '#f1f4fa', vertexColors: true, bumpMap: grain, bumpScale: .11, roughnessMap: grain, roughness: .95,
     emissive: 0xffffff, emissiveMap: light.map, emissiveIntensity: .56,
   })
+  softenSnowShadows(material)
   const mesh = new THREE.Mesh(geometry, material)
   mesh.receiveShadow = true
   board.add(mesh)
