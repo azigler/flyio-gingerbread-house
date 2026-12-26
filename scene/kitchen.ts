@@ -626,6 +626,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     sugar.frustumCulled = false
     warmSet.add(sugar)
     stage.board.add(warmSet)
+    frameCamera(clock)
     if (renderer.extensions.has('KHR_parallel_shader_compile')) {
       await renderer.compileAsync(stage.world, stage.camera)
     } else {
