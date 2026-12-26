@@ -8,6 +8,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createServer } from 'vite'
+import { SANTA } from '../web/lines.ts'
 
 const from = process.env.PLAYWRIGHT
 const to = process.argv[2]
@@ -220,10 +221,10 @@ for (const [name, [width, height, touch]] of Object.entries(sizes)) {
   const back = page.getByRole('button', { name: 'Bring back the house I had before' })
   assert.ok(await back.isVisible())
   await page.getByRole('button', { name: 'Start on a fresh board' }).click()
-  await page.getByText('I’ve put your other house', { exact: false }).waitFor()
+  await page.locator('#notes').getByText(SANTA.fresh).waitFor()
   assert.ok(await back.isVisible())
   await back.click()
-  await page.getByText('There we are, I had it in the cupboard', { exact: false }).waitFor()
+  await page.locator('#notes').getByText(SANTA.isBack).waitFor()
   await rest()
 
   // The second finger cannot release the first one.
