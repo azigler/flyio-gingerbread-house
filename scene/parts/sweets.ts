@@ -2,7 +2,6 @@ import * as THREE from 'three'
 import { blob, merged, type PartTools, pigmented, piping } from './geometry.ts'
 
 const ivory = '#f9e9d4'
-const darkChocolate = '#562c23'
 
 type Profile = [radius: number, height: number][]
 
@@ -69,9 +68,26 @@ function chocolatePebbles() {
     { x: 0.25, z: 0.39, wide: 0.20, tall: 0.63, deep: 0.095, tone: '#733f30' },
   ]
   return merged(stones.map(({ x, z, wide, tall, deep, tone }, index) => {
-    const stone = new THREE.SphereGeometry(1, 6, 3)
-      .scale(wide, tall / 2, deep).rotateY(0.17 * (index % 3 - 1)).translate(x, tall / 2, z)
-    return pigmented(stone, (_x, y) => y < tall * 0.23 ? darkChocolate : tone, 0.12)
+    const stone = new THREE.IcosahedronGeometry(1, 1).rotateY(index * .71)
+    const position = stone.getAttribute('position')
+    const phase = index * 2.4
+    for (let i = 0; i < position.count; i++) {
+      const px = position.getX(i)
+      const pz = position.getZ(i)
+      const t = (position.getY(i) + 1) * .5
+      const angle = Math.atan2(pz, px)
+      const bulge = .93 + .06 * Math.cos(3 * angle + phase) + .035 * Math.sin(2 * angle - phase)
+      const y = Math.max(0, (t - .08) / .92)
+      position.setXYZ(i, px * bulge + .10 * t ** 2, 2 * y - 1, pz * bulge)
+    }
+    stone.scale(wide, tall / 2, deep).rotateY(.13 * (index % 3 - 1)).translate(x, tall / 2, z)
+    pigmented(stone, tone, .06)
+    const color = stone.getAttribute('color')
+    for (let i = 0; i < color.count; i++) {
+      const glaze = .73 + .27 * THREE.MathUtils.smoothstep(position.getY(i) / tall, .06, .8)
+      color.setXYZ(i, color.getX(i) * glaze, color.getY(i) * glaze, color.getZ(i) * glaze)
+    }
+    return stone
   }))
 }
 
