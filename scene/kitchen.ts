@@ -81,7 +81,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   const landed = new Map<string, Piece>()
   const airborne = new Map<string, Flight>()
   const queue: { at: number; run: (when: number) => void }[] = []
-  const turns: { id: string; drop: number; side: Side; at: number; duration: number }[] = []
+  const turns: { id: string; drop: number; side: Side; at: number }[] = []
   const batches = new Map<readonly PartMesh[], THREE.InstancedMesh[]>()
   const samples: Sample[] = []
   const matrix = new THREE.Matrix4()
@@ -92,7 +92,6 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   const tint = new THREE.Color()
   const textureBytes = stage.textureBytes + parts.textureBytes + cocoa.textureBytes + contact.textureBytes
   let nextSlot = 0
-  let lastImpact = 0
   let clock = 0
   let stamp = 0
   let frame = 0
@@ -116,10 +115,12 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     return THREE.MathUtils.lerp(rotation.from, rotation.to, ease((at - rotation.at) / rotation.duration))
   }
 
-  function turn(to: Side, at: number, duration = .48) {
+  function turn(to: Side, at: number) {
     if (drag || shown === to) return
     const from = orient(at)
-    rotation = { from, to: from + angleDelta(from, frontAngle - sides.indexOf(to) * Math.PI / 2), at, duration }
+    const delta = angleDelta(from, frontAngle - sides.indexOf(to) * Math.PI / 2)
+    const duration = Math.max(.76, Math.abs(delta) / 1.52)
+    rotation = { from, to: from + delta, at, duration }
     shown = to
   }
 
@@ -215,16 +216,14 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     const ghost = kind === 'drop' ? modelFor(piece, true) : undefined
     airborne.set(piece.id, { kind, piece, model, ghost, from, fromSize, fromTurn, at, impact, end, puffed: false })
     if (kind === 'drop') {
-      const turnAt = Math.max(impact - .34, lastImpact)
-      turns.push({ id: piece.id, drop: at, side: piece.side, at: turnAt, duration: Math.max(.07, impact - turnAt) })
-      lastImpact = impact
+      turns.push({ id: piece.id, drop: at, side: piece.side, at: at + .08 })
     }
   }
 
   function updateTurns(time: number) {
     while (turns[0] && turns[0].at <= time + 1e-6) {
       const next = turns.shift()!
-      if (airborne.get(next.id)?.at === next.drop) turn(next.side, next.at, next.duration)
+      if (airborne.get(next.id)?.at === next.drop) turn(next.side, next.at)
     }
   }
 
@@ -323,7 +322,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   function stop() {
     for (const id of airborne.keys()) finish(id)
     queue.length = 0
-    nextSlot = lastImpact = clock
+    nextSlot = clock
     turns.length = 0
     powder.clear()
     nudge.visible = false
