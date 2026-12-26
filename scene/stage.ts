@@ -116,9 +116,10 @@ export function createStage() {
       // A short canvas includes the portrait web pane above the leaf.
       // Preserve enough vertical field for a 38 cm house through a board turn.
       const tallPane = THREE.MathUtils.smoothstep(h / w, .85, 1.46)
-      const span = Math.max(THREE.MathUtils.lerp(68, 111, desk), aspect * 58)
+      const shortPane = 1 - THREE.MathUtils.smoothstep(h, 255, 390)
+      const span = Math.max(THREE.MathUtils.lerp(68, 111, desk), aspect * (58 + 12 * shortPane))
       const distance = span / (2 * aspect * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)))
-      const aim = THREE.MathUtils.lerp(16.5, 23, tallPane) - 2.5 * desk
+      const aim = THREE.MathUtils.lerp(16.5, 23, tallPane) - 2.5 * desk - 2.8 * shortPane
       camera.position.set(0, aim + distance * .32, distance * .948)
       camera.aspect = aspect
       camera.far = Math.max(250, distance + 250)

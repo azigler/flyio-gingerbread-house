@@ -2,7 +2,8 @@ import * as THREE from 'three'
 import type { Answer, Piece, Refusal, Side, State } from '../rules/types.ts'
 import type { Scene } from './types.ts'
 import { createCocoa } from './cocoa.ts'
-import { CONTACT_LAYER, createContact } from './contact.ts'
+import { createContact } from './contact.ts'
+import { createDetail } from './detail.ts'
 import { createParts } from './parts.ts'
 import type { PartMesh } from './parts.ts'
 import { getPart } from '../rules/parts.ts'
@@ -62,6 +63,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' })
   const stage = createStage()
   const parts = finishPastry(createParts())
+  const detail = createDetail()
   const cocoa = createCocoa(CLOTH_Y, CLOTH_SINK)
   const snow = createSnow(stage.board)
   const contact = createContact(stage.board, snow.geometry)
@@ -102,6 +104,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   let disposed = false
   let contextLost = false
   let contactDirty = true
+  let compactHouse = false
   let calls = 0
   let triangles = 0
   let maxRatio = Math.min(window.devicePixelRatio || 1, 1.65)
@@ -131,22 +134,23 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   function definitionFor(piece: Piece) {
     const parent = landed.get(piece.on) ?? desired.get(piece.on)
     const roofing = getPart(piece.part)?.kind === 'roof'
-    return parts.prototype(piece.part, !(roofing && parent && getPart(parent.part)?.kind === 'roof'))
+    const definition = parts.prototype(piece.part, !(roofing && parent && getPart(parent.part)?.kind === 'roof'))
+    return compactHouse && getPart(piece.part)?.family !== 'structure' ? detail.select(definition) : definition
   }
 
   function refreshBatches() {
     for (const meshes of batches.values()) for (const mesh of meshes) mesh.count = 0
     for (const piece of landed.values()) {
       const definition = definitionFor(piece)
+      const castsShadow = !compactHouse || getPart(piece.part)?.family === 'structure'
       let batch = batches.get(definition)
       if (!batch) {
         batch = definition.map(({ geometry, material }) => {
           const mesh = new THREE.InstancedMesh(geometry, material, 256)
           mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
           mesh.count = 0
-          mesh.castShadow = mesh.receiveShadow = true
+          mesh.receiveShadow = true
           mesh.frustumCulled = false
-          mesh.layers.enable(CONTACT_LAYER)
           stage.board.add(mesh)
           return mesh
         })
@@ -155,6 +159,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
       matrix.compose(position.fromArray(piece.pos), quat.fromArray(piece.quat), scale.fromArray(piece.size))
       tint.set(materialTint(piece.material))
       for (const mesh of batch) {
+        mesh.castShadow = castsShadow
         mesh.setColorAt(mesh.count, tint)
         mesh.setMatrixAt(mesh.count++, matrix)
       }
@@ -339,7 +344,6 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     bump = undefined
     landed.clear()
     for (const [id, piece] of desired) landed.set(id, piece)
-    refreshBatches()
     contactDirty = true
     stage.key.shadow.needsUpdate = true
   }
@@ -433,6 +437,11 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
       stage.board.rotation.y = angle
       keyMoves = true
     }
+    const compact = desired.size > 110
+    if (compact !== compactHouse) {
+      compactHouse = compact
+      contactDirty = true
+    }
     if (contactDirty) {
       refreshBatches()
       snow.refresh(landed.values())
@@ -442,7 +451,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     cocoa.update(time)
     const submittedAt = performance.now()
     if (contactDirty) {
-      contact.redraw(stage.world, renderer, landed.size > 0)
+      contact.redraw(landed.values())
       contactDirty = false
     }
     renderer.render(stage.world, stage.camera)
@@ -559,6 +568,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
       ghostMaterial.dispose()
       contact.dispose()
       snow.dispose()
+      detail.dispose()
       parts.dispose()
       cocoa.dispose()
       powder.dispose()
@@ -570,6 +580,9 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   load(empty)
 
   async function warm() {
+    const compactParts = parts.keys.filter(name => getPart(name)?.family !== 'structure')
+    await Promise.all(compactParts.map(name => detail.prepare(parts.prototype(name))))
+    if (disposed) return
     const warmSet = new THREE.Group()
     const copies: THREE.Material[] = []
     for (const part of parts.keys) {
@@ -579,7 +592,6 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
         instanced.setColorAt(0, tint.set('#ffffff'))
         instanced.frustumCulled = false
         instanced.receiveShadow = instanced.castShadow = true
-        if (warmSet.children.length === 0) instanced.layers.enable(CONTACT_LAYER)
         warmSet.add(instanced)
         const fading = material.clone()
         fading.transparent = true
@@ -607,7 +619,6 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     }
     powder.puff(0, position.set(0, 0, 0), 1.4)
     powder.update(.16)
-    contact.redraw(stage.world, renderer, true)
     const tiny = new THREE.WebGLRenderTarget(16, 16)
     renderer.setRenderTarget(tiny)
     renderer.render(stage.world, stage.camera)
