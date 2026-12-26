@@ -86,8 +86,9 @@ export async function turn(store: Store, gateway: Gateway, saved: Saved, wish: W
     if (santa === undefined) return
     const fix = refused.filter(({ answer }) => ['no_such_part', 'wrong_roof', 'id_taken'].includes(answer.why))
     if (fix.length) {
+      // The first answer stands, whatever becomes of its repair.
       await round([...prompt(house.state(), saved.history, text), { role: 'assistant', content: santa },
-        { role: 'system', content: 'Repair only these refusals. Output just one corrected JSON order per line, same operations in the same order. No speech. ' + JSON.stringify(fix) }], fix)
+        { role: 'system', content: 'Repair only these refusals. Output just one corrected JSON order per line, same operations in the same order. No speech. ' + JSON.stringify(fix) }], fix).catch(error => { if (signal.aborted) throw error })
     }
     saved.history = [...saved.history, { visitor: text, santa }].slice(-6)
     store.save(saved)

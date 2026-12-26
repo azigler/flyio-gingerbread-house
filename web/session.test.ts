@@ -416,3 +416,23 @@ test('retry a failed connection once, never a wish or a response from the bakery
   await refused.session.say('a cottage')
   assert.equal(refused.asked.length, 1)
 })
+
+test('a house that could not be loaded goes into the cupboard, and a 404 of a proxy loses nothing', async () => {
+  const fake = createFake()
+  const store = memory()
+  const first = page(fake, store)
+  await first.session.say('a cottage')
+  const mine = first.session.id
+  for (const status of [503, 404]) {
+    let down = true
+    const p = page(async (req) => (down && req.url.endsWith('/' + mine) ? new Response('<h1>no</h1>', { status }) : fake(req)), store)
+    await p.session.start().catch(() => {})
+    assert.equal(p.session.id, mine, `${status} keeps the house`)
+    down = false
+    const other = (await p.session.village()).houses[0]!
+    await p.session.swap(other.id)
+    assert.equal(p.session.before, mine)
+    await p.session.back()
+    assert.equal(p.session.id, mine)
+  }
+})

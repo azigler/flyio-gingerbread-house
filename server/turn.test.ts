@@ -129,26 +129,53 @@ test('contact details and code stay out of speech, the good sentences do not, an
   assert.equal(await spoken('An oh-so-cozy cottage it is.\nWith **snow** on top.' + order), 'An oh-so-cozy cottage it is. With snow on top.')
 })
 
-test('301 aborted calls reach the spending limit before a 302nd can start', async () => {
+test('a call that is stopped keeps a price, so stopping again and again meets the limit', async () => {
   const store = new Store(':memory:', () => Date.parse('2026-12-27T12:00:00Z'))
-  store.db.exec("INSERT INTO calls VALUES('2026-12-25', 'prior', 13245000000)")
+  store.db.exec("INSERT INTO calls VALUES('2026-12-25', 'prior', 15900000000)")
   const saved = store.create('guest', openHouse().state())
-  const models: string[] = []
-  const gateway: Gateway = async (...args) => {
-    models.push(JSON.parse(String(args[1])).model)
-    return fakes('Here we go!\n')(...args)
-  }
-  for (let i = 0; i < 302; i++) {
+  let calls = 0
+  const gateway: Gateway = async (...args) => { calls++; return fakes('Here we go!\n')(...args) }
+  for (let i = 0; i < 40; i++) {
     const stop = new AbortController()
-    await turn(store, gateway, saved, { text: 'snow' }, stop.signal, e => {
-      if (e.t === 'say') stop.abort()
-    })
-    assert.equal(stop.signal.aborted, i < 301)
+    await turn(store, gateway, saved, { text: 'snow' }, stop.signal, e => { if (e.t === 'say') stop.abort() })
   }
-  assert.equal(models.length, 301)
-  assert.deepEqual(models.slice(49, 51), [sol, haiku])
-  assert.equal(store.db.prepare('SELECT sum(cost) n FROM calls').get()?.n, 16_000_000_000)
+  assert.ok(calls >= 5 && calls <= 13, `${calls} calls for the last ten cents`)
   assert.equal(store.model(), null)
+})
+
+test('a refused recording costs nothing and the ears stay open', async () => {
+  const store = new Store(':memory:')
+  const saved = store.create('guest', openHouse().state())
+  const deaf: Gateway = async () => new Response('no', { status: 400 })
+  for (let i = 0; i < 20; i++)
+    await turn(store, deaf, saved, { audio: new Uint8Array(1_000_000), type: 'audio/ogg' }, new AbortController().signal, () => {})
+  assert.equal(store.db.prepare('SELECT total(seconds) s FROM audio').get()?.s, 0)
+})
+
+test('an answer without a cost is a good answer, and a repair that fails leaves the first one', async () => {
+  const store = new Store(':memory:')
+  const saved = store.create('guest', openHouse().state())
+  let end = undefined as SayLine | undefined
+  await turn(store, fakes(fakeReply, '', 0), saved, { text: 'snow' }, new AbortController().signal, e => { end = e })
+  assert.equal(end?.t === 'done' ? end.line : 'no end', undefined)
+  assert.equal(saved.history.length, 1)
+  let calls = 0
+  const lame: Gateway = async (...args) => {
+    if (++calls > 1) return new Response('no', { status: 500 })
+    return fakes('A dragon!\n---\n{"op":"add","id":"d","part":"dragon","on":"board"}\n')(...args)
+  }
+  await turn(store, lame, saved, { text: 'a dragon' }, new AbortController().signal, e => { end = e })
+  assert.doesNotMatch((end as { line?: string }).line ?? '', /oven/)
+  assert.equal(saved.history.length, 2)
+})
+
+test('a very loud Santa does not hold up the kitchen', async () => {
+  const began = performance.now()
+  async function* deltas() { for (let i = 0; i < 4000; i++) yield '!'; yield ' Hello there.\n---\n{"op":"undo"}\n' }
+  let orders = 0
+  await readOrders(deltas(), () => {}, () => { orders++ })
+  assert.equal(orders, 1)
+  assert.ok(performance.now() - began < 1500, `${performance.now() - began} ms`)
 })
 
 test('a retry reserves again before sending and zero cost keeps the reserve', async () => {

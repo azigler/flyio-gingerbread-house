@@ -197,7 +197,7 @@ export class Session {
       const reply = await this.load(id)
       if (this.board === board && this.id === id && reply.rev >= this.rev) this.take(reply)
     } catch (error) {
-      if (!(error instanceof Sorry) || error.status !== 404) throw error
+      if (!(error instanceof Sorry) || error.body?.error !== 'not_found') throw error // a proxy can say 404 too
       // A missing house has no revision to compare. Only the latest read may replace an unchanged board.
       if (this.board !== board || this.id !== id || this.rev !== rev || this.read !== read) return
       await this.make()
@@ -407,7 +407,8 @@ export class Session {
     const { store } = this.tools
     const kept = this.cupboard().filter((id) => id !== reply.id)
     // An untouched village copy belongs to the village. After a revision it is the visitor's remix.
-    if (save && this.id && this.pieces.size && this.copy !== `${this.id} ${this.rev}`) kept.unshift(this.id)
+    // Before the first good answer nobody knows what stands on the board: keep that house too.
+    if (save && this.id && (this.pieces.size || this.rev < 0) && this.copy !== `${this.id} ${this.rev}`) kept.unshift(this.id)
     if (kept.length) store.setItem(KEYS.before, kept.slice(0, 5).join(' '))
     else store.removeItem(KEYS.before)
     this.copy = copy ? `${reply.id} ${reply.rev}` : null

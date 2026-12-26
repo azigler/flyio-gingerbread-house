@@ -3,6 +3,7 @@ import { complete, type Gateway } from '../agent/connectors.ts'
 import { unsafe } from '../agent/orders.ts'
 import { flour, oven } from '../agent/santa.ts'
 import { Queue } from './queue.ts'
+import type { State } from '../rules/types.ts'
 import type { Saved, Store } from './store.ts'
 import { openHouse } from '../rules/index.ts'
 import { fullBoard, turn, type Wish } from './turn.ts'
@@ -23,6 +24,13 @@ const errors: Record<Trouble['error'], [number, string]> = {
 function trouble(error: Trouble['error']) {
   const [status, line] = errors[error]
   return json({ error, line } satisfies Trouble, status)
+}
+
+/** A copy from the village begins its own story: all that was done to it is one first wish, so it is never full. */
+export function remix(state: State): State {
+  const one = { ...state, wishes: [{ wish: 1, orders: state.wishes.flatMap(({ orders }) => orders) }] }
+  const same = (s: State) => JSON.stringify(s.pieces)
+  return same(openHouse(one).state()) === same(state) ? one : state
 }
 
 export function addressOf(ip: string) {
@@ -147,7 +155,7 @@ export function bakery(store: Store, gateway: Gateway, wake = (): number | undef
       const copy = from ? store.village(from) : undefined
       if (from !== undefined && !copy) return trouble('not_found')
       if (!store.admit(address, 'house')) return trouble('too_many')
-      return reply(store.create(guest, copy?.state ?? openHouse().state()))
+      return reply(store.create(guest, copy ? remix(copy.state) : openHouse().state()))
     }
     const line = fullBoard(house)
     if (line) return json({ error: 'too_long', line } satisfies Trouble, 400)

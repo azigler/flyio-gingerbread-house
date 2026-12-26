@@ -9,7 +9,7 @@ import { join } from 'node:path'
 
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { addressOf, bakery } from './app.ts'
+import { addressOf, bakery, remix } from './app.ts'
 import { fakeReply, fakes } from './fakes.ts'
 import { Store } from './store.ts'
 import type { SayLine } from './wire.ts'
@@ -186,7 +186,7 @@ test('village snapshot, remix, guest isolation, duplicate reports and third addr
   assert.equal(snapshot.pieces, 5)
   assert.ok(!JSON.stringify(snapshot).includes('never publish'))
   const copy = await (await call('houses', { from: published.id }, stranger)).json()
-  assert.deepEqual(copy.state, snapshot.state)
+  assert.deepEqual(copy.state.pieces, snapshot.state.pieces)
   assert.notEqual(copy.id, entry.house)
   const report = async (ip: string) => {
     const reply = await call(url + '/report', {}, { 'fly-client-ip': ip })
@@ -551,4 +551,14 @@ test('reports are limited to twenty per address per hour', async () => {
   assert.equal((await report()).status, 429)
   now += 3600_000
   assert.equal((await report()).status, 200)
+})
+
+test('a house from the village starts with one wish and looks the same', () => {
+  const kitchen = openHouse()
+  for (let i = 0; i < 30; i++) kitchen.apply([{ op: 'add', id: 'drop-' + i, part: 'lemon gumdrop', on: 'board', at: [-20 + (i % 10) * 4, -8 + Math.floor(i / 10) * 8] }], i + 1)
+  const state = kitchen.state()
+  const copy = remix(state)
+  assert.equal(state.wishes.length, 30)
+  assert.equal(copy.wishes.length, 1)
+  assert.deepEqual(copy.pieces, state.pieces)
 })

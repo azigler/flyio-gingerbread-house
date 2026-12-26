@@ -83,7 +83,7 @@ export async function readOrders(stream: AsyncIterable<string>, speak: (s: strin
   /** Says each whole sentence at the start of the text and gives back the rest. A period in Mrs. Claus is not an end. */
   function talk(text: string, final: boolean) {
     for (;;) {
-      const end = /(?<!\bMrs?)(?<!\bDr)[.!?]+["')]*(?=\s)/i.exec(text)
+      const end = /(?<!\bMrs?)(?<!\bDr)[.!?]["')]{0,2}(?=\s)/i.exec(text)
       if (!end) break
       const cut = end.index + end[0].length
       say(text.slice(0, cut))

@@ -23,6 +23,7 @@ export function connectors(): Gateway {
   })
 }
 
+/** Takes the price of a call before it starts. The answer sets what it really cost; without one the reserve stays. */
 type Reserve = () => ((actual: number) => void) | null
 
 // A successful header isn't a byte of speech. Retry a broken connection only before data.
@@ -39,7 +40,10 @@ async function* read(gateway: Gateway, service: Service, body: Parameters<Gatewa
     try {
       combined.throwIfAborted()
       const response = await gateway(service, body, combined, type)
-      if (!response.ok || !response.body) throw Error('Connector failed')
+      if (!response.ok || !response.body) {
+        settle(0) // a refused call has no bill
+        throw Error('Connector failed')
+      }
       const decoder = new TextDecoder()
       for await (const chunk of response.body) {
         combined.throwIfAborted()
@@ -82,30 +86,38 @@ export async function* complete(gateway: Gateway, model: string, messages: Messa
     reasoning: model === sol ? { effort: 'low' } : { enabled: false } })
   let buffer = ''
   let paid = false
-  for await (const { text, settle } of read(gateway, 'openrouter', body, signal, 'application/json', reserve)) {
-    buffer += text
-    let end
-    while ((end = buffer.indexOf('\n')) >= 0) {
-      signal.throwIfAborted()
-      const line = buffer.slice(0, end).trim()
-      buffer = buffer.slice(end + 1)
-      if (!line || line.startsWith(':')) continue
-      if (!line.startsWith('data:')) throw Error('Bad stream')
-      const data = line.slice(5).trim()
-      if (data === '[DONE]') {
-        if (!paid) throw Error('Missing cost')
-        return
+  let written = 0
+  let last: ((actual: number) => void) | undefined
+  try {
+    for await (const { text, settle } of read(gateway, 'openrouter', body, signal, 'application/json', reserve)) {
+      last = settle
+      buffer += text
+      let end
+      while ((end = buffer.indexOf('\n')) >= 0) {
+        signal.throwIfAborted()
+        const line = buffer.slice(0, end).trim()
+        buffer = buffer.slice(end + 1)
+        if (!line || line.startsWith(':')) continue
+        if (!line.startsWith('data:')) throw Error('Bad stream')
+        const data = line.slice(5).trim()
+        if (data === '[DONE]') return // without a cost the reserve stays
+        const event = JSON.parse(data)
+        const cost = event.usage?.cost
+        if (!paid && Number.isFinite(cost) && cost > 0) {
+          settle(cost)
+          paid = true
+        }
+        const choice = event.choices?.[0]
+        if (event.error || choice?.finish_reason === 'error') throw Error('Model failed')
+        if (choice?.delta?.content) {
+          written += String(choice.delta.content).length
+          yield String(choice.delta.content)
+        }
       }
-      const event = JSON.parse(data)
-      const cost = event.usage?.cost
-      if (!paid && Number.isFinite(cost) && cost > 0) {
-        settle(cost)
-        paid = true
-      }
-      const choice = event.choices?.[0]
-      if (event.error || choice?.finish_reason === 'error') throw Error('Model failed')
-      if (choice?.delta?.content) yield String(choice.delta.content)
     }
+    throw Error('Incomplete stream')
+  } finally {
+    // Stopped in the middle: what was read and written, well above the real price (0.004 dollars for a usual turn).
+    if (!paid && last && signal.aborted && model === sol) last(0.008 + written * 0.00001)
   }
-  throw Error('Incomplete stream')
 }

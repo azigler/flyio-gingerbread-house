@@ -60,7 +60,7 @@ export class Store {
     if (!this.model() || Number(used.used) + reserve > 36_000) return null
     const { lastInsertRowid } = this.db.prepare('INSERT INTO audio VALUES(?)').run(reserve)
     return (seconds: number) => {
-      if (Number.isFinite(seconds) && seconds > 0)
+      if (Number.isFinite(seconds) && seconds >= 0)
         this.db.prepare('UPDATE audio SET seconds=? WHERE rowid=?').run(seconds, lastInsertRowid)
     }
   }
