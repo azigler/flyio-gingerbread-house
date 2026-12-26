@@ -3,7 +3,7 @@
 //        SPRITES_TOKEN=... node ops/deploy.ts status
 // It never opens the address to the world: that is a decision of a person.
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -12,7 +12,6 @@ const sprite = process.env.SPRITE ?? 'gingerbread'
 const root = process.env.APP_DIR ?? join(import.meta.dirname, '..')
 const api = `https://api.sprites.dev/v1/sprites/${sprite}`
 const home = '/home/sprite/app'
-if (!token) throw new Error('SPRITES_TOKEN is missing')
 
 async function call(method: string, path: string, body?: BodyInit, type = 'application/json'): Promise<string> {
   const answer = await fetch(api + path, {
@@ -48,20 +47,27 @@ async function status() {
   return { url: all.url, open: all.url_settings, state: all.status, ready: service.runtime.ready, runs: service.process.env.RELEASE }
 }
 
+export function hasPage(dir: string) {
+  return statSync(join(dir, 'dist/index.html'), { throwIfNoEntry: false })?.isFile() === true
+}
+
 async function deploy() {
+  if (!hasPage(root)) throw Error('Missing dist/index.html. Run npm run build first.')
   const sha = execFileSync('git', ['-C', root, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim()
   const tar = join(tmpdir(), `gingerbread-${process.pid}.tar`)
   try {
     execFileSync('git', ['-C', root, 'archive', '-o', tar, 'HEAD'])
-    if (existsSync(join(root, 'dist'))) execFileSync('tar', ['-rf', tar, '-C', root, 'dist'])
+    execFileSync('tar', ['-rf', tar, '-C', root, 'dist'])
     await call('PUT', `/fs/write?path=${encodeURIComponent('/home/sprite/app.tar')}`, readFileSync(tar), 'application/octet-stream')
   } finally {
     rmSync(tar, { force: true })
   }
   // The houses live in data/, beside the code and never inside a release.
   const next = `${home}/releases/${sha}-${Date.now()}`
-  await run(`mkdir -p ${next} ${home}/data && tar -xf /home/sprite/app.tar -C ${next} && ln -sfn ${next} ${home}/current && rm /home/sprite/app.tar`)
-  await call('PUT', '?', JSON.stringify({ config: { idle_timeout_ms: 300_000 } }))
+  return activate(sha, next)
+}
+
+async function restart(sha: string) {
   await call(
     'PUT',
     '/services/http',
@@ -76,14 +82,53 @@ async function deploy() {
     }),
   )
   await call('POST', '/services/http/restart')
-  // Keep the newest three, so that the way back is one link.
-  await run(`cd ${home}/releases && ls -1t | tail -n +4 | xargs -r rm -r --`)
-  for (let i = 0; i < 20; i++) {
-    const now = await status()
-    if (now.ready === true && now.runs === sha) return now
-    await new Promise((next) => setTimeout(next, 1000))
-  }
-  throw new Error('the service did not get ready in 20 seconds; look at: sprite-env service logs http')
 }
 
-console.log(JSON.stringify(process.argv[2] === 'status' ? await status() : await deploy(), null, 2))
+async function servesPage(url: string) {
+  const page = new URL('/', url)
+  if (page.protocol !== 'https:') throw Error('Expected an HTTPS service URL')
+  const response = await fetch(page, {
+    headers: { authorization: `Bearer ${token}` }, redirect: 'error', signal: AbortSignal.timeout(5000),
+  })
+  await response.body?.cancel()
+  return response.status === 200
+}
+
+export async function activate(sha: string, next: string, wait = () => new Promise(resolve => setTimeout(resolve, 1000))) {
+  await run(`mkdir -p ${next} ${home}/data && tar -xf /home/sprite/app.tar -C ${next} && rm /home/sprite/app.tar`)
+  await call('PUT', '?', JSON.stringify({ config: { idle_timeout_ms: 300_000 } }))
+  const current = `${home}/current`
+  const previous = await run(`if [ -L ${current} ]; then readlink -f ${current}; fi`)
+  const priorSha = /^\/home\/sprite\/app\/releases\/([a-f0-9]+)-\d+$/.exec(previous)?.[1]
+  if (previous && !priorSha) throw Error('Unknown current release path')
+  let ready
+  try {
+    await run(`ln -sfn ${next} ${current}`)
+    await restart(sha)
+    for (let i = 0; i < 20; i++) {
+      const now = await status()
+      if (now.ready === true && now.runs === sha && await servesPage(now.url).catch(() => false)) {
+        ready = now
+        break
+      }
+      await wait()
+    }
+    if (!ready) throw Error('The service did not get ready. Check sprite-env service logs http')
+  } catch (error) {
+    if (priorSha) {
+      await run(`ln -sfn ${previous} ${current}`)
+      await restart(priorSha)
+    } else {
+      await run(`if [ "$(readlink ${current})" = "${next}" ]; then unlink ${current}; fi`)
+    }
+    throw error
+  }
+  // Only a proven release can retire older ones.
+  await run(`cd ${home}/releases && ls -1t | tail -n +4 | xargs -r rm -r --`)
+  return ready
+}
+
+if (import.meta.main) {
+  if (!token) throw new Error('SPRITES_TOKEN is missing')
+  console.log(JSON.stringify(process.argv[2] === 'status' ? await status() : await deploy(), null, 2))
+}
