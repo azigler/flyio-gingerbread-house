@@ -1,6 +1,6 @@
 import {
   CORRECTIONS, correctPlacement, eaveHeight, flatLightPath, insetRoofRow, joinedWalls, matchEave, nearest, place, project, realizedOrder,
-  relatedRoofs, ridgeRowOffset, rowLength, rowPath, rowPoint, RULES, seatStepRow,
+  relatedRoofs, ridgeRowOffset, roundBody, roundRow, rowLength, rowPath, rowPoint, RULES, seatStepRow,
 } from './geometry.ts'
 import type { Placement } from './geometry.ts'
 import { getPart } from './parts.ts'
@@ -175,6 +175,7 @@ class RulesHouse implements House {
   private discarded = new Set<string>()
   private disabledRule: number | undefined
   private previousFit = false
+  private flatRound = false
 
   constructor(disabledRule?: number) {
     this.disabledRule = disabledRule
@@ -267,9 +268,11 @@ class RulesHouse implements House {
       return refused('row', 'id_taken', order.id, order.id)
     }
     if (order.on !== 'board' && !this.pieces.has(order.on)) return refused('row', 'no_parent', order.id, order.on)
-    let face = order.face ?? 'top'
-    let path = !this.previousFit && this.disabledRule === undefined && typeof order.part === 'string'
-      ? flatLightPath({ ...order, part: order.part }, order.along, this.pieces) : undefined
+    const parent = this.pieces.get(order.on)
+    const round = !this.flatRound && parent && roundBody(parent) ? roundRow(parent, order) : undefined
+    let face = round?.face ?? order.face ?? 'top'
+    let path = round?.path ?? (!this.previousFit && this.disabledRule === undefined && typeof order.part === 'string'
+      ? flatLightPath({ ...order, part: order.part }, order.along, this.pieces) : undefined)
     path ??= rowPath(order.on, face, order.along, this.pieces, this.disabledRule)
     if (!path && order.face === undefined && order.on !== 'board' && this.disabledRule !== CORRECTIONS.rule) {
       face = 'front'
@@ -279,17 +282,23 @@ class RulesHouse implements House {
     const [[ax, ay], [bx, by]] = path as [Vec2, Vec2, ...Vec2[]]
     const length = rowLength(path)
     if (!finite(length)) return refused('row', 'bad_order', order.id)
-    const count = order.count ?? (1 + Math.floor(length / (order.gap as number)))
+    const count = round?.tip ? 1 : order.count ??
+      Math.max(1, (round?.closed ? 0 : 1) + Math.floor(length / (order.gap as number)))
     if (!validId(`${order.id}.${Math.min(count, capacity + 1)}`)) return refused('row', 'bad_order', order.id)
     const names = typeof order.part === 'string' ? [order.part] : order.part
     const candidates: Placement[] = []
     for (let i = 0; i < Math.min(count, capacity); i++) {
       const id = `${order.id}.${i + 1}`
-      const fraction = count === 1 ? 0.5 : order.count !== undefined
+      const fraction = round?.closed ? i / count : count === 1 ? 0.5 : order.count !== undefined
         ? i / (count - 1)
         : length === 0 ? 0.5 : i * (order.gap as number) / length
+      const part = names[i % names.length]!
       candidates.push({
-        id, row: order.id, on: order.on, face, part: names[i % names.length]!,
+        id, row: order.id, on: order.on, face, part,
+        ...(this.flatRound ? { flatRound: true } : {}),
+        ...(round?.closed ? { ring: { fraction, drop: round.drop } } : {}),
+        ...(round?.closed && ay === 0 && parent?.part === 'waffle cone' && getPart(part)?.kind === 'drip'
+          ? { hangFromEdge: true } : {}),
         at: path.length === 2
           ? [ax + fraction * (bx - ax), ay + fraction * (by - ay)]
           : rowPoint(path, fraction * length),
@@ -343,6 +352,11 @@ class RulesHouse implements House {
     if (old.strip) return this.changeStrip(order, old.strip)
     const { op, ...delta } = order
     const entry = { ...old.order, ...delta }
+    if (delta.at || delta.face || delta.on) {
+      delete entry.ring
+      delete entry.hangFromEdge
+      entry.flatRound = this.flatRound
+    }
     if (!old.piece.row && stripSize(entry, this.disabledRule)) return this.changeStrip(order, old.order)
     if (delta.part !== undefined || delta.on !== undefined || delta.face !== undefined) {
       delete entry.seatSlope
@@ -417,7 +431,7 @@ class RulesHouse implements House {
     for (const child of dependents) {
       let anchor = child.order
       let result = place(anchor, remaining, this.disabledRule)
-      if ('why' in result && remaining.has(anchor.on)) {
+      if ('why' in result && !anchor.ring && remaining.has(anchor.on)) {
         const pos = project(anchor, remaining, this.disabledRule) ?? child.piece.pos
         const retry = nearest(anchor, remaining, this.disabledRule, { pos, limit: RULES[3].childMove })
         if (retry) {
@@ -491,14 +505,15 @@ class RulesHouse implements House {
   private perform(order: Order): Answer {
     switch (order.op) {
       case 'add': {
-        const size = stripSize(order, this.disabledRule)
+        const request = this.flatRound ? { ...order, flatRound: true } : order
+        const size = stripSize(request, this.disabledRule)
         if (size) {
-          const strip = buildStrip(order, size, this.pieces, capacity - this.pieces.size, this.disabledRule)
+          const strip = buildStrip(request, size, this.pieces, capacity - this.pieces.size, this.disabledRule)
           if (!Array.isArray(strip)) return refused('add', strip.why, order.id, strip.by)
-          for (const member of strip) this.keep(member.piece, member.order, member.piece.id === order.id ? order : undefined)
+          for (const member of strip) this.keep(member.piece, member.order, member.piece.id === order.id ? request : undefined)
           return placed('add', order.id, strip.map(member => member.piece))
         }
-        const result = this.add(order)
+        const result = this.add(request)
         return 'why' in result ? result : placed('add', order.id, [result])
       }
       case 'row': return this.row(order)
@@ -602,15 +617,20 @@ class RulesHouse implements House {
           || checkpoint.legacyOrders < 1 || checkpoint.legacyOrders > checkpoint.orders.length))
         || (checkpoint.previousFitOrders !== undefined && (!Number.isSafeInteger(checkpoint.previousFitOrders)
           || checkpoint.previousFitOrders <= (checkpoint.legacyOrders ?? 0) || checkpoint.previousFitOrders > checkpoint.orders.length))
+        || (checkpoint.flatRoundOrders !== undefined && (!Number.isSafeInteger(checkpoint.flatRoundOrders)
+          || checkpoint.flatRoundOrders <= (checkpoint.previousFitOrders ?? checkpoint.legacyOrders ?? 0)
+          || checkpoint.flatRoundOrders > checkpoint.orders.length))
         || (checkpoint.seesBefore !== undefined && !validSide(checkpoint.seesBefore))) return this.state()
     }
 
-    const replay = (fallback?: 'previous' | 'legacy'): RulesHouse | undefined => {
+    const replay = (fallback?: 'flat' | 'previous' | 'legacy'): RulesHouse | undefined => {
       const next = new RulesHouse(this.disabledRule)
       for (const checkpoint of saved.wishes) {
         const { orders, wish, seesBefore } = checkpoint
         const legacyOrders = fallback === 'legacy' ? orders.length : checkpoint.legacyOrders ?? 0
         const previousFitOrders = fallback === 'previous' ? orders.length : checkpoint.previousFitOrders ?? legacyOrders
+        const flatRoundOrders = fallback === 'flat' ? orders.length : checkpoint.flatRoundOrders ?? previousFitOrders
+        next.flatRound = true
         if (seesBefore) next.look(seesBefore)
         if (legacyOrders) {
           next.disabledRule = CORRECTIONS.rule
@@ -630,8 +650,15 @@ class RulesHouse implements House {
           if (prior?.saved.wish !== wish || answers.some(answer => answer.status === 'refused')) return undefined
           prior.saved.previousFitOrders = previousFitOrders
         }
-        if (previousFitOrders < orders.length) {
-          const answers = next.apply(orders.slice(previousFitOrders), wish)
+        if (previousFitOrders < flatRoundOrders) {
+          const answers = next.apply(orders.slice(previousFitOrders, flatRoundOrders), wish)
+          const prior = next.history.at(-1)
+          if (prior?.saved.wish !== wish || answers.some(answer => answer.status === 'refused')) return undefined
+          prior.saved.flatRoundOrders = flatRoundOrders
+        }
+        next.flatRound = false
+        if (flatRoundOrders < orders.length) {
+          const answers = next.apply(orders.slice(flatRoundOrders), wish)
           if (answers.some(answer => answer.status === 'refused')) return undefined
         }
         if (seesBefore === undefined) delete next.history.at(-1)?.saved.seesBefore
@@ -648,6 +675,11 @@ class RulesHouse implements House {
       })
 
     let next = replay()
+    if (this.disabledRule === undefined && !matches(next)
+        && saved.wishes.every(wish => wish.flatRoundOrders === undefined)) {
+      const flat = replay('flat')
+      if (matches(flat)) next = flat
+    }
     if (this.disabledRule === undefined && !matches(next)
         && saved.wishes.every(wish => wish.previousFitOrders === undefined)) {
       const previous = replay('previous')

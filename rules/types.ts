@@ -113,6 +113,8 @@ export interface State {
     legacyOrders?: number
     /** End of the prefix restored with the placement rules before the small-house fit. */
     previousFitOrders?: number
+    /** End of the prefix that used flat faces on towers and cones. */
+    flatRoundOrders?: number
   }[]
   /** Placements for drawing. Load reconstructs the house and undo from its wishes. */
   pieces: Piece[]
