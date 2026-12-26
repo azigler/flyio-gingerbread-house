@@ -22,7 +22,7 @@ function gingham(): THREE.Texture {
   }
   const t = new THREE.CanvasTexture(c)
   t.wrapS = t.wrapT = THREE.RepeatWrapping
-  t.repeat.set(34, 34)
+  t.repeat.set(35, 21.7)
   t.colorSpace = THREE.SRGBColorSpace
   t.anisotropy = 8
   return t
@@ -119,7 +119,7 @@ export const createScene: CreateScene = (canvas) => {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
   renderer.shadowMap.enabled = true
   renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.15
+  renderer.toneMappingExposure = 1.05
   const calm = matchMedia('(prefers-reduced-motion: reduce)')
   const world = new THREE.Scene()
   const eye = new THREE.PerspectiveCamera(29, 1, 1, 900)
@@ -127,8 +127,8 @@ export const createScene: CreateScene = (canvas) => {
   const house = new THREE.Group()
   const mat = (colour: string, roughness = 0.9) => new THREE.MeshStandardMaterial({ color: colour, roughness })
 
-  const table = new THREE.Mesh(new THREE.PlaneGeometry(420, 420).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: gingham(), roughness: 0.95 }))
-  table.position.y = -2.2
+  const table = new THREE.Mesh(new THREE.PlaneGeometry(420, 260).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: gingham(), roughness: 0.95 }))
+  table.position.set(0, -2.2, 72) // its far edge is at -58, and the room begins behind it
   table.receiveShadow = true
   const wood = new THREE.Mesh(new THREE.CylinderGeometry(27, 26.4, 2.2, 72), mat('#8a5230', 0.6))
   wood.position.y = -1.1
@@ -136,8 +136,7 @@ export const createScene: CreateScene = (canvas) => {
   snow.position.y = -0.24
   for (const m of [wood, snow]) m.receiveShadow = m.castShadow = true
   board.add(wood, snow, house)
-  const wall = new THREE.Mesh(new THREE.PlaneGeometry(760, 380), new THREE.MeshBasicMaterial({ map: room(), toneMapped: false }))
-  wall.position.set(0, 86, -230)
+  const wall = new THREE.Mesh(new THREE.PlaneGeometry(2, 1), new THREE.MeshBasicMaterial({ map: room(), toneMapped: false }))
   world.add(table, board, wall)
 
   world.add(new THREE.HemisphereLight('#b7c6f0', '#5a3524', 0.85))
@@ -150,7 +149,7 @@ export const createScene: CreateScene = (canvas) => {
   Object.assign(lamp.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, far: 240 })
   lamp.shadow.radius = 5
   lamp.shadow.normalBias = 0.3
-  const fire = new THREE.PointLight('#ffa860', 5200, 0, 1.9)
+  const fire = new THREE.PointLight('#ffa860', 2300, 0, 1.9)
   fire.position.set(-58, 20, 8)
   world.add(moon, lamp, fire)
 
@@ -230,9 +229,16 @@ export const createScene: CreateScene = (canvas) => {
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
     renderer.setSize(w, h, false)
     eye.aspect = w / h
-    const far = Math.max(86, 31 / (Math.tan((eye.fov * Math.PI) / 360) * eye.aspect))
-    eye.position.set(0, far * 0.36, far)
-    eye.lookAt(0, 11, 0)
+    const half = Math.tan((eye.fov * Math.PI) / 360)
+    const far = Math.max(100, 38 / (half * eye.aspect))
+    eye.position.set(0, far * 0.32, far)
+    eye.lookAt(0, 9, 0)
+    // The room fills the upper half of the picture, whatever the shape of the screen.
+    const away = far + 200
+    const down = far * 0.32 - (away * (far * 0.32 - 9)) / far
+    const wide = Math.max(away * half * eye.aspect * 2.1, away * half * 2.6)
+    wall.scale.set(wide / 2, wide / 2, 1)
+    wall.position.set(0, down + away * half * 1.02 - wide / 4 + 4, -200)
     eye.updateProjectionMatrix()
     still = 0
   }

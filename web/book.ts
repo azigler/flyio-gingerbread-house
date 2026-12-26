@@ -34,14 +34,14 @@ export function fillBook(book: HTMLElement, idea: (words: string) => void, shut:
     make(
       'div',
       { class: 'pages' },
-      make('div', { class: 'left' }, ...SHELVES.slice(0, 4).map(shelf)),
-      make('div', { class: 'right' }, ...SHELVES.slice(4).map(shelf)),
       make(
         'section',
         { class: 'ideas' },
         make('h3', {}, SANTA.ideasTitle),
         make('ul', {}, ...SANTA.ideas.map((words) => make('li', {}, make('button', { type: 'button', click: () => idea(words) }, `“${words}”`)))),
       ),
+      make('div', { class: 'left' }, ...SHELVES.slice(0, 4).map(shelf)),
+      make('div', { class: 'right' }, ...SHELVES.slice(4).map(shelf)),
       make('section', { class: 'how' }, make('h3', {}, SANTA.howTitle), make('p', {}, SANTA.how)),
     ),
     could,

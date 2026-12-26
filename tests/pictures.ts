@@ -1,6 +1,6 @@
 // Walks through the page in a real browser, checks what only a browser can show, and takes pictures.
-// By hand: PLAYWRIGHT=<folder of playwright> node tests/pictures.ts <folder for the pictures> [phone|tall|desk] [talk|walk]
-// `talk` is the leaf and the 3D table; `walk` is the book, the village and the keys, in a browser without 3D, which is
+// By hand: PLAYWRIGHT=<folder of playwright> node tests/pictures.ts <folder for the pictures> [phone|tall|desk] [tour|talk|walk]
+// `tour` is the first visit, `talk` a whole turn with the 3D table; `walk` is the book, the village and the keys, in a browser without 3D, which is
 // quick and shows the painted table. Each part of each size can run beside the others.
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
@@ -56,6 +56,7 @@ for (const [name, [width, height, touch]] of Object.entries(sizes)) {
   await page.waitForTimeout(900)
   await inView('#talk')
   await inView('#words')
+  if (part !== 'talk') {
   await shot('1-tour')
   await page.click('#tour .green')
   await page.waitForTimeout(500)
@@ -63,11 +64,31 @@ for (const [name, [width, height, touch]] of Object.entries(sizes)) {
   await page.click('#tour .green')
   await page.waitForTimeout(500)
   await shot('3-tour')
+  }
   await page.click('#tour .link')
   await page.waitForTimeout(300)
   await inView('#notes li:last-child')
   await shot('4-start')
+  if (part === 'tour') {
+    // A browser inside another app has no microphone: the typing line takes over when the finger goes up.
+    await page.evaluate(() => Object.defineProperty(navigator, 'mediaDevices', { value: undefined }))
+    await page.locator('#talk').dispatchEvent('pointerdown', { button: 0, pointerId: 1 })
+    await page.waitForTimeout(100)
+    await page.locator('#talk').dispatchEvent('pointerup', { button: 0, pointerId: 1 })
+    await page.waitForTimeout(150)
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'words')
+    assert.match(await page.textContent('#notes li:last-child'), /Write it down for me/)
+    await inView('#words')
+    await shot('4-no-microphone')
+    if (name === 'phone') {
+      await page.setViewportSize({ width: 740, height: 360 })
+      await page.waitForTimeout(400)
+      await inView('#talk')
+      await shot('4-on-its-side')
+    }
+  }
 
+  if (part !== 'tour') {
   // A hold with a real recorder and a machine that beeps into it.
   const button = await page.locator('#talk').boundingBox()
   await page.mouse.move(button.x + button.width / 2, button.y + button.height / 2)
@@ -81,6 +102,19 @@ for (const [name, [width, height, touch]] of Object.entries(sizes)) {
     await page.waitForTimeout(1200)
   }
   assert.equal(await page.getAttribute('#talk', 'data-state'), 'hearing')
+  const tallest = await page.evaluate(async () => {
+    const wave = document.querySelector('#wave') as HTMLCanvasElement
+    let best = 0
+    for (let i = 0; i < 24; i++) {
+      await new Promise((r) => setTimeout(r, 50))
+      const { data, width, height } = wave.getContext('2d')!.getImageData(0, 0, wave.width, wave.height)
+      let rows = 0
+      for (let y = 0; y < height; y++) if (data.subarray(y * width * 4, (y + 1) * width * 4).some((v, k) => k % 4 === 3 && v > 100)) rows++
+      best = Math.max(best, rows / height)
+    }
+    return best
+  })
+  assert.ok(tallest > 0.3, `the wave shows that it hears: ${tallest}`)
   await shot('5-hearing')
   await page.mouse.up()
   const sent = await (await page.waitForFunction(() => (window as unknown as { sent?: object }).sent)).jsonValue()
@@ -89,11 +123,12 @@ for (const [name, [width, height, touch]] of Object.entries(sizes)) {
   await page.waitForTimeout(1800)
   await shot('6-building')
   await rest()
-  await page.waitForTimeout(3500)
+  await page.waitForTimeout(1500)
   await inView('#notes li:last-child')
   await inView('#talk')
   await shot('7-house')
 
+  if (name === 'phone') {
   // The graphics card loses its memory.
   await page.evaluate(() => {
     const gl = (document.querySelector('#table') as HTMLCanvasElement).getContext('webgl2')?.getExtension('WEBGL_lose_context')
@@ -102,7 +137,9 @@ for (const [name, [width, height, touch]] of Object.entries(sizes)) {
   })
   await page.waitForTimeout(1500)
   await shot('8-after-loss')
+  }
 
+  }
   } else {
   await page.click('#tour .link')
   await page.fill('#words', 'I want a crooked cottage for two mice')

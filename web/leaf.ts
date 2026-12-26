@@ -28,6 +28,11 @@ export class LeafView implements Leaf {
   private busy = false
   private name = ''
 
+  constructor() {
+    // The newest line stays in sight when the book opens or a keyboard comes up.
+    new ResizeObserver(() => this.down()).observe(this.notes)
+  }
+
   /** Said once to a screen reader. */
   announce(text: string): void {
     this.announcer.textContent = ''
@@ -121,7 +126,7 @@ export class LeafView implements Leaf {
     this.flush = flush
     return {
       heard: (text) => {
-        if (words !== undefined) return
+        if (words !== undefined || !text.trim()) return
         mine.replaceChildren(make('p', {}, text))
         this.remember('mine', text)
         this.down()

@@ -64,7 +64,7 @@ export function paintHouse(canvas: HTMLCanvasElement, pieces: Piece[]): void {
       }
     }
   }
-  const scale = Math.min((width - 12) / (right - left), (height - 14) / (high - low))
+  const scale = Math.min((width - 36) / (right - left), (height - 14) / (high - low))
   const middle = (left + right) / 2
   pen.setTransform(ratio, 0, 0, ratio, 0, 0)
   pen.lineJoin = 'round'
@@ -130,11 +130,11 @@ export function paintHouse(canvas: HTMLCanvasElement, pieces: Piece[]): void {
     }
     const way = (v: Vec3): Vec3 => turned(v, p.quat)
     const depth = seen(put([0, h / 2, 0]))[2]
+    const faces = seen(way([0, 0, 1]))[2] > 0.05
     const roof = p.on !== 'board' && (look.kind === 'slab' || look.kind === 'cone') && w > 8
     const house = look.kind === 'gable' || (look.kind === 'slab' && h > 5) || look.kind === 'tube'
-    const layer = p.on === 'board' ? (house ? 1 : depth > 3 ? 5 : 0) : roof ? 2 : 3
+    const layer = p.on === 'board' ? (house ? 1 : depth > 3 ? 5 : 0) : roof ? (faces || look.kind === 'cone' ? 2 : 0.5) : 3
     const add = (draw: () => void, more = 0) => jobs.push({ layer, depth: depth + more, draw })
-    const faces = seen(way([0, 0, 1]))[2] > 0.05
 
     if (look.kind === 'slab' || look.kind === 'gable') {
       const top = look.kind === 'gable' ? Math.min(h * 0.92, eave || h * 0.55) : h
