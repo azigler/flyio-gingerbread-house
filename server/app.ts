@@ -143,25 +143,32 @@ export function bakery(store: Store, gateway: Gateway, wake = (): number | undef
     const wish: Wish = audio && bytes.length ? { audio: bytes, type, sees } : { text: body.text ?? '', sees }
     const controller = new AbortController()
     const signal = AbortSignal.any([req.signal, controller.signal])
+    let cancelled = false
     const encoder = new TextEncoder()
     return new Response(new ReadableStream({
       start(out) {
         const send = (line: SayLine) => {
-          if (out.desiredSize !== null) out.enqueue(encoder.encode(JSON.stringify(line) + '\n'))
+          if (!cancelled) out.enqueue(encoder.encode(JSON.stringify(line) + '\n'))
         }
         if (queue.running.size >= 3)
           send({ t: 'say', rev: house.rev, text: "Let me find you a spot at the table. I'll be right with you!" })
         req.signal.addEventListener('abort', () => controller.abort(), { once: true })
         queue.add({ house: house.id, address, controller, async run() {
           try {
-            if (signal.aborted) return
             const current = store.house(house.id, guest)!
+            if (signal.aborted) {
+              send({ t: 'done', rev: current.rev, pieces: current.state.pieces.length, refused: [], open: !!store.model() })
+              return
+            }
             await turn(store, gateway, current, wish, signal, send, wake())
-          } catch { out.error(Error('Turn failed')) }
-          finally { if (out.desiredSize !== null) out.close() }
+          } catch {
+            if (!cancelled) out.error(Error('Turn failed'))
+          } finally {
+            if (!cancelled && out.desiredSize !== null) out.close()
+          }
         } })
       },
-      cancel() { controller.abort() },
+      cancel() { cancelled = true; controller.abort() },
     }), { headers: { ...headers, 'content-type': 'application/x-ndjson; charset=utf-8' } })
   }
   return { api, close() { shutdown.abort(); queue.shutdown() } }
