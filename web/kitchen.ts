@@ -17,7 +17,9 @@ export class LateKitchen implements Kitchen {
 
   async light(): Promise<void> {
     try {
-      const { createScene } = await import('../scene/index.ts')
+      // ?kitchen=plain shows the first, simple kitchen, in case a phone cannot draw the real one.
+      const plain = new URLSearchParams(location.search).get('kitchen') === 'plain'
+      const { createScene } = plain ? await import('../scene/standin.ts') : await import('../scene/index.ts')
       this.scene = createScene(this.canvas)
     } catch (error) {
       console.warn('No 3D here, so the house is painted.', error)
