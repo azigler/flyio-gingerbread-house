@@ -113,6 +113,7 @@ export function askNames(session: Session, name: string, done: (house: VillageHo
   const house = make('input', { name: 'house', maxlength: '40', required: true, value: name, autocomplete: 'off' })
   const by = make('input', { name: 'by', maxlength: '24', required: true, value: store.getItem('ginger.by') ?? '', autocomplete: 'nickname', enterkeyhint: 'done' })
   const send = make('button', { type: 'submit', class: 'red-pill' }, SANTA.setOut)
+  const cancel = make('button', { type: 'button', class: 'link', click: () => slip.close() }, SANTA.setOutNo)
   const form = make(
     'form',
     {},
@@ -121,19 +122,24 @@ export function askNames(session: Session, name: string, done: (house: VillageHo
     make('label', {}, SANTA.houseName, house),
     make('label', {}, SANTA.builderName, by),
     wrong,
-    make('div', { class: 'steps' }, make('button', { type: 'button', class: 'link', click: () => slip.close() }, SANTA.setOutNo), send),
+    make('div', { class: 'steps' }, cancel, send),
   )
   const slip = make('dialog', { 'aria-label': SANTA.setOut }, form)
   slip.addEventListener('close', () => slip.remove())
+  // Once sent, the tag can be published even if the slip closes.
+  // Keep it here until we can show the names that actually went on it.
+  slip.addEventListener('cancel', event => {
+    if (send.disabled && form.isConnected) event.preventDefault()
+  })
   form.addEventListener('submit', async (e) => {
     e.preventDefault()
     if (send.disabled || !house.value.trim() || !by.value.trim()) return
-    send.disabled = true
+    cancel.disabled = send.disabled = true
     send.textContent = SANTA.setOutBusy
     try {
       const one = await session.setOut(house.value.trim(), by.value.trim())
       store.setItem('ginger.by', one.by)
-      if (one.changed?.length && slip.open) {
+      if (one.changed?.length) {
         const names = one.changed.map(field => one[field]).join(' and ')
         const which = one.changed.length === 1 ? 'one of those names' : 'those names'
         const note = make('p', { role: 'status' }, `I wasn't sure about ${which}, so I put ${names} on the tag for you.`)
@@ -148,7 +154,7 @@ export function askNames(session: Session, name: string, done: (house: VillageHo
     } catch (error) {
       wrong.hidden = false
       wrong.textContent = error instanceof Error && 'body' in error ? error.message : SANTA.broke
-      send.disabled = false
+      cancel.disabled = send.disabled = false
       send.textContent = SANTA.setOut
     }
   })

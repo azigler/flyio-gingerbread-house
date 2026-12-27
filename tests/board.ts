@@ -22,12 +22,14 @@ try {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch })
     const page = await context.newPage()
     const app = bakery(new Store(':memory:'), fakes(speech + '\n---\n' + JSON.stringify(orders)))
+    const review = Promise.withResolvers<void>()
     await page.route('**/*', async (route: any) => {
       const req = route.request()
       const url = new URL(req.url())
       if (!url.pathname.startsWith('/api/')) {
         return route.fulfill({ path: join('dist', url.pathname === '/' ? 'index.html' : url.pathname) })
       }
+      if (url.pathname === '/api/village' && req.method() === 'POST') await review.promise
       const response = await app.api(new Request(url, {
         method: req.method(), headers: req.headers(), body: req.postDataBuffer(),
       }), 'test')
@@ -90,6 +92,10 @@ try {
     await page.fill('dialog input[name=house]', 'Lakeside Sauna')
     await page.fill('dialog input[name=by]', '<bad>')
     await page.click('dialog button[type=submit]')
+    await page.keyboard.press('Escape')
+    assert.ok(await page.isVisible('dialog[open]'))
+    assert.ok(await page.isDisabled('dialog .link'))
+    review.resolve()
     assert.equal(await page.textContent('dialog [role=status]'),
       "I wasn't sure about one of those names, so I put A North Pole Baker on the tag for you.")
     assert.equal(await page.locator('dialog input').count(), 0)
