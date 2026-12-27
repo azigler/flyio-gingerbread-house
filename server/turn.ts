@@ -7,15 +7,16 @@ import type { Saved, Store } from './store.ts'
 import type { SayLine } from './wire.ts'
 
 export type Wish = { sees?: Side } & ({ text: string } | { audio: Uint8Array<ArrayBuffer>; type: string })
-type Rejection = { order: Order; answer: Extract<Answer, { status: 'refused' }> }
+type Rejection = { order: Order; existingPart?: string; answer: Extract<Answer, { status: 'refused' }> }
 
 function apology(refused: Rejection[]): string {
   // Only a name from the pantry may go into speech. Orders can contain
   // untrusted words, even when their spelling looks like a part name.
   const parts = new Set<string>()
-  for (const { order } of refused) {
-    if (!('part' in order) || !order.part) continue
-    for (const raw of Array.isArray(order.part) ? order.part : [order.part]) {
+  for (const { order, existingPart } of refused) {
+    const names = existingPart ?? ('part' in order ? order.part : undefined)
+    if (!names) continue
+    for (const raw of Array.isArray(names) ? names : [names]) {
       const part = getPart(raw)
       if (part) parts.add(part.name)
     }
@@ -85,7 +86,11 @@ export async function turn(store: Store, gateway: Gateway, saved: Saved, wish: W
         return true
       }
       if (snap && answer.nearest) return place({ ...order, ...answer.nearest }, false)
-      refused.push({ order, answer })
+      // A move may give just the id. Keep the pantry name from this
+      // moment, even if a later order takes that piece away.
+      const existingPart = order.op === 'change' && !order.part
+        ? saved.state.pieces.find(piece => piece.id === order.id)?.part : undefined
+      refused.push({ order, answer, existingPart })
       return false
     }
 

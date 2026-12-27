@@ -303,3 +303,16 @@ test('the closing line names one or two distinct pantry parts and never quotes a
   assert.equal(await missing('peppermint', 'pretzel', 'cinnamon stick'), usual)
   assert.equal(await missing('untrusted words'), usual)
 })
+
+test('a refused move with just an id names the part already on the board', async () => {
+  const store = new Store(':memory:')
+  const h = openHouse()
+  h.apply([{ op: 'add', id: 'friend', part: 'snowman', on: 'board' }], 1)
+  const events: SayLine[] = []
+  const reply = 'Here we go!\n---\n{"op":"change","id":"friend","on":"absent"}'
+  await turn(store, fakes(reply), store.create('guest', h.state()), { text: 'Move him up' },
+    new AbortController().signal, event => events.push(event))
+  const end = events.at(-1)
+  assert.ok(end?.t === 'done')
+  assert.equal(end.line, "I couldn't quite get the snowman to stay where you wanted it. Shall we try a little more icing?")
+})
