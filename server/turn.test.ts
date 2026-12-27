@@ -316,3 +316,58 @@ test('a refused move with just an id names the part already on the board', async
   assert.ok(end?.t === 'done')
   assert.equal(end.line, "I couldn't quite get the snowman to stay where you wanted it. Shall we try a little more icing?")
 })
+
+test('a placed order reports a short fit or a still piece once, after the parts', async () => {
+  const store = new Store(':memory:')
+  const saved = store.create('guest', openHouse().state())
+  async function wish(...orders: Order[]) {
+    const events: SayLine[] = []
+    await turn(store, fakes(`Here we go!\n---\n${orders.map(order => JSON.stringify(order)).join('\n')}`),
+      saved, { text: 'private words' }, new AbortController().signal, event => events.push(event))
+    const end = events.at(-1)
+    assert.ok(end?.t === 'done')
+    assert.equal(events.filter(event => event.t === 'done').length, 1)
+    const parts = events.filter(event => event.t === 'part')
+    assert.deepEqual(parts.map(event => event.order), orders)
+    return { line: end.line, answers: parts.map(event => event.answer) }
+  }
+  const mouse = { op: 'add', id: 'private-words', part: 'mouse', on: 'board', at: [15, 0], size: 3 } satisfies Order
+  const limit = "The mouse, red scarf is as big as it goes, I'm afraid."
+  assert.equal((await wish(mouse)).line, limit)
+  const before = saved.rev
+  const bigger = { op: 'change', id: mouse.id, size: [3.6, 8, 3.6] } satisfies Order
+  const still = await wish(bigger)
+  assert.equal(still.line, limit)
+  assert.equal(saved.rev, before)
+  assert.deepEqual(still.answers[0], { status: 'placed', op: 'change', id: mouse.id, pieces: [], moved: [], gone: [],
+    note: { part: 'mouse, red scarf', why: 'limit' } })
+  assert.equal((await wish({ op: 'change', id: mouse.id, at: mouse.at })).line,
+    "The mouse, red scarf wouldn't budge. Would you tell me another way?")
+  await wish({ op: 'add', id: 'wall', part: 'plain wall', on: 'board', size: [11, 7, 1] },
+    { op: 'add', id: 'win', part: 'round window', on: 'wall', at: [2, 1.5] })
+  const move = await wish({ op: 'change', id: 'win', at: [0, 1.5], size: [6, 6, 1] })
+  const answer = move.answers[0]
+  assert.ok(answer?.status === 'placed')
+  assert.equal(answer.pieces[0]?.pos[0], 0)
+  assert.ok(answer.pieces[0]!.size[1] <= 4)
+  assert.equal(move.line, "There wasn't room to make the round window any bigger.")
+  assert.equal((await wish(bigger, { op: 'add', id: 'lost', part: 'peppermint', on: 'missing' })).line,
+    "I couldn't quite get the peppermint to stay where you wanted it. Shall we try a little more icing?")
+})
+
+test('the shortfall is strict and a whole house can absorb a couple of fitted pieces', async () => {
+  const house = openHouse()
+  const mouse = { op: 'add', id: 'm', part: 'mouse', on: 'board', size: [2, 5.4 / .85, 2] }
+  const [exact, short] = house.apply([mouse, { ...mouse, id: 'n', at: [10, 0], size: [2, 6.36, 2] }], 1)
+  assert.ok(exact?.status === 'placed' && !exact.note)
+  assert.ok(short?.status === 'placed' && short.note?.why === 'limit')
+  const store = new Store(':memory:')
+  const orders = Array.from({ length: 18 }, (_, i) => ({
+    ...mouse, id: `m${i}`, at: [i % 6 * 6 - 15, Math.floor(i / 6) * 6 - 6], size: i < 2 ? [2, 8, 2] : 1,
+  }))
+  const events: SayLine[] = []
+  await turn(store, fakes(`Here we go!\n---\n${JSON.stringify(orders)}`), store.create('guest', openHouse().state()),
+    { text: 'a village' }, new AbortController().signal, event => events.push(event))
+  const end = events.at(-1)
+  assert.ok(end?.t === 'done' && end.pieces === 18 && end.line === undefined)
+})

@@ -85,6 +85,8 @@ export interface Refusal {
   line: string
 }
 
+export type PlacementNote = { part: string; why: 'limit' | 'room' | 'unchanged' }
+
 export type Answer =
   | {
       status: 'placed'
@@ -99,6 +101,7 @@ export type Answer =
       gone: string[]
       /** Individual orders that could not land in a partially placed row. */
       refused?: Refusal[]
+      note?: PlacementNote
     }
   | Refusal
 

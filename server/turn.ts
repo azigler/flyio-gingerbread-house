@@ -1,5 +1,6 @@
 import { getPart, openHouse } from '../rules/index.ts'
-import type { Answer, Order, Side } from '../rules/types.ts'
+import { placementNote } from '../rules/geometry.ts'
+import type { Answer, Order, PlacementNote, Side } from '../rules/types.ts'
 import { complete, listen, type Gateway } from '../agent/connectors.ts'
 import { readOrders } from '../agent/orders.ts'
 import { flour, mixer, oven, prompt, type Message } from '../agent/santa.ts'
@@ -28,6 +29,14 @@ function apology(refused: Rejection[]): string {
   return `I couldn't quite get ${missing}. Shall we try a little more icing?`
 }
 
+function fitted(note: PlacementNote): string | undefined {
+  const part = getPart(note.part)?.name
+  if (!part) return
+  if (note.why === 'limit') return `The ${part} is as big as it goes, I'm afraid.`
+  if (note.why === 'room') return `There wasn't room to make the ${part} any bigger.`
+  return `The ${part} wouldn't budge. Would you tell me another way?`
+}
+
 export function fullBoard(saved: Saved) {
   if (saved.state.wishes.length >= 200)
     return "This house is full of memories! I'd love to start a fresh board with you, or we could set this one out in the village."
@@ -38,6 +47,7 @@ export async function turn(store: Store, gateway: Gateway, saved: Saved, wish: W
   const refused: Rejection[] = []
   let unreadable = 0
   let placed = 0
+  const notes: PlacementNote[] = []
   const skipped: Rejection['answer'][] = []
   let line: string | undefined
   let listening = 'audio' in wish
@@ -67,11 +77,17 @@ export async function turn(store: Store, gateway: Gateway, saved: Saved, wish: W
     const messages = prompt(house.state(), saved.history, text, slept)
     const number = ++saved.wish
 
-    function place(order: Order, snap = true): boolean {
+    function place(order: Order, retryOf?: Order): boolean {
       signal.throwIfAborted()
       const answer = house.apply([order], number)[0]!
       if (answer.status === 'placed') {
         const state = house.state()
+        // A local retry can replace the requested size with a smaller one.
+        if (retryOf && (retryOf.op === 'add' || retryOf.op === 'change') && retryOf.size !== undefined) {
+          const piece = state.pieces.find(piece => piece.id === retryOf.id)
+          if (piece) answer.note = placementNote(piece, retryOf.size, !answer.pieces.length)
+        }
+        if (answer.note) notes.push(answer.note)
         if (JSON.stringify(state) !== JSON.stringify(saved.state)) {
           saved.state = state
           saved.rev++
@@ -85,7 +101,7 @@ export async function turn(store: Store, gateway: Gateway, saved: Saved, wish: W
         if ('refused' in answer && Array.isArray(answer.refused)) skipped.push(...answer.refused)
         return true
       }
-      if (snap && answer.nearest) return place({ ...order, ...answer.nearest }, false)
+      if (!retryOf && answer.nearest) return place({ ...order, ...answer.nearest }, order)
       // A move may give just the id. Keep the pantry name from this
       // moment, even if a later order takes that piece away.
       const existingPart = order.op === 'change' && !order.part
@@ -118,7 +134,9 @@ export async function turn(store: Store, gateway: Gateway, saved: Saved, wish: W
     saved.history = [...saved.history, { visitor: text, santa }].slice(-6)
     store.save(saved)
     // One sweet missing on a whole new house is nothing to say sorry for; one of two small changes is.
-    if (refused.length + unreadable > placed / 8) line ??= apology(refused)
+    if (refused.length + unreadable + notes.length > placed / 8) {
+      line ??= refused.length || !notes.length ? apology(refused) : fitted(notes[0]!)
+    }
   } catch {
     if (!signal.aborted) line = listening ? mixer : oven
   } finally {

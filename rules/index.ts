@@ -1,5 +1,5 @@
 import {
-  CORRECTIONS, correctPlacement, eaveHeight, flatLightPath, insetRoofRow, joinedWalls, matchEave, nearest, place, project, realizedOrder,
+  CORRECTIONS, correctPlacement, eaveHeight, flatLightPath, insetRoofRow, joinedWalls, matchEave, nearest, place, placementNote, project, realizedOrder,
   relatedRoofs, ridgeRowOffset, roundBody, roundRow, rowLength, rowPath, rowPoint, RULES, seatStepRow,
 } from './geometry.ts'
 import type { Placement } from './geometry.ts'
@@ -548,6 +548,11 @@ class RulesHouse implements House {
       const mutates = order.op !== 'undo' && order.op !== 'show'
       const before = mutates && this.history.at(-1)?.saved.wish !== wish ? new Map(this.standing) : undefined
       const answer = this.perform(order)
+      if (answer.status === 'placed' && (order.op === 'change' || order.op === 'add' && order.size !== undefined)) {
+        const unchanged = !answer.pieces.length && !answer.moved.length && !answer.gone.length
+        const note = placementNote(this.pieces.get(order.id)!, order.size, unchanged)
+        if (note) answer.note = note
+      }
       if (mutates && answer.status === 'placed' && (answer.pieces.length || answer.moved.length || answer.gone.length)) {
         this.append(order, wish, before)
       }
