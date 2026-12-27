@@ -140,17 +140,26 @@ export function createParts() {
     ]), material: icing,
   })
 
-  register('arched door', {
-    geometry: pigmented(plate(arched(0.985, 0.012, 1.045), 0.62, 0.31, 0.01, 0.1, 2, 8), toast, 0.07, true),
-    material: biscuit,
-  }, {
-    geometry: merged([
+  function registerArchedDoor(name: string, panel: string, boards: string, wreath = false) {
+    const decorations = [
       pigmented(plate(arched(0.880, 0.025, 1.022), 0.2, 0.61, 0.009, 0.065, 2, 8), cream, 0.08),
-      pigmented(plate(arched(0.745, 0.028, 0.938), 0.18, 0.65, 0.01, 0.04, 1, 8), '#466355', 0.13),
-      ...[-0.187, 0, 0.187].map(x => pigmented(piping([[x, 0.049, 0], [x - 0.006, 0.44, 0], [x - 0.009, 0.79, 0]], 0.006, 0.743, 2.5, 9, 4), '#2f463e', 0.15)),
+      pigmented(plate(arched(0.745, 0.028, 0.938), 0.18, 0.65, 0.01, 0.04, 1, 8), panel, 0.13),
+      ...[-0.187, 0, 0.187].map(x => pigmented(piping([[x, 0.049, 0], [x - 0.006, 0.44, 0], [x - 0.009, 0.79, 0]], 0.006, 0.743, 2.5, 9, 4), boards, 0.15)),
       pigmented(blob(0.216, 0.44, 0.818, 0.047, 0.027, 0.108), '#e2af58'),
-    ]), material: icing,
-  })
+    ]
+    if (wreath) {
+      const ring = new THREE.TorusGeometry(1, 0.23, 4, 12).scale(0.16, 0.089, 0.12).translate(0, 0.75, 0.76)
+      decorations.push(pigmented(ring, cream, 0.08))
+    }
+    register(name, {
+      geometry: pigmented(plate(arched(0.985, 0.012, 1.045), 0.62, 0.31, 0.01, 0.1, 2, 8), toast, 0.07, true),
+      material: biscuit,
+    }, {
+      geometry: merged(decorations), material: icing,
+    })
+  }
+  registerArchedDoor('arched door', '#466355', '#2f463e')
+  registerArchedDoor('red door', '#b32a24', '#7c1a1b', true)
 
   const trim = [
     pigmented(plate(rounded(-0.48, 0.015, 0.96, 0.94, 0.105), 0.64, 0.32, 0.014, 0.1), '#914b31', 0.10),

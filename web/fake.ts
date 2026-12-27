@@ -159,6 +159,8 @@ const HEARD = [
   'Plant three snowy trees behind the house.',
 ]
 
+const redDoorWish = /\b(?:red|crimson|cherry|scarlet|ruby|burgundy|maroon)\s+door\b|\bdoor\s+(?:(?:in|to|is)\s+)?(?:red|crimson|cherry|scarlet|ruby|burgundy|maroon)\b/i
+
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
 const sorry = (status: number, body: Trouble) => json(body, status)
 
@@ -207,6 +209,8 @@ export function createFake(options: FakeOptions = {}): (req: Request) => Promise
     }
     const refused: { id?: string; why: string }[] = []
     const kept = structuredClone(house.pieces)
+    const wantsRedDoor = redDoorWish.test(words)
+    const door = wantsRedDoor ? house.pieces.find((p) => p.side === 'front' && / door$/.test(p.part)) : undefined
     let line: string | undefined
     if (/undo|take (that|it) back/i.test(words)) {
       yield* say('Never happened! I’ve eaten the evidence.')
@@ -225,8 +229,13 @@ export function createFake(options: FakeOptions = {}): (req: Request) => Promise
           : 'Oh, I like the sound of that one. I’ll start with the walls while the icing is still soft, and then we’ll see about the roof.',
       )
       house.past.push(kept)
-      for (const [i, order] of (example.orders as Order[]).entries()) {
-        const answer = example.answers[i] as Answer
+      for (const [i, saved] of (example.orders as Order[]).entries()) {
+        let order = saved
+        let answer = example.answers[i] as Answer
+        if (wantsRedDoor && order.op === 'add' && order.part === 'arched door' && answer.status === 'placed') {
+          order = { ...order, part: 'red door' }
+          answer = { ...answer, pieces: answer.pieces.map((p) => ({ ...p, part: 'red door' })) }
+        }
         if (answer.status === 'placed') {
           house.pieces = [...house.pieces, ...answer.pieces]
           house.rev++
@@ -234,6 +243,12 @@ export function createFake(options: FakeOptions = {}): (req: Request) => Promise
         yield { t: 'part', rev: house.rev, order, answer }
       }
       line = 'That waffle cone only sits on a tower, so I’ve kept it aside for you. Shall I build you a tower for it?'
+    } else if (door) {
+      yield* say('A red door it is! I’ll give it an icing wreath, too.')
+      house.past.push(kept)
+      const order = { op: 'change', id: door.id, part: 'red door' } as const
+      const answer = change(house, order.op, house.pieces.map((p) => p.id === order.id ? { ...p, part: order.part } : p), order.id)
+      yield { t: 'part', rev: house.rev, order, answer }
     } else {
       const roof = /chocolate/i.test(words) ? 'chocolate squares' : /almond/i.test(words) ? 'almond slices' : /thatch/i.test(words) ? 'wheat thatch' : /button|tile/i.test(words) ? 'candy button tiles' : null
       if (/roof/i.test(words) && roof) {

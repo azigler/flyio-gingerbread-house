@@ -136,7 +136,7 @@ test('known fields are copied and reserved text gets a spoken alternative', () =
   assert.ok(long?.status === 'refused')
   assert.equal(long.why, 'bad_order')
   assert.deepEqual(house.state(), before)
-  assert.equal(Object.keys(PARTS).length, 48)
+  assert.equal(Object.keys(PARTS).length, 49)
 })
 
 test('changing a host can move or remove a child without resizing it', () => {
