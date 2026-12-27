@@ -117,9 +117,12 @@ function clothShadow(clothY: number) {
 
 function steam() {
   // Three narrow, camera-facing ribbons share a single material and draw call.
-  const ribbons = [0, 1, 2].map((strand) => new PlaneGeometry(1, 1, 1, 25).translate(0, 0, strand))
+  const ribbons = (strands: number[], segments: number) =>
+    merge(strands.map(strand => new PlaneGeometry(1, 1, 1, segments).translate(0, 0, strand)))
+  const full = ribbons([0, 1, 2], 25)
+  const light = ribbons([0, 2], 19)
   const material = new ShaderMaterial({
-    uniforms: { time: { value: 0 }, vapor: { value: new Color('#fff5e8') } },
+    uniforms: { time: { value: 0 }, vapor: { value: new Color('#fff5e8') }, extra: { value: 1 } },
     transparent: true,
     depthWrite: false,
     toneMapped: false,
@@ -147,6 +150,7 @@ function steam() {
     fragmentShader: `
       uniform float time;
       uniform vec3 vapor;
+      uniform float extra;
       varying vec2 ribbon;
       varying float strand;
       void main() {
@@ -155,15 +159,17 @@ function steam() {
         float blur = pow(max(0.0, 1.0 - middle), 1.7);
         float life = smoothstep(0.0, .11, ribbon.y) * (1.0 - smoothstep(.63, 1.0, ribbon.y));
         float flow = .68 + .32 * sin(15.0 * ribbon.y - 2.2 * time + strand * 1.5);
-        gl_FragColor = vec4(vapor, .42 * life * blur * flow);
+        // Two outer wisps at 75% strength give half the original steam.
+        float strength = strand == 1.0 ? extra : mix(.75, 1., extra);
+        gl_FragColor = vec4(vapor, .42 * life * blur * flow * strength);
         #include <colorspace_fragment>
       }
     `,
   })
-  const wisps = new Mesh(merge(ribbons), material)
+  const wisps = new Mesh(full, material)
   wisps.frustumCulled = false
   wisps.renderOrder = 4
-  return { wisps, material }
+  return { wisps, material, full, light }
 }
 
 export function createCocoa(clothY: number, sink: number) {
@@ -177,7 +183,7 @@ export function createCocoa(clothY: number, sink: number) {
   const drink = cocoaSurface()
   const sweets = marshmallows()
   const shadow = clothShadow(0)
-  const { wisps, material } = steam()
+  const { wisps, material, full, light } = steam()
   for (const mesh of [mug, drink, sweets]) mesh.position.y = base
   wisps.position.set(0.18, base + 8.55, 0)
   const meshes = [shadow, mug, drink, sweets, wisps]
@@ -211,10 +217,14 @@ export function createCocoa(clothY: number, sink: number) {
         }
       }
     },
-    update(timeSeconds: number) {
+    update(timeSeconds: number, extra: number) {
       material.uniforms.time!.value = timeSeconds
+      material.uniforms.extra!.value = extra
+      wisps.geometry = extra === 0 ? light : full
     },
     dispose() {
+      if (wisps.geometry === full) light.dispose()
+      else full.dispose()
       for (const mesh of meshes) {
         mesh.geometry.dispose()
         mesh.material.dispose()

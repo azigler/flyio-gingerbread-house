@@ -74,7 +74,7 @@ function boardContact() {
   return texture(ctx)
 }
 
-export function createStage() {
+export function createStage(weak = false) {
   const world = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(35, 1, .5, 250)
   const room = createRoom()
@@ -111,7 +111,11 @@ export function createStage() {
   const key = new THREE.DirectionalLight('#ffd3aa', 2.55)
   key.position.set(-43, 48, 26)
   key.castShadow = true
-  key.shadow.mapSize.set(1024, 1024)
+  function setWeak(weak: boolean) {
+    key.shadow.mapSize.setScalar(weak ? 512 : 1024)
+    key.shadow.needsUpdate = true
+  }
+  setWeak(weak)
   key.shadow.camera.left = key.shadow.camera.bottom = -38
   key.shadow.camera.right = key.shadow.camera.top = 38
   key.shadow.camera.near = 8
@@ -120,7 +124,6 @@ export function createStage() {
   key.shadow.normalBias = .11
   key.shadow.radius = 2.6
   key.shadow.autoUpdate = false
-  key.shadow.needsUpdate = true
   const windowLight = new THREE.DirectionalLight('#a0c9ff', 2.4)
   windowLight.position.set(46, 34, 6)
   const roomFill = new THREE.HemisphereLight('#f6e9e3', '#79534b', .91)
@@ -131,7 +134,7 @@ export function createStage() {
   const backEdge = new THREE.Vector3()
   const halfFovTangent = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
   return {
-    world, camera, board, key, halfFovTangent,
+    world, camera, board, key, halfFovTangent, setWeak,
     layout(w: number, h: number) {
       const aspect = w / h
       const desk = THREE.MathUtils.smoothstep(w, 530, 1016)
@@ -158,8 +161,8 @@ export function createStage() {
       const near = THREE.MathUtils.smoothstep(1 - distance / emptyDistance, .10, .45)
       room.resize((1 - backEdge.y) / 2, physicalHeight, aspect, 1 + .18 * near)
     },
-    update(time: number) {
-      room.update(time)
+    update(time: number, extra: number) {
+      room.update(time, extra)
       fire.intensity = 1450 * (1 + .058 * Math.sin(time * 2.8) + .026 * Math.sin(time * 4.1))
     },
     dispose() {
@@ -173,6 +176,8 @@ export function createStage() {
       stain.dispose()
       key.shadow.dispose()
     },
-    textureBytes: room.textureBytes + Math.ceil((256 ** 2 + 512 ** 2 + 128 ** 2) * 4 * 4 / 3) + 1024 ** 2 * 8,
+    get textureBytes() {
+      return room.textureBytes + Math.ceil((256 ** 2 + 512 ** 2 + 128 ** 2) * 4 * 4 / 3) + key.shadow.mapSize.x ** 2 * 8
+    },
   }
 }

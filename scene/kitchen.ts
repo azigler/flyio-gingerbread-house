@@ -5,6 +5,7 @@ import { createCocoa } from './cocoa.ts'
 import { createContact } from './contact.ts'
 import { isBoardSnow } from './drifts.ts'
 import { type CameraPose, fitHouse, frontAngle, houseBounds } from './framing.ts'
+import { initialGovernor, minRatio, nextLevel, slowMs, typicalFrame, type Governor } from './governor.ts'
 import { createPiping } from './icing.ts'
 import { finishPastry } from './materials.ts'
 import { createPartBatches } from './parts/batches.ts'
@@ -60,15 +61,16 @@ interface Readout {
   readonly triangles: number
   readonly textureBytes: number
   readonly pixelRatio: number
+  readonly level: Governor['level']
   readonly view: { distance: number; angle: number }
 }
 declare global {
   interface Window { scene?: Scene & Readout }
 }
 
-export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
+export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWeak = false) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' })
-  const stage = createStage()
+  const stage = createStage(forceWeak)
   const parts = finishPastry(createParts())
   const piping = createPiping(stage.board, parts.royalIcing, name => parts.prototype(name, false)[0]?.geometry)
   const cocoa = createCocoa(CLOTH_Y, CLOTH_SINK)
@@ -103,7 +105,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   const quat = new THREE.Quaternion()
   const ratios: number[] = []
   const tint = new THREE.Color()
-  const textureBytes = stage.textureBytes + parts.textureBytes + cocoa.textureBytes + contact.textureBytes + snow.textureBytes
+  const textureBytes = parts.textureBytes + cocoa.textureBytes + contact.textureBytes + snow.textureBytes
   let nextSlot = 0
   let clock = 0
   let stamp = 0
@@ -125,7 +127,9 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   let calls = 0
   let triangles = 0
   let maxRatio = Math.min(window.devicePixelRatio || 1, 1.65)
-  let ratio = maxRatio
+  let governor: Governor = forceWeak ? { ...initialGovernor, level: 'weak' } : initialGovernor
+  let extra = forceWeak ? 0 : 1
+  let ratio = forceWeak ? minRatio : maxRatio
   let ratioWindowMs = 0
   let goodWindows = 0
   let holdWindows = 0
@@ -303,6 +307,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   }
 
   function play(answer: Answer) {
+    scheduleFrame()
     if (answer.status === 'refused') {
       refuse(answer)
       return
@@ -332,6 +337,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   }
 
   function stop() {
+    scheduleFrame()
     for (const id of airborne.keys()) finish(id)
     queue.length = 0
     nextSlot = clock
@@ -359,6 +365,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
   }
 
   function show(where: Side | { id: string }) {
+    scheduleFrame()
     if (typeof where === 'string') {
       turn(where, clock)
       return
@@ -433,23 +440,41 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     const landscape = window.matchMedia('(orientation: landscape)').matches
     cocoa.arrange(layout.desk, landscape)
     powder.resize(canvas.height)
+    scheduleFrame()
   }
 
   function govern(ms: number) {
+    if (forceWeak) return
     ratios.push(ms)
     ratioWindowMs += ms
     if (ratios.length < 12 || ratioWindowMs < 750) return
-    ratios.sort((a, b) => a - b)
-    const typical = ratios[Math.floor(ratios.length / 2)]!
+    const typical = typicalFrame(ratios)
     ratioWindowMs = 0
     const goal = canvas.clientWidth < 680 || canvas.clientHeight < 500 ? 1000 / 30 : 1000 / 60
     ratios.length = 0
+    const before = governor.level
+    governor = nextLevel(governor, typical, ratio)
+    if (governor.level !== before) {
+      stage.setWeak(governor.level === 'weak')
+      contactDirty = true
+    }
+    // A slow device can be CPU-bound. Don't let an inconclusive resolution
+    // probe keep it bouncing back to full resolution before it reaches weak.
+    const lower = Math.max(minRatio, ratio * .88)
+    if (governor.level === 'weak' || typical > slowMs) {
+      probe = undefined
+      goodWindows = holdWindows = 0
+      if (lower < ratio) {
+        ratio = lower
+        resize()
+      }
+      return
+    }
     if (holdWindows > 0) {
       holdWindows--
       return
     }
-    const lower = Math.max(.75, ratio * .88)
-    if (typical > goal * 1.16 && lower < ratio - .01 && (!probe || probe.steps < 4)) {
+    if (typical > goal * 1.16 && lower < ratio && (!probe || probe.steps < 4)) {
       goodWindows = 0
       probe ??= { ratio, ms: typical, steps: 0 }
       probe.steps++
@@ -514,7 +539,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     const dense = sliding ? batches.exceedsTriangleBudget([...visible, ...moving]) : undefined
     if (sliding !== wasSliding || dense !== wasDense) contactDirty = true
     if (contactDirty) {
-      batches.update(visible, sliding, dense)
+      batches.update(visible, sliding || governor.level === 'weak', dense)
       piping.refresh(landed)
     }
     if (movingDrifts.length > 0) snow.refresh([...landed.values(), ...movingDrifts])
@@ -525,8 +550,10 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     if (keyMoves || contactDirty) stage.key.shadow.needsUpdate = true
     frameCamera(time)
     parts.update(time)
-    stage.update(time)
-    cocoa.update(time)
+    // Fade out the extra flakes and steam before dropping their geometry.
+    extra = clamp(extra + (governor.level === 'weak' ? -1 : 1) * Math.min(.2, dt * 2))
+    stage.update(time, extra)
+    cocoa.update(time, extra)
     const submittedAt = performance.now()
     if (contactDirty) {
       contact.redraw(landed.values())
@@ -567,7 +594,16 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     stamp = now
     if (dt > 0) govern(dt * 1000)
     paint(clock + dt, dt)
-    scheduleFrame()
+    const turning = rotation.from !== rotation.to && clock < rotation.at + rotation.duration
+    const framing = home.from !== home.to && clock < home.at + cameraSeconds
+    if (governor.level === 'normal' || extra > 0 || queue.length || turns.length || airborne.size
+      || bump || powder.points.visible || focus || turning || framing || (dropsSinceRest && !drag)) {
+      scheduleFrame()
+    } else {
+      // Sleep on the final image. The next event resumes at this clock,
+      // without counting idle time as a slow frame or skipping a landing.
+      stamp = 0
+    }
   }
 
   function visibilityChanged() {
@@ -587,11 +623,13 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     drag.moved = true
     const angle = drag.angle + .014 * dx
     rotation = { from: angle, to: angle, at: clock, duration: .48 }
+    scheduleFrame()
   }
   function pointerEnd(event: PointerEvent) {
     if (!drag || drag.id !== event.pointerId) return
     const { moved } = drag
     drag = undefined
+    scheduleFrame()
     if (!moved) return
     dropsSinceRest = -Infinity
     const index = Math.round((frontAngle - orient(clock)) / (Math.PI / 2))
@@ -678,8 +716,9 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false) {
     get partsQueued() { return queue.length },
     get calls() { return calls },
     get triangles() { return triangles },
-    get textureBytes() { return textureBytes },
+    get textureBytes() { return textureBytes + stage.textureBytes },
     get pixelRatio() { return ratio },
+    get level() { return governor.level },
     get view() {
       return { distance: framed?.distance ?? emptyPose.distance, angle: stage.board.rotation.y }
     },

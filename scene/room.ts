@@ -406,11 +406,13 @@ export function createRoom() {
   const flakeGeo = new THREE.BufferGeometry()
   flakeGeo.setAttribute('position', new THREE.BufferAttribute(seeds, 3))
   const pixels = { value: 400 }
+  const extraSnow = { value: 1 }
+  const halfSnow = Math.floor(seeds.length / 6)
   const flakeMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, toneMapped: false,
-    uniforms: { band, time, pixels, spread },
+    uniforms: { band, time, pixels, spread, extraSnow },
     vertexShader: /* glsl */ `
-      uniform float band, time, pixels, spread;
+      uniform float band, time, pixels, spread, extraSnow;
       varying float alpha;
       void main() {
         float age = fract(position.y + time / mix(11.5,22.,position.z));
@@ -419,6 +421,7 @@ export function createRoom() {
         float y = mix(.90,.377,fall);
         float bars = smoothstep(.008,.014,abs(x-.750)) * smoothstep(.011,.022,abs(y-.652));
         alpha = bars * smoothstep(0.,.045,age) * (1.-smoothstep(.88,.997,age)) * mix(.28,.74,position.z);
+        if (gl_VertexID >= ${halfSnow}) alpha *= extraSnow;
         gl_Position = vec4((x*2.-1.)*spread, (1.-band+band*y)*2.-1., .999, 1.);
         gl_PointSize = max(1.3, pixels * mix(.0023,.006,position.z));
       }
@@ -438,7 +441,9 @@ export function createRoom() {
 
   return {
     room, flakes,
-    update(seconds: number) {
+    update(seconds: number, extra: number) {
+      extraSnow.value = extra
+      flakeGeo.setDrawRange(0, extra === 0 ? halfSnow : seeds.length / 3)
       time.value = seconds
       heat.value = 1 + .08 * Math.sin(seconds * 2.8) + .035 * Math.sin(seconds * 4.1)
     },
