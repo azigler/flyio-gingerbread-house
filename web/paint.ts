@@ -105,7 +105,9 @@ function paintInOrder(parts: Cutout[], draw: (part: Cutout) => void) {
 }
 
 export function paintHouse(canvas: HTMLCanvasElement, pieces: Piece[]): void {
-  const pen = canvas.getContext('2d');
+  // Prefer a CPU backing store for these small, static canvases. This also
+  // avoids paying for software GPU startup on the first batch of houses.
+  const pen = canvas.getContext('2d', { willReadFrequently: true });
   if (!pen) return;
   const box = canvas.getBoundingClientRect();
   const ratio = Math.min(globalThis.devicePixelRatio || 1, 2);
