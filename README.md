@@ -14,8 +14,8 @@ It was built for [Hack-mas 2026](https://fly.io/hackmas), Fly.io's holiday hacka
 
 1. Your voice goes to the Sprite, and from there to Deepgram, which turns it into words.
 2. The words go to a language model that has been told it is Santa. It answers with a jolly sentence or two and a list of building orders, like "a round tower here" and "gumdrops along that ridge".
-3. A plain set of rules checks each order. Walls have to stand on something and icicles have to hang from something, and no piece may poke through another one. An order that almost fits gets nudged into place, and one that can't work is left in the pantry.
-4. Every piece that passes goes straight to your browser and drops onto the table. The first one usually lands about two seconds after you stop talking, long before Santa has finished thinking about the yard.
+3. A plain set of rules checks each order. Walls have to stand on something and icicles have to hang from something, and one piece can't sit in the middle of another. An order that almost fits gets nudged into place, and one that can't work is left in the pantry.
+4. Every piece that passes goes straight to your browser and drops onto the table. The first one usually lands about three seconds after you let go, long before Santa has finished thinking about the yard.
 
 The model only writes orders. The rules decide what ends up on the table, and the kitchen draws it.
 
@@ -27,12 +27,14 @@ Baking costs real money, so there is a jar with 24 dollars in it, and some of th
 
 ## Try it at home
 
-You need Node 26 or newer, and no keys. At home a stand-in plays Santa. He only knows a few words, like snowman and fence, and he can't hear you, so it's best to type your wish. The kitchen he builds in is the real one.
+You need Node 26 or newer, and no keys. At home a stand-in plays Santa. Whatever you ask for first, he bakes you the same little cottage, and after that he knows a few words, like snowman and fence, and "make the roof chocolate". He can't hear you, so it's best to type your wish. The kitchen he builds in is the real one.
 
 ```sh
 npm install
 npm run dev
 ```
+
+Then open the address that it prints, usually http://localhost:5173. Houses that you bake at home are gone when you stop the program.
 
 `npm test` checks the types and runs the tests.
 
