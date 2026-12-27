@@ -6,7 +6,7 @@ import { createContact } from './contact.ts'
 import { isBoardSnow } from './drifts.ts'
 import { type CameraPose, fitHouse, frontAngle, houseBounds } from './framing.ts'
 import { initialGovernor, minRatio, nextLevel, slowMs, typicalFrame, type Governor } from './governor.ts'
-import { createPiping } from './icing.ts'
+import { createPiping, isTowerIcing } from './icing.ts'
 import { finishPastry } from './materials.ts'
 import { createPartBatches } from './parts/batches.ts'
 import { createParts } from './parts.ts'
@@ -158,6 +158,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
   function definitionFor(piece: Piece, preview = false) {
     const kind = getPart(piece.part)?.kind
     const parent = landed.get(piece.on) ?? desired.get(piece.on)
+    if (piece.part === 'red icing' && piece.face === 'top') return parts.redOnTop
     const onRoof = parent && getPart(parent.part)?.kind === 'roof'
     if (kind === 'drip' && onRoof && piece.face === 'top') return parts.dripOnRoof
     const pipe = kind === 'cone' || (preview && kind === 'roof' && !onRoof)
@@ -534,7 +535,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
     // A single rules answer can reseat most of a house. Budget both opaque
     // batches together while keeping sliding parts out of the contact bake.
     const visible = contactDirty || sliding !== wasSliding || sliding
-      ? [...landed.values()].filter(piece => !isBoardSnow(piece))
+      ? [...landed.values()].filter(piece => !isBoardSnow(piece) && !isTowerIcing(piece, landed))
       : []
     const dense = sliding ? batches.exceedsTriangleBudget([...visible, ...moving]) : undefined
     if (sliding !== wasSliding || dense !== wasDense) contactDirty = true
@@ -651,7 +652,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
       for (const material of [object.material].flat()) materials.add(material)
     })
     // Include the warmed pantry and the shared fallback for unknown saved parts.
-    for (const { geometry, material } of parts.dripOnRoof) {
+    for (const { geometry, material } of [...parts.dripOnRoof, ...parts.redOnTop]) {
       geometries.add(geometry)
       materials.add(material)
     }
