@@ -68,6 +68,8 @@ declare global {
   interface Window { scene?: Scene & Readout }
 }
 
+const emberSeconds = 1 / 6
+
 export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWeak = false) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' })
   const stage = createStage(forceWeak)
@@ -130,6 +132,8 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
   let governor: Governor = forceWeak ? { ...initialGovernor, level: 'weak' } : initialGovernor
   let extra = forceWeak ? 0 : 1
   let ratio = forceWeak ? minRatio : maxRatio
+  let ember: number | undefined
+  let resting = 0
   let ratioWindowMs = 0
   let goodWindows = 0
   let holdWindows = 0
@@ -581,6 +585,9 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
   function pauseFrames() {
     if (frame !== undefined) cancelAnimationFrame(frame)
     frame = undefined
+    clearTimeout(ember)
+    ember = undefined
+    resting = 0
     stamp = 0
     ratios.length = 0
     ratioWindowMs = 0
@@ -591,9 +598,10 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
   function animate(now: number) {
     frame = undefined
     if (disposed || contextLost || document.hidden) return
-    const dt = stamp ? (now - stamp) / 1000 : 0
+    const dt = stamp ? (now - stamp) / 1000 : resting
+    if (stamp && dt > 0) govern(dt * 1000)
     stamp = now
-    if (dt > 0) govern(dt * 1000)
+    resting = 0
     paint(clock + dt, dt)
     const turning = rotation.from !== rotation.to && clock < rotation.at + rotation.duration
     const framing = home.from !== home.to && clock < home.at + cameraSeconds
@@ -601,9 +609,15 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
       || bump || powder.points.visible || focus || turning || framing || (dropsSinceRest && !drag)) {
       scheduleFrame()
     } else {
-      // Sleep on the final image. The next event resumes at this clock,
-      // without counting idle time as a slow frame or skipping a landing.
+      // Rest between single frames, so that the fire goes on burning: a still
+      // flame looks like a page that hangs. The next event resumes at this
+      // clock, without counting idle time as a slow frame or skipping a landing.
       stamp = 0
+      ember ??= window.setTimeout(() => {
+        ember = undefined
+        if (frame === undefined) resting = emberSeconds
+        scheduleFrame()
+      }, emberSeconds * 1000)
     }
   }
 

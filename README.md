@@ -53,6 +53,8 @@ Then open the address that it prints, usually http://localhost:5173. Houses that
 | `web/` | the page and the words written on it, all in Santa's voice |
 | `ops/` | the script that puts a new version on the Sprite |
 
+A full house of 250 pieces takes 49 draws and about 76,000 triangles, and a phone that still can't keep up gets a lighter kitchen with half the draws. We counted that in a browser on a server, and nobody has timed it on a real phone yet.
+
 The way that orders and answers are written down is in [`docs/format.md`](docs/format.md).
 
 ## License
