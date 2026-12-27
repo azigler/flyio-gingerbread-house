@@ -54,8 +54,8 @@ test('Santa can ask which sweet and see the numbers left after one comes away', 
 
 test('a crooked house has straight walls and a reason to tell the visitor', () => {
   const directions = prompt(openHouse().state(), [], 'crooked')[0]!.content
-  assert.match(directions, /Only for a crooked or leaning house .*not just a chimney.*uneven windows and the leaning chimney/)
-  assert.match(directions, /once per talk in your own words.*icing needs upright walls/)
+  assert.match(directions, /crooked house narrow and steep with uneven windows and the leaning chimney/)
+  assert.match(directions, /Only if they ask for a crooked or leaning house .*not just a chimney.*, explain once per talk in your own words.*icing needs upright walls/)
   assert.doesNotMatch(directions, /walls stand straight so the icing holds/)
 })
 
@@ -138,5 +138,5 @@ test('the roof cat touches on either slab beside a chimney', () => {
 
 test('Santa offers the largest fit before he builds', () => {
   const directions = prompt(openHouse().state(), [], 'as tall as a lamp post')[0]!.content
-  assert.match(directions, /1\.8 times the usual size for a sweet or figure or 1\.5 times for a window or door, say so before building and offer the biggest that fits/)
+  assert.match(directions, /1\.8 times the usual size for a sweet or figure or 1\.5 times for a window or door, tell them the limit before building and offer the biggest that fits/)
 })
