@@ -15,10 +15,12 @@ export interface VillageTools {
 export async function openVillage(root: HTMLElement, { session, leave, brought }: VillageTools): Promise<void> {
   const street = make('ul', { class: 'street', 'aria-label': SANTA.village })
   const head = make('h2', { tabindex: '-1' }, SANTA.village)
-  root.replaceChildren(
-    make('header', {}, make('div', { class: 'sign paper' }, head, make('p', {}, SANTA.villageUnder)), make('button', { type: 'button', class: 'red-pill home', click: leave }, SANTA.villageLeave)),
-    street,
-  )
+  // On the shortest screens keep the invitation in the last sentence.
+  const invitation = SANTA.villageUnder.lastIndexOf('. ') + 2
+  const welcome = make('span', { class: 'welcome' }, SANTA.villageUnder.slice(0, invitation))
+  const sign = make('div', { class: 'sign paper' }, head, make('p', {}, welcome, SANTA.villageUnder.slice(invitation)))
+  root.replaceChildren(make('header', {}, sign, make('button', { type: 'button', class: 'red-pill home', click: leave }, SANTA.villageLeave)), street)
+  root.scrollTop = 0
   head.focus()
   street.scrollLeft = 0
 
@@ -31,7 +33,15 @@ export async function openVillage(root: HTMLElement, { session, leave, brought }
         const canvas = target as HTMLCanvasElement
         session
           .neighbour(canvas.dataset.id ?? '')
-          .then((one) => paintHouse(canvas, one.state.pieces))
+          .then((one) => {
+            // Turning the phone or loading a taller tag changes the shared sky.
+            // Repaint at the new aspect ratio, and keep the snow under the houses.
+            new ResizeObserver(([box]) => {
+              if (!box?.contentRect.height) return
+              street.style.setProperty('--sky', `${box.contentRect.height}px`)
+              paintHouse(canvas, one.state.pieces)
+            }).observe(canvas)
+          })
           .catch(() => {})
       }
     },
