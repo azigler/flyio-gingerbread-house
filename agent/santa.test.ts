@@ -27,7 +27,8 @@ test('Santa sees every size and colour, and the wish stays data', () => {
   assert.equal(directions.includes(visitor), false)
   assert.deepEqual(messages.at(-1), { role: 'user', content: JSON.stringify({ visitor }) })
   for (const { name, size, look } of Object.values(PARTS)) {
-    assert.match(look, /^[a-z]+(?:,? [a-z]+){0,3}$/, name)
+    if (name === 'red door') assert.equal(look, 'red, with a small wreath of white icing')
+    else assert.match(look, /^[a-z]+(?:,? [a-z]+){0,3}$/, name)
     assert.ok(directions.includes(`${name} ${size.join('x')} ${look}`), name)
   }
   assert.match(directions, /arched door [\d.x]+ dark green/)
@@ -36,7 +37,9 @@ test('Santa sees every size and colour, and the wish stays data', () => {
   assert.match(directions, /no lake/)
   assert.match(directions, /only what your orders really do/)
   assert.match(directions, /turn the board, put a show/)
-  assert.ok(directions.length < 7131 + 2500)
+  assert.match(directions, /For a door without a colour, use arched door/)
+  assert.doesNotMatch(directions, /For a red door try the barn door/)
+  assert.ok(directions.length < 9600)
 })
 
 test('Santa can ask which sweet and see the numbers left after one comes away', () => {
@@ -47,4 +50,23 @@ test('Santa can ask which sweet and see the numbers left after one comes away', 
   assert.match(directions, /ask before you change/)
   assert.ok(directions.includes('{"op":"remove","id":"crown.2"}'))
   assert.deepEqual(JSON.parse(house(h.state())).ids, [1, 3])
+})
+
+test('a crooked house has straight walls and a reason to tell the visitor', () => {
+  const directions = prompt(openHouse().state(), [], 'crooked')[0]!.content
+  assert.match(directions, /Crooked means a narrow, steep house with uneven windows and the leaning chimney.*tell them the walls stand straight so the icing holds/)
+})
+
+test('the cat in the pantry directions stands in three touching pieces', () => {
+  const directions = prompt(openHouse().state(), [], 'a cat')[0]!.content
+  assert.match(directions, /figure from sweets.*at least three parts that touch.*say what it is made of.*never praise details no part shows/)
+  const orders = directions.split('\n').filter(line => line.startsWith('{') && line.includes('"id":"cat-')).map(line => JSON.parse(line))
+  const h = openHouse()
+  assert.deepEqual(h.apply(orders, 1).map(answer => answer.status), ['placed', 'placed', 'placed'])
+  const [body, head, tail] = h.state().pieces
+  assert.ok(body && head && tail)
+  assert.deepEqual([body.part, head.part, tail.part], ['plum gumdrop', 'plum gumdrop', 'licorice twist'])
+  const [x, y, z] = body.pos
+  assert.deepEqual(head.pos, [x, y + body.size[1], z])
+  assert.deepEqual(tail.pos, [x + (body.size[0] + tail.size[0]) / 2, y, z])
 })
