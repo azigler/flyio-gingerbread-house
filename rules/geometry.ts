@@ -219,6 +219,7 @@ export function placementNote(piece: Piece, size: Fields['size'], unchanged: boo
     let limited = false
     for (const [axis, actual] of piece.size.entries()) {
       if (axis === 0 && piece.row === piece.id) continue
+      if (axis === 2 && part.family === 'opening') continue
       const asked = wanted[axis]!
       if (actual >= asked * .85 && !(unchanged && actual + EPS < asked)) continue
       const maximum = part.size[axis]! * RULES[11][part.family][1]

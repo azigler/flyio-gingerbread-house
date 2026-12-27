@@ -1,12 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { openHouse } from '../rules/index.ts'
+import { openHouse, PARTS } from '../rules/index.ts'
 import type { Answer, OpenHouse, Order, Why } from '../rules/types.ts'
 import { haiku, sol, type Gateway } from '../agent/connectors.ts'
 import { mixer, oven } from '../agent/santa.ts'
 import { readOrder, readOrders, unsafe } from '../agent/orders.ts'
 import { fakes, fakeReply } from './fakes.ts'
-import { turn } from './turn.ts'
+import { apology, fitted, turn } from './turn.ts'
 import { Store } from './store.ts'
 import type { SayLine } from './wire.ts'
 
@@ -317,7 +317,7 @@ test('a refused move with just an id names the part already on the board', async
   assert.equal(end.line, "I couldn't quite get the snowman to stay where you wanted it. Shall we try a little more icing?")
 })
 
-test('a placed order reports a short fit or a still piece once, after the parts', async () => {
+function wishes() {
   const store = new Store(':memory:')
   const saved = store.create('guest', openHouse().state())
   async function wish(...orders: Order[]) {
@@ -331,9 +331,14 @@ test('a placed order reports a short fit or a still piece once, after the parts'
     assert.deepEqual(parts.map(event => event.order), orders)
     return { line: end.line, answers: parts.map(event => event.answer) }
   }
+  return { saved, wish }
+}
+
+test('a placed order reports a short fit or a still piece once, after the parts', async () => {
+  const { saved, wish } = wishes()
   const mouse = { op: 'add', id: 'private-words', part: 'mouse', on: 'board', at: [15, 0], size: 3 } satisfies Order
-  const limit = "The mouse, red scarf is as big as it goes, I'm afraid."
-  assert.equal((await wish(mouse)).line, limit)
+  const limit = `The mouse in the red scarf is as big as it goes, I'm afraid.`
+  assert.equal((await wish(mouse)).line, undefined)
   const before = saved.rev
   const bigger = { op: 'change', id: mouse.id, size: [3.6, 8, 3.6] } satisfies Order
   const still = await wish(bigger)
@@ -342,7 +347,7 @@ test('a placed order reports a short fit or a still piece once, after the parts'
   assert.deepEqual(still.answers[0], { status: 'placed', op: 'change', id: mouse.id, pieces: [], moved: [], gone: [],
     note: { part: 'mouse, red scarf', why: 'limit' } })
   assert.equal((await wish({ op: 'change', id: mouse.id, at: mouse.at })).line,
-    "The mouse, red scarf wouldn't budge. Would you tell me another way?")
+    `The mouse in the red scarf wouldn't budge. Would you tell me another way?`)
   await wish({ op: 'add', id: 'wall', part: 'plain wall', on: 'board', size: [11, 7, 1] },
     { op: 'add', id: 'win', part: 'round window', on: 'wall', at: [2, 1.5] })
   const move = await wish({ op: 'change', id: 'win', at: [0, 1.5], size: [6, 6, 1] })
@@ -383,4 +388,77 @@ test('a roomy wall leaves the window at its own limit and a long strip keeps its
   assert.deepEqual(window.pieces[0]?.size, [6, 6, 1])
   assert.deepEqual(window.note, { part: 'round window', why: 'limit' })
   assert.ok(strip?.status === 'placed' && strip.pieces.length === 2 && !strip.note)
+})
+
+test('all 49 pantry parts read naturally in all four closing lines', () => {
+  assert.equal(Object.keys(PARTS).length, 49)
+  for (const part of Object.keys(PARTS)) {
+    const name = part === 'mouse, red scarf' ? 'mouse in the red scarf' : part
+    const plural = name.endsWith('s')
+    assert.equal(fitted({ part, why: 'limit' }),
+      `The ${name} ${plural ? 'are as big as they go' : 'is as big as it goes'}, I'm afraid.`)
+    assert.equal(fitted({ part, why: 'room' }), `There wasn't room to make the ${name} any bigger.`)
+    assert.equal(fitted({ part, why: 'unchanged' }), `The ${name} wouldn't budge. Would you tell me another way?`)
+    const order = { op: 'add', id: 'lost', on: 'missing', part } satisfies Order
+    const answer = { status: 'refused', op: 'add', why: 'no_parent', line: '' } satisfies Answer
+    assert.equal(apology([{ order, answer }]),
+      `I couldn't quite get the ${name} to stay where you wanted ${plural ? 'them' : 'it'}. Shall we try a little more icing?`)
+  }
+})
+
+test('a new house and a replacement tail get no size notes, even on a second order', async () => {
+  const { wish } = wishes()
+  const house = await wish(
+    { op: 'add', id: 'wall', part: 'plain wall', on: 'board' },
+    { op: 'add', id: 'win', part: 'round window', on: 'wall', at: [0, 2], size: 3 },
+    { op: 'add', id: 'friend', part: 'snowman', on: 'board', at: [10, -12] })
+  const dog = await wish(
+    { op: 'remove', id: 'friend' },
+    { op: 'add', id: 'body', part: 'marshmallow', on: 'board', at: [10, -12] },
+    { op: 'add', id: 'friend', part: 'cinnamon stick', on: 'board', at: [13, -12], size: 3 },
+    { op: 'change', id: 'friend', size: 4 })
+  for (const result of [house, dog]) {
+    assert.ok(result.answers.every(a => a.status === 'placed' && !a.note))
+    assert.equal(result.line, undefined)
+  }
+})
+
+test('lifting joined walls leaves no still wall apology in either order', async () => {
+  for (const first of ['left', 'right']) {
+    const { saved, wish } = wishes()
+    await wish(
+      { op: 'add', id: 'front', part: 'gable wall', on: 'board', at: [0, -10], size: [20, 21, 1] },
+      { op: 'add', id: 'back', part: 'gable wall', on: 'board', at: [0, 10], turn: 180, size: [20, 21, 1] },
+      { op: 'add', id: 'left', part: 'plain wall', on: 'board', at: [-10, 0], turn: 90, size: [20, 12, 1] },
+      { op: 'add', id: 'right', part: 'plain wall', on: 'board', at: [10, 0], turn: 270, size: [20, 12, 1] })
+    const grow = (id: string): Order => ({ op: 'change', id, size: [20, 16, 1] })
+    const result = await wish(grow(first), grow(first === 'left' ? 'right' : 'left'))
+    assert.deepEqual(saved.state.pieces.map(p => p.size[1]), [28, 28, 16, 16])
+    assert.equal(result.line, undefined)
+    assert.match((await wish(grow(first))).line ?? '', /wouldn't budge/)
+  }
+})
+
+test('removal, undo and clear retire a size note even if the id returns', async () => {
+  const mouse = { op: 'add', id: 'mouse', part: 'mouse', on: 'board' } satisfies Order
+  const grow = { op: 'change', id: 'mouse', size: 3 } satisfies Order
+  for (const last of [{ op: 'remove', id: 'mouse' }, { op: 'undo' }, { op: 'clear' }] satisfies Order[]) {
+    const { wish, saved } = wishes()
+    await wish(mouse)
+    const result = await wish(grow, last)
+    const answer = result.answers[0]
+    assert.ok(answer?.status === 'placed' && answer.note?.why === 'limit')
+    assert.deepEqual(saved.state.pieces.map(p => p.size[1]), last.op === 'undo' ? [3] : [])
+    assert.equal(result.line, undefined)
+  }
+})
+
+test('a window that grows to the requested width and height can stay thin', async () => {
+  const { wish, saved } = wishes()
+  await wish({ op: 'add', id: 'wall', part: 'plain wall', on: 'board' },
+    { op: 'add', id: 'win', part: 'sugar window', on: 'wall', at: [0, 2] })
+  assert.deepEqual(saved.state.pieces[1]?.size, [4, 5, 1])
+  const result = await wish({ op: 'change', id: 'win', size: [5, 6, 2] })
+  assert.deepEqual(saved.state.pieces[1]?.size.slice(0, 2), [5, 6])
+  assert.equal(result.line, undefined)
 })

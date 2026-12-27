@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { getPart, openHouse } from '../rules/index.ts'
 import { placementNote } from '../rules/geometry.ts'
 import type { Answer, Order, PlacementNote, Side } from '../rules/types.ts'
@@ -10,7 +11,16 @@ import type { SayLine } from './wire.ts'
 export type Wish = { sees?: Side } & ({ text: string } | { audio: Uint8Array<ArrayBuffer>; type: string })
 type Rejection = { order: Order; existingPart?: string; answer: Extract<Answer, { status: 'refused' }> }
 
-function apology(refused: Rejection[]): string {
+const plurals = new Set([
+  'pretzel logs', 'almond slices', 'ginger shingles', 'chocolate squares', 'candy button tiles',
+  'fairy lights', 'piped shells', 'loops', 'long drips', 'curls', 'candy buttons', 'chocolate pebbles', 'sugar pearls',
+])
+
+function spoken(name: string) {
+  return name === 'mouse, red scarf' ? 'mouse in the red scarf' : name
+}
+
+export function apology(refused: Rejection[]): string {
   // Only a name from the pantry may go into speech. Orders can contain
   // untrusted words, even when their spelling looks like a part name.
   const parts = new Set<string>()
@@ -22,17 +32,21 @@ function apology(refused: Rejection[]): string {
       if (part) parts.add(part.name)
     }
   }
-  const what = [...parts].join(' and the ')
+  const what = [...parts].map(spoken).join(' and the ')
+  const single = parts.size === 1 && !plurals.has(what)
   const missing = parts.size === 1 || parts.size === 2
-    ? `the ${what} to stay where you wanted ${parts.size === 1 ? 'it' : 'them'}`
+    ? `the ${what} to stay where you wanted ${single ? 'it' : 'them'}`
     : 'everything to stick'
   return `I couldn't quite get ${missing}. Shall we try a little more icing?`
 }
 
-function fitted(note: PlacementNote): string | undefined {
-  const part = getPart(note.part)?.name
-  if (!part) return
-  if (note.why === 'limit') return `The ${part} is as big as it goes, I'm afraid.`
+export function fitted(note: PlacementNote): string | undefined {
+  const name = getPart(note.part)?.name
+  if (!name) return
+  const part = spoken(name)
+  if (note.why === 'limit') return plurals.has(name)
+    ? `The ${part} are as big as they go, I'm afraid.`
+    : `The ${part} is as big as it goes, I'm afraid.`
   if (note.why === 'room') return `There wasn't room to make the ${part} any bigger.`
   return `The ${part} wouldn't budge. Would you tell me another way?`
 }
@@ -47,7 +61,6 @@ export async function turn(store: Store, gateway: Gateway, saved: Saved, wish: W
   const refused: Rejection[] = []
   let unreadable = 0
   let placed = 0
-  const notes: PlacementNote[] = []
   const skipped: Rejection['answer'][] = []
   let line: string | undefined
   let listening = 'audio' in wish
@@ -76,18 +89,33 @@ export async function turn(store: Store, gateway: Gateway, saved: Saved, wish: W
     if (wish.sees) house.look(wish.sees)
     const messages = prompt(house.state(), saved.history, text, slept)
     const number = ++saved.wish
+    const original = new Map(replay.pieces.map(piece => [piece.id, piece]))
+    const added = new Set<string>()
+    const pending = new Map<string, PlacementNote>()
 
     function place(order: Order, retryOf?: Order): boolean {
       signal.throwIfAborted()
       const answer = house.apply([order], number)[0]!
       if (answer.status === 'placed') {
         const state = house.state()
-        // A local retry can replace the requested size with a smaller one.
-        if (retryOf && (retryOf.op === 'add' || retryOf.op === 'change') && retryOf.size !== undefined) {
-          const piece = state.pieces.find(piece => piece.id === retryOf.id)
-          if (piece) answer.note = placementNote(piece, retryOf.size, !answer.pieces.length)
+        if (order.op === 'undo') {
+          pending.clear()
+          added.clear()
         }
-        if (answer.note) notes.push(answer.note)
+        for (const id of answer.gone) pending.delete(id)
+        if (order.op === 'add' || order.op === 'row') {
+          for (const piece of answer.pieces) added.add(piece.id)
+        }
+        // Only a change to a piece from before the wish can warrant a closing line.
+        if (order.op === 'change' && original.has(order.id) && !added.has(order.id)) {
+          // A local retry can replace the requested size with a smaller one.
+          if (retryOf?.op === 'change' && retryOf.size !== undefined) {
+            const piece = state.pieces.find(piece => piece.id === order.id)
+            if (piece) answer.note = placementNote(piece, retryOf.size, !answer.pieces.length)
+          }
+          if (order.size !== undefined || order.part !== undefined) pending.delete(order.id)
+          if (answer.note) pending.set(order.id, answer.note)
+        } else delete answer.note
         if (JSON.stringify(state) !== JSON.stringify(saved.state)) {
           saved.state = state
           saved.rev++
@@ -133,6 +161,9 @@ export async function turn(store: Store, gateway: Gateway, saved: Saved, wish: W
     }
     saved.history = [...saved.history, { visitor: text, santa }].slice(-6)
     store.save(saved)
+    const sameBoard = saved.state.pieces.length === original.size &&
+      saved.state.pieces.every(piece => isDeepStrictEqual(piece, original.get(piece.id)))
+    const notes = [...pending.values()].filter(note => note.why !== 'unchanged' || sameBoard)
     // One sweet missing on a whole new house is nothing to say sorry for; one of two small changes is.
     if (refused.length + unreadable + notes.length > placed / 8) {
       line ??= refused.length || !notes.length ? apology(refused) : fitted(notes[0]!)
