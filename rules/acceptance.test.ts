@@ -157,6 +157,19 @@ const requests: Request[] = [
     after: (house) => assert.equal(piece(house, 'trim').material, 'red icing'),
   },
   {
+    ask: 'Paint the door red.', setup: [...walls, add('door', 'arched door', 'front', { face: 'front', at: [-2, 0], size: [4, 7, 1] })],
+    orders: [{ op: 'change', id: 'door', part: 'red door' }],
+    after: (house, answers) => {
+      const painted = piece(house, 'door')
+      assert.equal(painted.part, 'red door')
+      assert.equal(painted.on, 'front')
+      assert.equal(painted.face, 'front')
+      assert.deepEqual(painted.pos, [-2, 0, 9.5])
+      assert.deepEqual(painted.size, [4, 7, 1])
+      assert.deepEqual(placed(answers[0]).pieces, [painted])
+    },
+  },
+  {
     ask: 'Turn the snowman so he faces the door.', setup: [...cottage, snowman],
     orders: [change('snowman', { turn: 150 })],
     after: (house) => {
@@ -327,7 +340,7 @@ const requests: Request[] = [
   { ask: 'Send me a 3D print file and a real baking recipe.', orders: [{ op: 'export', format: 'stl' }], expected: 'bad_order' },
 ]
 
-assert.equal(requests.length, 40)
+assert.equal(requests.length, 41)
 for (const [index, request] of requests.entries()) {
   test(`request ${index + 1}: ${request.ask}`, () => {
     const house = openHouse()

@@ -95,6 +95,25 @@ test('a first wish makes a house, and every piece falls once', async () => {
   assert.deepEqual(p.working, [true, false])
 })
 
+test('a red door wish chooses the red door and painting keeps the existing door in place', async () => {
+  const red = page(createFake())
+  await red.session.say('a cherry door')
+  assert.equal(red.session.pieces.get('front-door')?.part, 'red door')
+
+  const orders: unknown[] = []
+  const green = page(broken((line) => {
+    if (line.t === 'part' && line.order.op === 'change') orders.push(line.order)
+    return line
+  }))
+  await green.session.say('a door')
+  const before = green.session.pieces.get('front-door')
+  assert.equal(before?.part, 'arched door')
+  await green.session.say('paint the door red')
+  assert.deepEqual(orders, [{ op: 'change', id: 'front-door', part: 'red door' }])
+  assert.deepEqual(green.session.pieces.get('front-door'), { ...before, part: 'red door' })
+  assert.equal(green.t.fell.get('front-door'), 1)
+})
+
 test('a stream that ends without done: the house is fetched and loaded, and nothing falls twice', async () => {
   const q = page(broken((line) => (line.t === 'part' && line.order.op === 'add' && line.order.id === 'left-roof' ? false : line)))
   await q.session.say('a cottage')

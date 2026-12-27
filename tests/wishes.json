@@ -1,6 +1,7 @@
 {
   "new": [
     "Build me a simple cottage.",
+    "I want a little cottage with a crimson door.",
     "I want a crooked cottage for two mice, and the chimney should lean.",
     "A castle with a round tower and a waffle cone roof.",
     "Make it look like my grandma's house, with a blue door.",
@@ -22,6 +23,7 @@
     "Um, hi, is this thing on?"
   ],
   "change": [
+    "Paint the door red.",
     "Put a round window above the door.",
     "Make it taller.",
     "Change the roof to chocolate squares.",

@@ -1,4 +1,4 @@
-// The 48 parts with the names that people say. This file goes when rules/parts.ts brings its own list.
+// The parts with the names that people say. This file goes when rules/parts.ts brings its own list.
 // Each part has one thing that a person could say with it.
 
 export interface Shelf {
@@ -36,6 +36,7 @@ export const SHELVES: Shelf[] = [
       ['round window', 'I want a round window up high, above the door.'],
       ['shuttered window', 'Give the side windows green shutters.'],
       ['arched door', 'It needs an arched door, just big enough for a mouse.'],
+      ['red door', 'Give it a red door with an icing wreath.'],
       ['barn door', 'Put a big barn door on the front for the reindeer.'],
     ],
   },
