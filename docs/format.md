@@ -1,6 +1,6 @@
 # The format
 
-Agreed between the agent (lab) and the kitchen (studio) before the contest, written down here on December 26, 2026.
+Santa sends orders to the server. The server applies the building rules and sends the results to the browser to draw.
 The types are in `rules/types.ts`, `scene/types.ts` and `server/wire.ts`. A worked house is in `rules/example-house.json`.
 
 ## The rules live apart from the picture
