@@ -1,17 +1,43 @@
 // Base pigments from scene/parts. The cut-outs use the midtone of each baked surface.
-export type Kind = 'slab' | 'gable' | 'tube' | 'cone' | 'chimney' | 'pane' | 'round' | 'door'
-  | 'post' | 'lights' | 'lantern' | 'candle' | 'fire' | 'piping' | 'mound' | 'shells' | 'drop' | 'ball'
-  | 'tablet' | 'cane' | 'knot' | 'pillow' | 'stick' | 'stones' | 'figure' | 'snowman' | 'tree' | 'fence'
+export type Kind =
+  | 'slab'
+  | 'gable'
+  | 'tube'
+  | 'cone'
+  | 'chimney'
+  | 'pane'
+  | 'round'
+  | 'door'
+  | 'post'
+  | 'lights'
+  | 'lantern'
+  | 'candle'
+  | 'fire'
+  | 'piping'
+  | 'mound'
+  | 'shells'
+  | 'drop'
+  | 'ball'
+  | 'tablet'
+  | 'cane'
+  | 'knot'
+  | 'pillow'
+  | 'stick'
+  | 'stones'
+  | 'figure'
+  | 'snowman'
+  | 'tree'
+  | 'fence';
 
 export interface Look {
-  kind: Kind
-  colour: string
-  trim?: string
+  kind: Kind;
+  colour: string;
+  trim?: string;
 }
 
-export const BAKED = '#b86a3c'
-export const ICING = '#fffdf7'
-const cream = '#f3ddbd'
+export const BAKED = '#b86a3c';
+export const ICING = '#fffdf7';
+const cream = '#f3ddbd';
 
 const LOOKS: Record<string, Look> = {
   'plain wall': { kind: 'slab', colour: BAKED },
@@ -62,26 +88,33 @@ const LOOKS: Record<string, Look> = {
   'pine tree': { kind: 'tree', colour: '#537d49' },
   'snowy tree': { kind: 'tree', colour: '#eee9de' },
   'pretzel fence': { kind: 'fence', colour: '#a45b34' },
-}
+};
 
 const tints = new Map([
-  ['red icing', '#ee5761'], ['pink icing', '#ff91ae'], ['green icing', '#96c78c'],
-  ['chocolate', '#935e49'], ['white chocolate', '#ffe4bd'],
-])
+  ['red icing', '#ee5761'],
+  ['pink icing', '#ff91ae'],
+  ['green icing', '#96c78c'],
+  ['chocolate', '#935e49'],
+  ['white chocolate', '#ffe4bd'],
+]);
 
 // The kitchen multiplies the pigment by the material, including custom swatches.
 export function tinted(colour: string, material?: string): string {
-  if (!material) return colour
-  const key = material.trim().toLowerCase()
-  const tint = tints.get(key) ?? key
-  if (!/^#[0-9a-f]{6}$/.test(tint)) return colour
-  return '#' + [1, 3, 5].map(i => {
-    const channel = (hex: string) => parseInt(hex.slice(i, i + 2), 16)
-    return Math.round(channel(colour) * channel(tint) / 255).toString(16).padStart(2, '0')
-  }).join('')
+  if (!material) return colour;
+  const key = material.trim().toLowerCase();
+  const tint = tints.get(key) ?? key;
+  if (!/^#[0-9a-f]{6}$/.test(tint)) return colour;
+  return `#${[1, 3, 5]
+    .map((i) => {
+      const channel = (hex: string) => parseInt(hex.slice(i, i + 2), 16);
+      return Math.round((channel(colour) * channel(tint)) / 255)
+        .toString(16)
+        .padStart(2, '0');
+    })
+    .join('')}`;
 }
 
 export function lookOf(part: string, material?: string): Look {
-  const look = LOOKS[part] ?? { kind: 'pillow', colour: '#c5a58b' }
-  return material ? { ...look, colour: tinted(look.colour, material) } : look
+  const look = LOOKS[part] ?? { kind: 'pillow', colour: '#c5a58b' };
+  return material ? { ...look, colour: tinted(look.colour, material) } : look;
 }
