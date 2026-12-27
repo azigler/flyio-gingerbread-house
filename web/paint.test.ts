@@ -52,6 +52,15 @@ function record(...pieces: Piece[]) {
     arc(x: number, y: number, r: number) {
       this.ellipse(x, y, r, r);
     },
+    fillRect(x: number, y: number, w: number, h: number) {
+      const previous = path;
+      path = [
+        [x, y],
+        [x + w, y + h],
+      ];
+      this.fill();
+      path = previous;
+    },
     fill() {
       marks.push({
         colour:
@@ -239,4 +248,25 @@ test('every pantry part paints at least one mark above the board', () => {
       name,
     );
   }
+});
+
+test('piping follows a turned edge, while shells remain five separate dollops', () => {
+  const q = Math.SQRT1_2;
+  for (const name of ['loops', 'curls', 'red icing', 'long drips']) {
+    const marks = record(
+      piece(name, {
+        on: 'wall',
+        face: 'front',
+        size: [6, 1, 1],
+        quat: [0, 0, q, q],
+      }),
+    );
+    const lines = marks.filter((m) => m.width > 0);
+    assert.ok(lines.length && lines.every((m) => m.width < 7), name);
+    const path = lines.flatMap((m) => m.path);
+    assert.ok(span(path, 1) > 47 && span(path, 0) < 16, name);
+  }
+  const shells = record(piece('piped shells', { on: 'wall', face: 'front' }));
+  assert.equal(shells.length, 5);
+  assert.ok(shells.every((m) => span(m.path, 0) < 12));
 });

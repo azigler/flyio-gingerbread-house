@@ -24,6 +24,7 @@ export type Kind =
   | 'pillow'
   | 'stick'
   | 'stones'
+  | 'mouse'
   | 'figure'
   | 'snowman'
   | 'tree'
@@ -60,7 +61,7 @@ const LOOKS: Record<string, Look> = {
   'fairy lights': { kind: 'lights', colour: '#435845' },
   'sugar lantern': { kind: 'lantern', colour: '#f3a74f' },
   'birthday candle': { kind: 'candle', colour: '#c54e65' },
-  'lamp post': { kind: 'lantern', colour: '#f3a74f' },
+  'lamp post': { kind: 'post', colour: '#f3a74f' },
   'hearth glow': { kind: 'fire', colour: '#efab48' },
   'piped shells': { kind: 'shells', colour: '#f9e9d4' },
   loops: { kind: 'piping', colour: '#ffe4bc' },
@@ -83,7 +84,7 @@ const LOOKS: Record<string, Look> = {
   'chocolate pebbles': { kind: 'stones', colour: '#65392f' },
   'sugar pearls': { kind: 'ball', colour: '#e8d4df' },
   'ginger baker': { kind: 'figure', colour: BAKED },
-  'mouse, red scarf': { kind: 'figure', colour: '#a5806c' },
+  'mouse, red scarf': { kind: 'mouse', colour: '#a5806c' },
   snowman: { kind: 'snowman', colour: '#f3e7d9' },
   'pine tree': { kind: 'tree', colour: '#537d49' },
   'snowy tree': { kind: 'tree', colour: '#eee9de' },
@@ -115,6 +116,9 @@ export function tinted(colour: string, material?: string): string {
 }
 
 export function lookOf(part: string, material?: string): Look {
-  const look = LOOKS[part] ?? { kind: 'pillow', colour: '#c5a58b' };
+  const look = (Object.hasOwn(LOOKS, part) ? LOOKS[part] : undefined) ?? {
+    kind: 'pillow',
+    colour: '#c5a58b',
+  };
   return material ? { ...look, colour: tinted(look.colour, material) } : look;
 }
