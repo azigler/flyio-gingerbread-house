@@ -39,7 +39,7 @@ test('Santa sees every size and colour, and the wish stays data', () => {
   assert.match(directions, /turn the board, put a show/)
   assert.match(directions, /For a door without a colour, use arched door/)
   assert.doesNotMatch(directions, /For a red door try the barn door/)
-  assert.ok(directions.length < 9600)
+  assert.ok(directions.length < 9900)
 })
 
 test('Santa can ask which sweet and see the numbers left after one comes away', () => {
@@ -54,7 +54,9 @@ test('Santa can ask which sweet and see the numbers left after one comes away', 
 
 test('a crooked house has straight walls and a reason to tell the visitor', () => {
   const directions = prompt(openHouse().state(), [], 'crooked')[0]!.content
-  assert.match(directions, /Crooked means a narrow, steep house with uneven windows and the leaning chimney.*tell them the walls stand straight so the icing holds/)
+  assert.match(directions, /Only for a crooked or leaning house .*not just a chimney.*uneven windows and the leaning chimney/)
+  assert.match(directions, /once per talk in your own words.*icing needs upright walls/)
+  assert.doesNotMatch(directions, /walls stand straight so the icing holds/)
 })
 
 test('the cat in the pantry directions stands in three touching pieces', () => {
@@ -69,4 +71,72 @@ test('the cat in the pantry directions stands in three touching pieces', () => {
   const [x, y, z] = body.pos
   assert.deepEqual(head.pos, [x, y + body.size[1], z])
   assert.deepEqual(tail.pos, [x + (body.size[0] + tail.size[0]) / 2, y, z])
+})
+
+test('row ids run from the first place to the last, up or across', () => {
+  function row(to: [number, number]) {
+    const h = openHouse()
+    h.apply([
+      { op: 'add', id: 'wall', part: 'plain wall', on: 'board', size: [18, 16, 1] },
+      { op: 'row', id: 'drops', part: 'lime gumdrop', on: 'wall', face: 'front', along: [[-3, 3], to], count: 3 },
+    ], 1)
+    const line = () => JSON.parse(house(h.state()).split('\n').at(-1)!)
+    const whole = line()
+    assert.deepEqual([whole.at, whole.to, whole.row_of], [[-3, 3], to, 3])
+    const drops = h.state().pieces.filter(p => p.row === 'drops')
+    assert.deepEqual(drops.map(p => [p.id, ...p.pos.slice(0, 2)]), [
+      ['drops.1', ...whole.at], ['drops.2', (to[0] - 3) / 2, (to[1] + 3) / 2], ['drops.3', ...whole.to],
+    ])
+    h.apply([{ op: 'remove', id: 'drops.1' }], 2)
+    assert.deepEqual([line().ids, line().at, line().to], [[2, 3], drops[1]!.pos.slice(0, 2), to])
+    return whole
+  }
+  assert.notDeepEqual(row([-3, 9]), row([3, 3]))
+})
+
+test('a tower ring and a roof ridge end in their own face coordinates', () => {
+  const h = openHouse()
+  h.apply([
+    { op: 'add', id: 'tower', part: 'round tower', on: 'board', at: [6, 2] },
+    { op: 'row', id: 'ring', part: 'cherry gumdrop', on: 'tower', face: 'right', along: [[-3, 4], [3, 4]], count: 3 },
+  ], 1)
+  const ring = JSON.parse(house(h.state()).split('\n').at(-1)!)
+  assert.deepEqual([ring.face, ring.at, ring.to, ring.row_of], ['right', [0, 4], [-7.2, 4], 3])
+  const roof = openHouse()
+  roof.apply(JSON.parse(readFileSync(new URL('../rules/example-house.json', import.meta.url), 'utf8')).orders, 1)
+  const ridge = house(roof.state()).split('\n').map(line => JSON.parse(line)).find(p => p.id === 'ridge-gumdrops')
+  assert.deepEqual([ridge.at, ridge.to], [[-10.5, 20.5], [10.5, 20.5]])
+})
+
+test('the roof cat touches on either slab beside a chimney', () => {
+  const directions = prompt(openHouse().state(), [], 'a cat on the roof')[0]!.content
+  assert.match(directions, /On a roof never stack.*each part directly on the same slab, side by side and touching/)
+  const cat = directions.split('\n').filter(line => line.startsWith('{') && line.includes('"id":"cat-')).map(line => JSON.parse(line))
+  const places = [...directions.matchAll(/(body|head|tail) at (\[[^\]]+\])/g)].map(m => JSON.parse(m[2]!))
+  assert.equal(places.length, 3)
+  const walls = JSON.parse(readFileSync(new URL('../rules/example-house.json', import.meta.url), 'utf8')).orders.slice(0, 6)
+  for (const on of ['left-roof', 'right-roof']) {
+    const h = openHouse()
+    h.apply(walls, 1)
+    const answers = h.apply([
+      { op: 'add', id: 'chimney', part: 'leaning chimney', on, at: [5, 6] },
+      ...cat.map(({ id, part }, i) => ({ op: 'add', id, part, on, at: places[i] })),
+    ], 2)
+    assert.deepEqual(answers.map(a => a.status), Array(4).fill('placed'))
+    const [chimney, body, head, tail] = h.state().pieces.slice(-4)
+    assert.ok(chimney && body && head && tail)
+    assert.equal(chimney.on, on)
+    assert.equal(body.on, on)
+    for (const piece of [head, tail]) {
+      assert.equal(piece.on, on)
+      assert.deepEqual(piece.quat, body.quat)
+      const distance = Math.hypot(...piece.pos.map((n, i) => n - body.pos[i]!))
+      assert.ok(Math.abs(distance - (body.size[0] + piece.size[0]) / 2) < 1e-6)
+    }
+  }
+})
+
+test('Santa offers the largest fit before he builds', () => {
+  const directions = prompt(openHouse().state(), [], 'as tall as a lamp post')[0]!.content
+  assert.match(directions, /1\.8 times the usual size for a sweet or figure or 1\.5 times for a window or door, say so before building and offer the biggest that fits/)
 })
