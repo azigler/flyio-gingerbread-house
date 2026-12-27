@@ -234,7 +234,7 @@ async function goToVillage(): Promise<void> {
       leaf.forget()
       leaf.called(house.name)
       leaf.tell(SANTA.brought(house.name, house.by))
-      keepName(house.name)
+      session.name = house.name
     },
   })
 }
@@ -246,15 +246,11 @@ function leaveVillage(): void {
 }
 toVillage.addEventListener('click', () => void goToVillage())
 
-function keepName(name: string): void {
-  store.setItem('ginger.name', name)
-}
-
 leaf.onStop = () => void session.stop()
 leaf.onSetOut = async () => {
   const { askNames } = await import('./village.ts')
-  askNames(session, store.getItem('ginger.name') ?? '', (house) => {
-    keepName(house.name)
+  askNames(session, session.name, (house) => {
+    session.name = house.name
     leaf.called(house.name)
     leaf.tell(SANTA.setOutDone(house.name))
     void goToVillage()
@@ -264,8 +260,7 @@ const another = (move: () => Promise<void>, line: string) => async () => {
   try {
     await move()
     leaf.forget()
-    keepName('')
-    leaf.called('')
+    leaf.called(session.name)
     leaf.tell(line)
   } catch (error) {
     leaf.tell(error instanceof Error && 'body' in error ? error.message : SANTA.broke)
@@ -288,7 +283,7 @@ matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', (e) =>
 need('#talkbox').append(make('p', { id: 'space', 'aria-hidden': 'true' }, SANTA.space))
 full()
 if (session.id) {
-  leaf.called(store.getItem('ginger.name') ?? '')
+  leaf.called(session.name)
   leaf.recall()
   session
     .start()

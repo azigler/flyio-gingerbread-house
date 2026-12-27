@@ -108,12 +108,26 @@ export class Session {
     const { store } = tools
     this.id = store.getItem(KEYS.house)
     this.copy = store.getItem(KEYS.copy)
+    // Older pages kept just the name of the current house.
+    const legacy = store.getItem('ginger.name')
+    if (legacy !== null) {
+      if (this.id && !this.name) this.name = legacy
+      store.removeItem('ginger.name')
+    }
     let guest = store.getItem(KEYS.guest)
     if (!guest) {
       guest = crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
       store.setItem(KEYS.guest, guest)
     }
     this.guest = guest
+  }
+
+  get name(): string {
+    return this.id ? this.tools.store.getItem(`ginger.name.${this.id}`) ?? '' : ''
+  }
+
+  set name(value: string) {
+    if (this.id) this.tools.store.setItem(`ginger.name.${this.id}`, value)
   }
 
   get busy(): boolean {
@@ -439,7 +453,9 @@ export class Session {
     // An untouched village copy belongs to the village. After a revision it is the visitor's remix.
     // Before the first good answer nobody knows what stands on the board: keep that house too.
     if (save && this.id && (this.pieces.size || this.rev < 0) && this.copy !== `${this.id} ${this.rev}`) kept.unshift(this.id)
-    if (kept.length) store.setItem(KEYS.before, kept.slice(0, 5).join(' '))
+    else if (this.id) store.removeItem(`ginger.name.${this.id}`)
+    for (const id of kept.splice(5)) store.removeItem(`ginger.name.${id}`)
+    if (kept.length) store.setItem(KEYS.before, kept.join(' '))
     else store.removeItem(KEYS.before)
     this.copy = copy ? `${reply.id} ${reply.rev}` : null
     if (this.copy) store.setItem(KEYS.copy, this.copy)

@@ -479,3 +479,26 @@ test('the last wish shows the most changed side once, including pieces taken awa
   await p.session.say('undo')
   assert.equal(p.t.log.at(-1), 'show "right"')
 })
+
+test('the cupboard brings back the right name across reloads, including an older named house', async () => {
+  const fake = createFake()
+  const { session, store } = page(fake)
+  await session.say('a cottage')
+  store.setItem('ginger.name', 'Apple Cottage')
+  const first = page(fake, store).session
+  await first.start()
+  assert.equal(first.name, 'Apple Cottage')
+  await first.swap()
+  assert.equal(first.name, '')
+  await first.say('a snowman')
+  first.name = 'Snow Lodge'
+  const next = page(fake, store).session
+  await next.start()
+  await next.back()
+  assert.equal(next.name, 'Apple Cottage')
+  const again = page(fake, store).session
+  await again.start()
+  assert.equal(again.name, 'Apple Cottage')
+  await again.back()
+  assert.equal(again.name, 'Snow Lodge')
+})

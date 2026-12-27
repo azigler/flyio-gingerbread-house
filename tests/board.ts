@@ -102,6 +102,31 @@ try {
     assert.equal(await page.evaluate(() => localStorage.getItem('ginger.by')), 'A North Pole Baker')
     await page.click('dialog button')
     assert.equal(await page.textContent('#village .tag h3'), 'Lakeside Sauna')
+    await page.click('#village .home')
+    await page.click('#aside button:has-text("Start on a fresh board")')
+    await page.click('#aside button:has-text("Bring back")')
+    const named = () => page.waitForFunction(() => document.querySelector('#title h2')?.textContent === 'Lakeside Sauna')
+    await named()
+    await page.reload()
+    await named()
+    await page.click('#cover')
+    await page.waitForSelector('.part')
+    const book = await page.evaluate(async () => {
+      await document.fonts.ready
+      const pages = document.querySelector('.pages')!
+      const parts = [...pages.querySelectorAll('.part')]
+      const outside = parts.filter(button => {
+        const box = button.getBoundingClientRect()
+        const label = document.createRange()
+        label.selectNodeContents(button.lastChild!)
+        return [...label.getClientRects(), button.querySelector('.plate')!.getBoundingClientRect()]
+          .some(rect => rect.left < box.left - .5 || rect.right > box.right + .5)
+      })
+      return { count: parts.length, outside: outside.map(button => button.textContent),
+        overflow: pages.scrollWidth - pages.clientWidth }
+    })
+    console.log(width, height, book)
+    assert.deepEqual(book, { count: 49, outside: [], overflow: 0 })
     console.log(width, height, touch ? 'touch' : 'mouse', angles.length, 'frames in flight, view and slip passed')
     await context.close()
   }
