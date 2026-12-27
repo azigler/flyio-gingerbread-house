@@ -1,6 +1,8 @@
 // The table on the right. The kitchen loads after the leaf, so what happens before that is kept for it.
 import type { Answer, Side, State } from '../rules/types.ts'
 import type { Scene } from '../scene/types.ts'
+import { make } from './dom.ts'
+import { store } from './store.ts'
 import type { Kitchen } from './session.ts'
 
 export class LateKitchen implements Kitchen {
@@ -16,18 +18,30 @@ export class LateKitchen implements Kitchen {
   }
 
   async light(): Promise<void> {
+    let hint: HTMLElement | undefined
     try {
       // ?kitchen=plain shows the first, simple kitchen, in case a phone cannot draw the real one.
       const plain = new URLSearchParams(location.search).get('kitchen') === 'plain'
       const { createScene } = plain ? await import('../scene/standin.ts') : await import('../scene/index.ts')
       this.scene = createScene(this.canvas)
+      if (!store.getItem('ginger.turned')) {
+        hint = make('p', { id: 'turn-hint' }, 'You can turn the board yourself, too.')
+        this.canvas.after(hint)
+      }
     } catch (error) {
       console.warn('No 3D here, so the house is painted.', error)
       this.canvas = this.fresh()
       this.scene = (await import('./flat.ts')).createScene(this.canvas)
     }
     this.watch()
-    this.scene.onSide(this.side)
+    this.scene.onSide(side => {
+      this.side(side)
+      if (hint) {
+        hint.remove()
+        hint = undefined
+        store.setItem('ginger.turned', '1')
+      }
+    })
     this.scene.load(this.state())
     document.documentElement.dataset.kitchen = 'lit'
     new ResizeObserver(() => this.scene?.resize()).observe(this.canvas)

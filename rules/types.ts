@@ -115,6 +115,8 @@ export interface State {
     previousFitOrders?: number
     /** End of the prefix that used flat faces on towers and cones. */
     flatRoundOrders?: number
+    /** End of the prefix fitted by the foot alone on a gable. */
+    looseGableOrders?: number
   }[]
   /** Placements for drawing. Load reconstructs the house and undo from its wishes. */
   pieces: Piece[]

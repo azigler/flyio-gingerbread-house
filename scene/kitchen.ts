@@ -19,8 +19,6 @@ const sides: Side[] = ['front', 'right', 'back', 'left']
 const slotSeconds = .35
 // The parts of one row come down together in about this time, however many they are.
 const rowSeconds = .9
-// After this many parts the visitor sees the front again; a small change keeps the side that it is on.
-const newHouseParts = 12
 const ghostSeconds = .15
 const cameraSeconds = 1.2
 const empty: State = { v: 1, wishes: [], pieces: [], sees: 'front' }
@@ -98,7 +96,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
   const landed = new Map<string, Piece>()
   const airborne = new Map<string, Flight>()
   const queue: { at: number; run: (when: number) => void }[] = []
-  const turns: { id: string; drop: number; side: Side; at: number }[] = []
+  let pendingView: Side | { id: string } | undefined
   const batches = createPartBatches(stage.board, definitionFor, materialTint)
   const slides = createPartBatches(stage.board, definitionFor, materialTint)
   const samples: Sample[] = []
@@ -141,8 +139,6 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
   let drag: { id: number; x: number; angle: number; moved: boolean } | undefined
   let onSide: ((side: Side) => void) | undefined
   let shown: Side = 'front'
-  let dropsSinceRest = 0
-  let quietSince = 0
   let rotation = { from: frontAngle, to: frontAngle, at: 0, duration: .48 }
   let bump: { where: THREE.Vector3; at: number; puffed: boolean } | undefined
 
@@ -151,7 +147,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
   }
 
   function turn(to: Side, at: number) {
-    if (drag || shown === to) return
+    if (drag) return
     const from = orient(at)
     const delta = angleDelta(from, frontAngle - sides.indexOf(to) * Math.PI / 2)
     const duration = Math.max(.76, Math.abs(delta) / 1.52)
@@ -227,22 +223,17 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
     const model = kind === 'slide' ? new THREE.Group() : modelFor(piece)
     const ghost = kind === 'drop' ? modelFor(piece, true) : undefined
     airborne.set(piece.id, { kind, piece, model, ghost, from, fromSize, fromTurn, at, impact, end, puffed: false })
-    if (kind === 'drop') {
-      turns.push({ id: piece.id, drop: at, side: piece.side, at: at + .08 })
-      dropsSinceRest++
-    }
   }
 
-  function updateTurns(time: number) {
-    while (turns[0] && turns[0].at <= time + 1e-6) {
-      const next = turns.shift()!
-      if (airborne.get(next.id)?.at === next.drop) turn(next.side, next.at)
+  function finishView(time: number) {
+    if (!pendingView || drag || queue.length || airborne.size) return
+    const where = pendingView
+    pendingView = undefined
+    if (typeof where === 'string') turn(where, time)
+    else {
+      const piece = landed.get(where.id)
+      if (piece) focusPart(piece, time)
     }
-    if (drag || queue.length || turns.length || airborne.size) quietSince = time
-    // Santa may stop for breath between two parts, so this waits a moment.
-    if (time - quietSince < 1.2) return
-    if (dropsSinceRest >= newHouseParts) turn('front', time)
-    dropsSinceRest = 0
   }
 
   function updateFlights(time: number) {
@@ -304,7 +295,6 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
       if (blocker) {
         where.y += Math.min(blocker.size[1] * .43, 8)
         where.z += 1.2
-        turn(blocker.side, when)
       }
       bump = { where, at: when, puffed: false }
     } })
@@ -320,17 +310,20 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
     const at = Math.max(nextSlot, clock)
     for (const id of answer.gone) desired.delete(id)
     for (const piece of [...answer.moved, ...answer.pieces]) desired.set(piece.id, piece)
-    const showPart = answer.id && answer.op === 'show' ? desired.get(answer.id) : undefined
+    if (answer.op === 'show' && answer.id) return show({ id: answer.id })
+    // A second wish can arrive during the previous turn. Hold the
+    // current angle until all its pieces have landed too.
+    if (!drag && clock < rotation.at + rotation.duration && rotation.from !== rotation.to) {
+      pendingView ??= shown
+      const angle = orient(clock)
+      rotation = { ...rotation, from: angle, to: angle }
+    }
     queue.push({ at, run(when) {
       for (const id of answer.gone) {
         finish(id)
         if (landed.delete(id)) contactDirty = frameBoundsDirty = true
       }
       for (const piece of answer.moved) start(piece, when, 'slide')
-      if (showPart) {
-        focusPart(showPart, when)
-        dropsSinceRest = -Infinity
-      }
     } })
     const step = Math.min(slotSeconds, rowSeconds / Math.max(1, answer.pieces.length))
     answer.pieces.forEach((piece, i) => queue.push({
@@ -346,8 +339,6 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
     for (const id of airborne.keys()) finish(id)
     queue.length = 0
     nextSlot = clock
-    turns.length = 0
-    dropsSinceRest = 0
     powder.clear()
     nudge.visible = false
     bump = undefined
@@ -358,6 +349,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
   }
 
   function load(state: State) {
+    pendingView = undefined
     desired.clear()
     for (const piece of state.pieces) desired.set(piece.id, piece)
     stop()
@@ -371,12 +363,8 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
 
   function show(where: Side | { id: string }) {
     scheduleFrame()
-    if (typeof where === 'string') {
-      turn(where, clock)
-      return
-    }
-    const piece = desired.get(where.id)
-    if (piece) focusPart(piece, clock)
+    pendingView = where
+    finishView(clock)
   }
 
   function focusPart(piece: Piece, at: number) {
@@ -513,14 +501,13 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
     let keyMoves = airborne.size > 0
     while (queue[0] && queue[0].at <= time + 1e-6) {
       const job = queue.shift()!
-      updateTurns(job.at)
       updateFlights(job.at)
       updateBump(job.at)
       job.run(job.at)
       keyMoves = true
     }
-    updateTurns(time)
     updateFlights(time)
+    finishView(time)
     updateBump(time)
     powder.update(time)
     const angle = orient(time)
@@ -605,8 +592,8 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
     paint(clock + dt, dt)
     const turning = rotation.from !== rotation.to && clock < rotation.at + rotation.duration
     const framing = home.from !== home.to && clock < home.at + cameraSeconds
-    if (governor.level === 'normal' || extra > 0 || queue.length || turns.length || airborne.size
-      || bump || powder.points.visible || focus || turning || framing || (dropsSinceRest && !drag)) {
+    if (governor.level === 'normal' || extra > 0 || queue.length || airborne.size
+      || bump || powder.points.visible || focus || turning || framing) {
       scheduleFrame()
     } else {
       // Rest between single frames, so that the fire goes on burning: a still
@@ -646,7 +633,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
     drag = undefined
     scheduleFrame()
     if (!moved) return
-    dropsSinceRest = -Infinity
+    pendingView = undefined
     const index = Math.round((frontAngle - orient(clock)) / (Math.PI / 2))
     const side = sides[(index % 4 + 4) % 4]!
     const from = orient(clock)

@@ -127,14 +127,24 @@ export function askNames(session: Session, name: string, done: (house: VillageHo
   slip.addEventListener('close', () => slip.remove())
   form.addEventListener('submit', async (e) => {
     e.preventDefault()
-    if (!house.value.trim() || !by.value.trim()) return
+    if (send.disabled || !house.value.trim() || !by.value.trim()) return
     send.disabled = true
     send.textContent = SANTA.setOutBusy
     try {
       const one = await session.setOut(house.value.trim(), by.value.trim())
-      store.setItem('ginger.by', by.value.trim())
-      slip.close()
-      done(one)
+      store.setItem('ginger.by', one.by)
+      if (one.changed?.length && slip.open) {
+        const names = one.changed.map(field => one[field]).join(' and ')
+        const which = one.changed.length === 1 ? 'one of those names' : 'those names'
+        const note = make('p', { role: 'status' }, `I wasn't sure about ${which}, so I put ${names} on the tag for you.`)
+        const okay = make('button', { type: 'button', class: 'red-pill', click: () => slip.close() }, 'All right')
+        slip.replaceChildren(note, make('div', { class: 'steps' }, okay))
+        slip.addEventListener('close', () => done(one), { once: true })
+        okay.focus()
+      } else {
+        slip.close()
+        done(one)
+      }
     } catch (error) {
       wrong.hidden = false
       wrong.textContent = error instanceof Error && 'body' in error ? error.message : SANTA.broke

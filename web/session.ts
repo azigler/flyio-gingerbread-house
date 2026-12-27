@@ -2,8 +2,8 @@
 //
 // The rule for `rev`: a part that fits (mine + 1) is played. A part from before is skipped, because the house on the
 // table has it. Any gap means that something happened elsewhere: the house is fetched and loaded whole.
-import type { Answer, Order, Piece, Side, State } from '../rules/types.ts'
-import type { HouseReply, SayLine, SetOut, Trouble, VillageHouse, VillageOne, VillagePage } from '../server/wire.ts'
+import type { Answer, Piece, Side, State } from '../rules/types.ts'
+import type { HouseReply, SayLine, SetOut, SetOutReply, Trouble, VillageOne, VillagePage } from '../server/wire.ts'
 import { GUEST_HEADER } from '../server/wire.ts'
 import { SANTA } from './lines.ts'
 
@@ -285,12 +285,16 @@ export class Session {
           : { body: what, headers: { 'content-type': what.type || 'audio/webm', 'x-sees': this.sees } }),
       })
       if (!res.body) throw new Error('no body')
+      const before = new Map(this.pieces)
+      let show: string | undefined
       for await (const line of lines(res.body)) {
         alive()
         started = true
         this.last = this.now()
         await this.line(line, note)
+        if (line.t === 'part' && line.order.op === 'show' && line.answer.status === 'placed') show = line.order.id
         if (line.t === 'done') {
+          this.finishView(before, show)
           ended = true
           break
         }
@@ -321,6 +325,29 @@ export class Session {
     if (this.id) this.tools.store.setItem(KEYS.news, `${this.id} ${this.rev}`)
   }
 
+  // Count each changed piece once, even across repairs and reloads.
+  private finishView(before: Map<string, Piece>, show?: string): void {
+    const target = show && this.pieces.get(show)
+    if (target) {
+      this.sees = target.side
+      this.tools.kitchen.show({ id: target.id })
+      return
+    }
+    const counts: Record<Side, number> = { front: 0, left: 0, right: 0, back: 0 }
+    for (const [id, piece] of this.pieces) {
+      const prior = before.get(id)
+      if (prior !== piece && JSON.stringify(prior) !== JSON.stringify(piece)) counts[piece.side]++
+      before.delete(id)
+    }
+    for (const removed of before.values()) counts[removed.side]++
+    // Keep the visitor's view in a tie, and face front on an empty board.
+    let best = this.sees
+    for (const side of Object.keys(counts) as Side[]) if (counts[side] > counts[best]) best = side
+    if (!counts[best]) return
+    this.sees = this.pieces.size ? best : 'front'
+    this.tools.kitchen.show(this.sees)
+  }
+
   private async line(line: SayLine, note: Note): Promise<void> {
     switch (line.t) {
       case 'heard':
@@ -333,7 +360,7 @@ export class Session {
         if (line.rev > this.rev) await this.fetchHouse()
         return
       case 'part':
-        return this.part(line.rev, line.order, line.answer)
+        return this.part(line.rev, line.answer)
       case 'done':
         if (line.rev !== this.rev) await this.fetchHouse()
         if (line.line) note.adds(line.line)
@@ -342,14 +369,13 @@ export class Session {
     }
   }
 
-  private async part(rev: number, order: Order, answer: Answer): Promise<void> {
+  private async part(rev: number, answer: Answer): Promise<void> {
     const { kitchen, leaf } = this.tools
     if (answer.status === 'refused' || answer.op === 'show') {
       // A show may count as a change: the server keeps the side that the person sees.
       if (answer.status === 'placed' && rev === this.rev + 1) this.rev = rev
       if (rev > this.rev) await this.fetchHouse()
       if (answer.status === 'refused') kitchen.play(answer)
-      else if (order.op === 'show') kitchen.show({ id: order.id })
       return
     }
     if (rev <= this.rev) return
@@ -388,7 +414,7 @@ export class Session {
     if (reply.ok !== true) throw new Error('report failed')
   }
 
-  setOut(name: string, by: string): Promise<VillageHouse> {
+  setOut(name: string, by: string): Promise<SetOutReply> {
     if (!this.id) return Promise.reject(new Error('no house'))
     const body: SetOut = { house: this.id, name, by }
     return this.json('/api/village', { method: 'POST', body: JSON.stringify(body) })

@@ -176,6 +176,7 @@ class RulesHouse implements House {
   private disabledRule: number | undefined
   private previousFit = false
   private flatRound = false
+  private looseGable = false
 
   constructor(disabledRule?: number) {
     this.disabledRule = disabledRule
@@ -294,6 +295,7 @@ class RulesHouse implements House {
       const part = names[i % names.length]!
       candidates.push({
         id, row: order.id, on: order.on, face, part,
+        ...(this.looseGable ? { looseGable: true } : {}),
         ...(this.flatRound ? { flatRound: true } : {}),
         ...(round?.closed ? { ring: { fraction, drop: round.drop } } : {}),
         ...(round?.closed && ay === 0 && parent?.part === 'waffle cone' && getPart(part)?.kind === 'drip'
@@ -351,7 +353,7 @@ class RulesHouse implements House {
     if (!old) return refused('change', 'no_such_id', order.id)
     if (old.strip) return this.changeStrip(order, old.strip)
     const { op, ...delta } = order
-    const entry = { ...old.order, ...delta }
+    const entry = { ...old.order, ...delta, looseGable: this.looseGable }
     if (delta.at || delta.face || delta.on) {
       delete entry.ring
       delete entry.hangFromEdge
@@ -429,7 +431,7 @@ class RulesHouse implements House {
 
   private reseat(dependents: Standing[], remaining: Map<string, Piece>, moved: Piece[], gone: string[]): void {
     for (const child of dependents) {
-      let anchor = child.order
+      let anchor = { ...child.order, looseGable: this.looseGable }
       let result = place(anchor, remaining, this.disabledRule)
       if ('why' in result && !anchor.ring && remaining.has(anchor.on)) {
         const pos = project(anchor, remaining, this.disabledRule) ?? child.piece.pos
@@ -453,7 +455,7 @@ class RulesHouse implements House {
 
   private changeStrip(order: Extract<Order, { op: 'change' }>, source: Placement): Answer {
     const { op, ...delta } = order
-    const entry = { ...source, ...delta }
+    const entry = { ...source, ...delta, looseGable: this.looseGable }
     const ids = Array.from(this.pieces.values())
       .filter(piece => piece.id === order.id || piece.row === order.id).map(piece => piece.id)
     const roots = new Set(ids)
@@ -505,7 +507,7 @@ class RulesHouse implements House {
   private perform(order: Order): Answer {
     switch (order.op) {
       case 'add': {
-        const request = this.flatRound ? { ...order, flatRound: true } : order
+        const request = { ...order, flatRound: this.flatRound, looseGable: this.looseGable }
         const size = stripSize(request, this.disabledRule)
         if (size) {
           const strip = buildStrip(request, size, this.pieces, capacity - this.pieces.size, this.disabledRule)
@@ -620,16 +622,21 @@ class RulesHouse implements House {
         || (checkpoint.flatRoundOrders !== undefined && (!Number.isSafeInteger(checkpoint.flatRoundOrders)
           || checkpoint.flatRoundOrders <= (checkpoint.previousFitOrders ?? checkpoint.legacyOrders ?? 0)
           || checkpoint.flatRoundOrders > checkpoint.orders.length))
+        || (checkpoint.looseGableOrders !== undefined && (!Number.isSafeInteger(checkpoint.looseGableOrders)
+          || checkpoint.looseGableOrders <= (checkpoint.flatRoundOrders ?? checkpoint.previousFitOrders ?? checkpoint.legacyOrders ?? 0)
+          || checkpoint.looseGableOrders > checkpoint.orders.length))
         || (checkpoint.seesBefore !== undefined && !validSide(checkpoint.seesBefore))) return this.state()
     }
 
-    const replay = (fallback?: 'flat' | 'previous' | 'legacy'): RulesHouse | undefined => {
+    const replay = (fallback?: 'gable' | 'flat' | 'previous' | 'legacy'): RulesHouse | undefined => {
       const next = new RulesHouse(this.disabledRule)
       for (const checkpoint of saved.wishes) {
         const { orders, wish, seesBefore } = checkpoint
         const legacyOrders = fallback === 'legacy' ? orders.length : checkpoint.legacyOrders ?? 0
         const previousFitOrders = fallback === 'previous' ? orders.length : checkpoint.previousFitOrders ?? legacyOrders
         const flatRoundOrders = fallback === 'flat' ? orders.length : checkpoint.flatRoundOrders ?? previousFitOrders
+        const looseGableOrders = fallback === 'gable' ? orders.length : checkpoint.looseGableOrders ?? flatRoundOrders
+        next.looseGable = true
         next.flatRound = true
         if (seesBefore) next.look(seesBefore)
         if (legacyOrders) {
@@ -657,8 +664,15 @@ class RulesHouse implements House {
           prior.saved.flatRoundOrders = flatRoundOrders
         }
         next.flatRound = false
-        if (flatRoundOrders < orders.length) {
-          const answers = next.apply(orders.slice(flatRoundOrders), wish)
+        if (flatRoundOrders < looseGableOrders) {
+          const answers = next.apply(orders.slice(flatRoundOrders, looseGableOrders), wish)
+          const prior = next.history.at(-1)
+          if (prior?.saved.wish !== wish || answers.some(answer => answer.status === 'refused')) return undefined
+          prior.saved.looseGableOrders = looseGableOrders
+        }
+        next.looseGable = false
+        if (looseGableOrders < orders.length) {
+          const answers = next.apply(orders.slice(looseGableOrders), wish)
           if (answers.some(answer => answer.status === 'refused')) return undefined
         }
         if (seesBefore === undefined) delete next.history.at(-1)?.saved.seesBefore
@@ -675,6 +689,11 @@ class RulesHouse implements House {
       })
 
     let next = replay()
+    if (this.disabledRule === undefined && !matches(next)
+        && saved.wishes.every(wish => wish.looseGableOrders === undefined)) {
+      const gable = replay('gable')
+      if (matches(gable)) next = gable
+    }
     if (this.disabledRule === undefined && !matches(next)
         && saved.wishes.every(wish => wish.flatRoundOrders === undefined)) {
       const flat = replay('flat')

@@ -11,6 +11,7 @@ export type PartKind =
 
 export interface Part {
   name: string
+  look: string
   group: PartGroup
   family: PartFamily
   kind: PartKind
@@ -33,70 +34,70 @@ const icing = { group: 'icings', family: 'decoration', kind: 'trim' } as const
 const sweet = { group: 'sweets', family: 'decoration', kind: 'sweet' } as const
 const figure = { group: 'figures', family: 'decoration', kind: 'figure', gravity: true } as const
 
-type Entry = [name: string, size: Vec3, profile: Profile]
+type Entry = [name: string, size: Vec3, look: string, profile: Profile]
 
 // Spoken names are the 48 pantry entries agreed by Lab and Studio. The worked
 // house supplies its parts' sizes. The remaining sizes are pantry defaults.
 const entries: Entry[] = [
-  ['plain wall', [18, 16, 1], wall],
-  ['gable wall', [24, 28, 1], { ...wall, kind: 'gable' }],
-  ['stepped front', [24, 22, 1], { ...wall, kind: 'gable' }],
-  ['pretzel logs', [18, 16, 2], wall],
-  ['round tower', [8, 22, 8], { ...wall, kind: 'tower' }],
-  ['leaning chimney', [3, 8, 3], { ...wall, kind: 'chimney', gravity: true }],
+  ['plain wall', [18, 16, 1], 'ginger brown', wall],
+  ['gable wall', [24, 28, 1], 'ginger brown', { ...wall, kind: 'gable' }],
+  ['stepped front', [24, 22, 1], 'ginger brown', { ...wall, kind: 'gable' }],
+  ['pretzel logs', [18, 16, 2], 'toasted brown', wall],
+  ['round tower', [8, 22, 8], 'ginger brown', { ...wall, kind: 'tower' }],
+  ['leaning chimney', [3, 8, 3], 'brown bricks, white rim', { ...wall, kind: 'chimney', gravity: true }],
 
   // On sloped panels x runs along the ridge, y runs uphill and z is thickness.
-  ['almond slices', [20, 19.09, 1], roof],
-  ['ginger shingles', [20, 19.09, 1], roof],
-  ['chocolate squares', [20, 19.09, 1], roof],
-  ['wheat thatch', [20, 19.09, 1.5], roof],
-  ['candy button tiles', [20, 19.09, 1], roof],
-  ['waffle cone', [9.6, 10, 9.6], { ...roof, kind: 'cone' }],
+  ['almond slices', [20, 19.09, 1], 'pale gold', roof],
+  ['ginger shingles', [20, 19.09, 1], 'brown, white icing', roof],
+  ['chocolate squares', [20, 19.09, 1], 'dark brown', roof],
+  ['wheat thatch', [20, 19.09, 1.5], 'golden brown', roof],
+  ['candy button tiles', [20, 19.09, 1], 'mixed colours including blue', roof],
+  ['waffle cone', [9.6, 10, 9.6], 'golden brown', { ...roof, kind: 'cone' }],
 
-  ['sugar window', [4, 5, 1], opening],
-  ['round window', [4, 4, 1], opening],
-  ['shuttered window', [5, 5, 1], opening],
-  ['arched door', [5, 9, 1], { ...opening, kind: 'door' }],
-  ['barn door', [10, 10, 1], { ...opening, kind: 'door' }],
+  ['sugar window', [4, 5, 1], 'amber, cream frame', opening],
+  ['round window', [4, 4, 1], 'amber, cream frame', opening],
+  ['shuttered window', [5, 5, 1], 'amber, green shutters', opening],
+  ['arched door', [5, 9, 1], 'dark green, cream trim', { ...opening, kind: 'door' }],
+  ['barn door', [10, 10, 1], 'brick red', { ...opening, kind: 'door' }],
 
-  ['fairy lights', [3, 1, 1], light],
-  ['sugar lantern', [2, 3, 2], { ...light, kind: 'lantern', wallMounted: true }],
-  ['birthday candle', [0.8, 3, 0.8], { ...light, gravity: true }],
-  ['lamp post', [1.5, 8, 1.5], { ...light, gravity: true }],
-  ['hearth glow', [2, 2, 2], { ...light, interior: true }],
+  ['fairy lights', [3, 1, 1], 'red gold green blue', light],
+  ['sugar lantern', [2, 3, 2], 'amber glow', { ...light, kind: 'lantern', wallMounted: true }],
+  ['birthday candle', [0.8, 3, 0.8], 'cream, golden flame', { ...light, gravity: true }],
+  ['lamp post', [1.5, 8, 1.5], 'brown, amber light', { ...light, gravity: true }],
+  ['hearth glow', [2, 2, 2], 'orange glow', { ...light, interior: true }],
 
-  ['piped shells', [5, 1, 1], { ...icing, wallMounted: true }],
-  ['loops', [6, 1, 1], icing],
-  ['long drips', [3, 3, 1], { ...icing, kind: 'drip', gravity: true }],
-  ['deep snow', [20, 1, 20], { ...icing, kind: 'snow', soft: true }],
-  ['curls', [3, 1, 1], icing],
-  ['red icing', [6, 1, 1], icing],
+  ['piped shells', [5, 1, 1], 'creamy white', { ...icing, wallMounted: true }],
+  ['loops', [6, 1, 1], 'cream', icing],
+  ['long drips', [3, 3, 1], 'white', { ...icing, kind: 'drip', gravity: true }],
+  ['deep snow', [20, 1, 20], 'white, hidden on board', { ...icing, kind: 'snow', soft: true }],
+  ['curls', [3, 1, 1], 'creamy white', icing],
+  ['red icing', [6, 1, 1], 'red', icing],
 
-  ['lemon gumdrop', [2, 2, 2], sweet],
-  ['cherry gumdrop', [2, 2, 2], sweet],
-  ['lime gumdrop', [2, 2, 2], sweet],
-  ['orange gumdrop', [2, 2, 2], sweet],
-  ['plum gumdrop', [2, 2, 2], sweet],
-  ['peppermint', [2.5, 1, 2.5], sweet],
-  ['candy cane', [3, 6, 1.5], sweet],
-  ['candy buttons', [1, 0.5, 1], sweet],
-  ['pretzel', [4, 1, 2], sweet],
-  ['marshmallow', [4, 4, 4], sweet],
-  ['cinnamon stick', [1, 9, 1], sweet],
-  ['licorice twist', [1, 5, 1], sweet],
-  ['chocolate pebbles', [4, 1, 8], sweet],
-  ['sugar pearls', [1, 1, 1], sweet],
+  ['lemon gumdrop', [2, 2, 2], 'yellow', sweet],
+  ['cherry gumdrop', [2, 2, 2], 'red', sweet],
+  ['lime gumdrop', [2, 2, 2], 'green', sweet],
+  ['orange gumdrop', [2, 2, 2], 'orange', sweet],
+  ['plum gumdrop', [2, 2, 2], 'purple', sweet],
+  ['peppermint', [2.5, 1, 2.5], 'red and white swirl', sweet],
+  ['candy cane', [3, 6, 1.5], 'red and white stripes', sweet],
+  ['candy buttons', [1, 0.5, 1], 'red', sweet],
+  ['pretzel', [4, 1, 2], 'toasty brown', sweet],
+  ['marshmallow', [4, 4, 4], 'creamy white', sweet],
+  ['cinnamon stick', [1, 9, 1], 'warm brown', sweet],
+  ['licorice twist', [1, 5, 1], 'dark purple', sweet],
+  ['chocolate pebbles', [4, 1, 8], 'dark brown', sweet],
+  ['sugar pearls', [1, 1, 1], 'pearly white', sweet],
 
-  ['ginger baker', [3, 6, 2], figure],
-  ['mouse, red scarf', [2, 3, 2], figure],
-  ['snowman', [6, 10, 6], figure],
-  ['pine tree', [4, 10, 4], figure],
-  ['snowy tree', [4, 10, 4], figure],
-  ['pretzel fence', [8, 4, 1], { ...figure, kind: 'yard' }],
+  ['ginger baker', [3, 6, 2], 'brown, red buttons', figure],
+  ['mouse, red scarf', [2, 3, 2], 'brown, red scarf', figure],
+  ['snowman', [6, 10, 6], 'white, red scarf', figure],
+  ['pine tree', [4, 10, 4], 'green', figure],
+  ['snowy tree', [4, 10, 4], 'green with white snow', figure],
+  ['pretzel fence', [8, 4, 1], 'brown', { ...figure, kind: 'yard' }],
 ]
 
 export const PARTS: Readonly<Record<string, Part>> = Object.freeze(Object.fromEntries(
-  entries.map(([name, size, profile]) => [name, { name, size, ...profile }]),
+  entries.map(([name, size, look, profile]) => [name, { name, size, look, ...profile }]),
 ))
 
 const aliases = new Map([

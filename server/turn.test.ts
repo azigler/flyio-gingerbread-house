@@ -277,6 +277,29 @@ test('Santa says sorry when a real part of the wish failed, not for one sweet on
     assert.ok(end?.t === 'done')
     assert.equal(end.pieces, many)
     assert.equal(end.refused.length, 1)
-    assert.equal(/stick/.test(end.line ?? ''), sorry)
+    assert.equal(end.line, sorry
+      ? "I couldn't quite get the peppermint to stay where you wanted it. Shall we try a little more icing?"
+      : undefined)
   }
+})
+
+test('the closing line names one or two distinct pantry parts and never quotes an unknown part', async () => {
+  async function missing(...parts: string[]) {
+    const store = new Store(':memory:')
+    const saved = store.create('guest', openHouse().state())
+    const orders = parts.map((part, i) => JSON.stringify({ op: 'add', part, id: 'lost-' + i, on: 'absent' }))
+    const events: SayLine[] = []
+    await turn(store, fakes('Here we go!\n---\n' + orders.join('\n')), saved, { text: 'sweets' },
+      new AbortController().signal, event => events.push(event))
+    const end = events.at(-1)
+    assert.ok(end?.t === 'done')
+    return end.line
+  }
+  assert.equal(await missing('cinnamon stick', 'cinnamon stick'),
+    "I couldn't quite get the cinnamon stick to stay where you wanted it. Shall we try a little more icing?")
+  assert.equal(await missing('cinnamon stick', 'gumdrop lime'),
+    "I couldn't quite get the cinnamon stick and the lime gumdrop to stay where you wanted them. Shall we try a little more icing?")
+  const usual = "I couldn't quite get everything to stick. Shall we try a little more icing?"
+  assert.equal(await missing('peppermint', 'pretzel', 'cinnamon stick'), usual)
+  assert.equal(await missing('untrusted words'), usual)
 })

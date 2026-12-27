@@ -61,6 +61,11 @@ export interface VillageHouse {
   pieces: number
 }
 
+/** POST /api/village replies only to the person who filled in the slip. */
+export interface SetOutReply extends VillageHouse {
+  changed: ('name' | 'by')[]
+}
+
 /** GET /api/village?after=<id> */
 export interface VillagePage {
   houses: VillageHouse[]

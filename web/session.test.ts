@@ -436,3 +436,27 @@ test('a house that could not be loaded goes into the cupboard, and a 404 of a pr
     assert.equal(p.session.id, mine)
   }
 })
+
+test('the last wish shows the most changed side once, including pieces taken away', async () => {
+  const p = page(broken(line => {
+    if (line.t === 'part' && line.answer.status === 'placed') {
+      for (const piece of line.answer.pieces) {
+        if (piece.id === 'trees.3') piece.side = 'left'
+        else if (piece.id.startsWith('trees.')) piece.side = 'right'
+      }
+    }
+    return line
+  }))
+  await p.session.say('a cottage')
+  await p.session.say('show the back')
+  assert.equal(p.session.sees, 'back')
+  p.t.log.length = 0
+  await p.session.say('trees')
+  assert.deepEqual(p.t.log, ['play add', 'play add', 'play add', 'show "right"'])
+  assert.equal(p.session.sees, 'right')
+  await p.session.say('mice')
+  assert.equal(p.t.log.at(-1), 'show "front"')
+  await p.session.say('undo')
+  await p.session.say('undo')
+  assert.equal(p.t.log.at(-1), 'show "right"')
+})

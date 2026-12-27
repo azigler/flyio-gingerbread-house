@@ -1,4 +1,4 @@
-import { openHouse } from '../rules/index.ts'
+import { getPart, openHouse } from '../rules/index.ts'
 import type { Answer, Order, Side } from '../rules/types.ts'
 import { complete, listen, type Gateway } from '../agent/connectors.ts'
 import { readOrders } from '../agent/orders.ts'
@@ -8,6 +8,24 @@ import type { SayLine } from './wire.ts'
 
 export type Wish = { sees?: Side } & ({ text: string } | { audio: Uint8Array<ArrayBuffer>; type: string })
 type Rejection = { order: Order; answer: Extract<Answer, { status: 'refused' }> }
+
+function apology(refused: Rejection[]): string {
+  // Only a name from the pantry may go into speech. Orders can contain
+  // untrusted words, even when their spelling looks like a part name.
+  const parts = new Set<string>()
+  for (const { order } of refused) {
+    if (!('part' in order) || !order.part) continue
+    for (const raw of Array.isArray(order.part) ? order.part : [order.part]) {
+      const part = getPart(raw)
+      if (part) parts.add(part.name)
+    }
+  }
+  const what = [...parts].join(' and the ')
+  const missing = parts.size === 1 || parts.size === 2
+    ? `the ${what} to stay where you wanted ${parts.size === 1 ? 'it' : 'them'}`
+    : 'everything to stick'
+  return `I couldn't quite get ${missing}. Shall we try a little more icing?`
+}
 
 export function fullBoard(saved: Saved) {
   if (saved.state.wishes.length >= 200)
@@ -95,7 +113,7 @@ export async function turn(store: Store, gateway: Gateway, saved: Saved, wish: W
     saved.history = [...saved.history, { visitor: text, santa }].slice(-6)
     store.save(saved)
     // One sweet missing on a whole new house is nothing to say sorry for; one of two small changes is.
-    if (refused.length + unreadable > placed / 8) line ??= "I couldn't quite get everything to stick. Shall we try a little more icing?"
+    if (refused.length + unreadable > placed / 8) line ??= apology(refused)
   } catch {
     if (!signal.aborted) line = listening ? mixer : oven
   } finally {

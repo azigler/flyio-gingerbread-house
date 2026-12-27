@@ -33,6 +33,8 @@ export class LeafView implements Leaf {
   constructor() {
     // The newest line stays in sight when the book opens or a keyboard comes up.
     new ResizeObserver(() => this.down()).observe(this.notes)
+    this.notes.addEventListener('scroll', () => this.edges(), { passive: true })
+    void document.fonts.ready.then(() => this.down())
   }
 
   /** Said once to a screen reader. */
@@ -48,6 +50,13 @@ export class LeafView implements Leaf {
 
   private down(): void {
     this.notes.scrollTop = this.notes.scrollHeight
+    this.edges()
+  }
+
+  private edges(): void {
+    const { scrollTop, scrollHeight, clientHeight } = this.notes
+    this.notes.classList.toggle('above', scrollTop > 1)
+    this.notes.classList.toggle('below', scrollTop + clientHeight < scrollHeight - 1)
   }
 
   private put(who: Said['who'], ...inside: (Node | string)[]): HTMLLIElement {
@@ -81,6 +90,7 @@ export class LeafView implements Leaf {
   forget(): void {
     this.said = []
     this.notes.replaceChildren()
+    this.edges()
     store.removeItem('ginger.said')
   }
 
@@ -161,6 +171,7 @@ export class LeafView implements Leaf {
         this.remember('santa', all.trim())
         if (words === undefined && mine.contains(scribble)) mine.remove()
         if (santa?.classList.contains('wait')) santa.remove()
+        this.down()
       },
     }
   }

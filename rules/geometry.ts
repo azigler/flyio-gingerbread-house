@@ -52,6 +52,7 @@ export type Placement = Required<Pick<Fields, 'part' | 'on'>> &
     step?: number
     previousFit?: boolean
     flatRound?: boolean
+    looseGable?: boolean
     ring?: { fraction: number; drop?: number }
   }
 type Failure = { why: Why; by?: string }
@@ -1008,6 +1009,14 @@ function anchorCheck(piece: Piece, part: Part, parent: Piece, order: Placement):
     const relative = sub(box.center, frame.origin)
     const gap = dot(relative, frame.normal) - radiusOn(box, frame.normal)
     const center = dot(relative, frame.up)
+    // The order gives the foot. On a sloping edge the biscuit can end
+    // before the middle of the sweet, even when its foot touches the wall.
+    if (gableEnd && parent.part === 'gable wall' && !order.looseGable) {
+      const half = frame.width / 2 * clamp((frame.length - center) / (frame.length - eave), 0, 1)
+      if (center < -EPS || Math.abs(dot(relative, frame.across)) > half - rule.edgeSlack + EPS) {
+        return { why: 'floating', by: parent.id }
+      }
+    }
     const radius = radiusOn(box, frame.up)
     const bottom = center - radius
     const contactWidth = gableEnd && bottom > eave
