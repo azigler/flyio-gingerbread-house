@@ -29,6 +29,7 @@ type Profile = Pick<Part, 'group' | 'family' | 'kind'> &
 const wall = { group: 'walls', family: 'structure', kind: 'wall' } as const
 const roof = { group: 'roofs', family: 'structure', kind: 'roof' } as const
 const opening = { group: 'windows and doors', family: 'opening', kind: 'window', wallMounted: true } as const
+const door = { ...opening, kind: 'door' } as const
 const light = { group: 'light', family: 'decoration', kind: 'light' } as const
 const icing = { group: 'icings', family: 'decoration', kind: 'trim' } as const
 const sweet = { group: 'sweets', family: 'decoration', kind: 'sweet' } as const
@@ -36,8 +37,7 @@ const figure = { group: 'figures', family: 'decoration', kind: 'figure', gravity
 
 type Entry = [name: string, size: Vec3, look: string, profile: Profile]
 
-// Spoken names are the 48 pantry entries agreed by Lab and Studio. The worked
-// house supplies its parts' sizes. The remaining sizes are pantry defaults.
+// The worked house supplies its parts' sizes. The remaining sizes are pantry defaults.
 const entries: Entry[] = [
   ['plain wall', [18, 16, 1], 'ginger brown', wall],
   ['gable wall', [24, 28, 1], 'ginger brown', { ...wall, kind: 'gable' }],
@@ -57,8 +57,9 @@ const entries: Entry[] = [
   ['sugar window', [4, 5, 1], 'amber, cream frame', opening],
   ['round window', [4, 4, 1], 'amber, cream frame', opening],
   ['shuttered window', [5, 5, 1], 'amber, green shutters', opening],
-  ['arched door', [5, 9, 1], 'dark green, cream trim', { ...opening, kind: 'door' }],
-  ['barn door', [10, 10, 1], 'brick red', { ...opening, kind: 'door' }],
+  ['arched door', [5, 9, 1], 'dark green, cream trim', door],
+  ['red door', [5, 9, 1], 'red, with a small wreath of white icing', door],
+  ['barn door', [10, 10, 1], 'brick red', door],
 
   ['fairy lights', [3, 1, 1], 'red gold green blue', light],
   ['sugar lantern', [2, 3, 2], 'amber glow', { ...light, kind: 'lantern', wallMounted: true }],
