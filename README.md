@@ -25,6 +25,10 @@ Santa needs two services, Deepgram for his ears and OpenRouter for his brain, an
 
 Baking costs real money, so there is a jar with 24 dollars in it, and some of that is saved for January, when the judges come by. The server sets the price of a call aside before making it, and puts the change back afterwards. When the day's share is gone a smaller model takes over, and when the jar is empty Santa tells you that he's out of flour, though you can still wander around the village.
 
+## What Santa remembers
+
+The server keeps none of your recordings. It sends each one to Deepgram, and the words to a model at OpenRouter, and those two have their own rules about what they keep. A house that you're still working on, along with what you said about it, stays for 60 days after your last visit. A house that you set out in the village stays there with the two names on its tag, so a nickname is a good idea. The address you came from is kept for two or three days, only so that one very hungry visitor can't eat up everybody's flour. If you tell Santa that a house isn't nice, he keeps that note with your address on it, so that nobody can send the same note three times.
+
 ## Try it at home
 
 You need Node 26 or newer, and no keys. At home a stand-in plays Santa. Whatever you ask for first, he bakes you the same little cottage, and after that he knows a few words, like snowman and fence, and "make the roof chocolate". He can't hear you, so it's best to type your wish. The kitchen he builds in is the real one.
@@ -53,4 +57,4 @@ The way that orders and answers are written down is in [`docs/format.md`](docs/f
 
 ## License
 
-[MIT](LICENSE). The three fonts have their own licenses, in `web/public/licences/`.
+[MIT](LICENSE). The fonts and the libraries on the page have their own licenses, in `web/public/licences/`, and [`docs/credits.md`](docs/credits.md) says who made what.

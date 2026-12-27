@@ -47,7 +47,7 @@ const orders: Order[] = [
   add('baker-right', 'ginger baker', 'board', { at: [5.5, -17.2], turn: 15 }),
 ]
 
-// Regenerate with: nice -n 19 node scene/demo/generate-fixture.ts
+// Regenerate with: node scene/demo/generate-fixture.ts
 const kitchen = openHouse()
 const answers = kitchen.apply(orders, 1)
 const refusals = answers.flatMap((answer) => answer.status === 'refused' ? [answer] : answer.refused ?? [])

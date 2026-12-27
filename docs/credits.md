@@ -7,9 +7,9 @@ Git credits Andrew Zigler and co-author Claude Opus 5.6 for the page artwork (`d
 | File | What it is | Credit | Licence | Source |
 | --- | --- | --- | --- | --- |
 | `web/fonts/caprasimo.woff2` | Caprasimo Regular | The Caprasimo Project Authors | SIL OFL 1.1 | https://github.com/docrepair-fonts/caprasimo-fonts |
-| `web/fonts/goudy.woff2` | Sorts Mill Goudy Regular | Barry Schwartz | SIL OFL 1.1 | to check |
-| `web/fonts/goudy-italic.woff2` | Sorts Mill Goudy Italic | Barry Schwartz | SIL OFL 1.1 | to check |
-| `web/fonts/kalam.woff2` | Kalam | Indian Type Foundry | SIL OFL 1.1 | to check |
+| `web/fonts/goudy.woff2` | Sorts Mill Goudy Regular | Barry Schwartz | SIL OFL 1.1 | https://github.com/google/fonts/tree/main/ofl/sortsmillgoudy |
+| `web/fonts/goudy-italic.woff2` | Sorts Mill Goudy Italic | Barry Schwartz | SIL OFL 1.1 | https://github.com/google/fonts/tree/main/ofl/sortsmillgoudy |
+| `web/fonts/kalam.woff2` | Kalam | Indian Type Foundry | SIL OFL 1.1 | https://github.com/itfoundry/kalam |
 | `web/icon.svg` | House icon | Project | MIT | [House drawing](../web/icon.svg) |
 | `web/paper.svg` | Paper grain | Project | MIT | [Paper texture](../web/paper.svg) |
 | `web/stains.svg` | Cookbook stains | Project | MIT | [Stain drawing](../web/stains.svg) |
