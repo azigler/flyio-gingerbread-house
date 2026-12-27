@@ -4,7 +4,7 @@ Agreed between the agent (lab) and the kitchen (studio) before the contest, writ
 The types are in `rules/types.ts`, `scene/types.ts` and `server/wire.ts`. A worked house is in `rules/example-house.json`.
 
 ## The rules live apart from the picture
-`rules/` is a plain module with no 3D in it: numbers in, answer out. The server runs it. The kitchen draws what it says.
+The server runs `rules/` to calculate the 3D positions. The kitchen draws what it says.
 A browser of a stranger never decides what stands on the board.
 
 ## Orders
@@ -12,32 +12,34 @@ A list is read in order. `on` may name a part from earlier in the same list.
 
 | Order | What it does |
 | --- | --- |
-| `add` | `id, part, on, face, at, turn, size`, and if wanted `material` |
+| `add` | `id, part, on` with optional `face, at, turn, size` |
 | `row` | many of one part, or of a list of parts in turn: `id, part, on, along`, and `count` or `gap` |
-| `change` | `id` and the fields that change. It may swap the part itself. The id and the children stay |
+| `change` | `id` and the fields that change. It may swap the part itself. The id stays. Children that no longer fit can move or go |
 | `remove` | `id`. What stood on it goes too |
 | `undo` | takes back the last wish that changed the house |
-| `clear` | an empty board. It is a wish, so `undo` brings the house back |
+| `clear` | empties the board. If pieces went, `undo` restores the house as it was before that wish |
 | `show` | `id`: turn the board so that the person sees this part |
 
-- **id**: the agent gives it, in words: `front-window-left`. It matches `^[a-z0-9.-]{1,40}$`. A row names its pieces: `ridge-gumdrops.3`.
+- The rules also accept `material` on `add`, `row` and `change`. The agent's order reader drops that field.
+- **id**: the agent gives it, in words: `front-window-left`. It matches `^[a-z0-9.-]{1,40}$`. The name `board` is reserved. Row pieces start at `.1` and the suffix counts toward the 40 characters.
 - **Centimetres and degrees.** On the board `at` is [left-right, front-back] from the middle, and the front is negative.
-  On a face of a part it is [across, up] from the middle of the lower edge.
+  On a side or roof slope it is [across, up] from the middle of the lower edge. On a round side, across follows the curve.
+  On a flat top it is [across, back] from the middle.
 - **turn** goes clockwise: seen from above on the board (0 looks at the person, 90 looks left), seen from outside on a face.
 - **size** is one factor, or [wide, high, deep].
 - **wish** is the number of the thing that the person said. One wish may need more than one list. `undo` takes back a wish, not a list.
-- **text** is kept free for piped icing: one line, 24 letters at most. For now the answer is `not_yet`.
+- **text** is reserved for piped icing. The rules return `not_yet` for one line of up to 24 Unicode code points and `bad_order` for longer or multiline text.
 
 ## Answers
 One answer for each order, in the same order.
-- `placed`: the pieces with their real place in the world. The good parts of a list always land.
-- `refused`: one word for why, the part that is in the way, and the nearest place that works. That place is taken when it is sent again as it is.
-- Each answer names the pieces that moved and the ids that went.
+- `placed` gives the pieces with their real place in the world, the pieces that moved and the ids that went.
+  A row can land in part. Its `refused` list names the failures.
+- `refused` gives a reason in `why` and a sentence in `line`. It may name a related part in `by` or suggest a correction in `nearest`.
+  To retry, copy the fields from `nearest` over the same order before the house changes.
 
-Walls and roofs snap: a wall on the board or a roof on walls is never refused because its numbers miss a little. The rules set the corner,
-the pitch, the ridge and the overhang, and the answer gives the real numbers.
-A part that has lost its place moves by 2 cm at most, or it goes and the answer names it.
-A child of a refused parent is refused with `no_parent`. Nothing ever hangs in the air.
+Walls and roofs snap to fit where possible. The rules set the corner, the pitch, the ridge and the overhang, and the answer gives the real numbers.
+When a parent changes, its children follow it. If a child no longer fits, the rules can try a correction within 2 cm of its new place.
+A child that still cannot fit appears in `gone`. An order that needs a missing parent gets `no_parent`.
 
 ## The world
 Centimetres. x goes right, y goes up, z comes towards the person. The middle of the top of the board is 0, 0, 0; so `at: [x, b]` on the board is x, 0, -b.
