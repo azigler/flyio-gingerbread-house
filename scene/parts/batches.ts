@@ -48,6 +48,9 @@ export function createPartBatches(
     const total = surfaces.reduce((sum, surface) => sum + triangleCount(surface.geometry), 0)
     if (total <= denseTrianglesPerPart) return surfaces
 
+    // The point of a waffle cone folds over when its corners are merged. It is
+    // the top of the picture and a house has few of them, so it stays whole.
+    if (getPart(piece.part)?.kind === 'cone') return surfaces
     const size = getPart(piece.part)?.size ?? piece.size
     const budget = denseTrianglesPerPart - surfaces.length * 30
     const lower = surfaces.map(surface => {
