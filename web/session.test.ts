@@ -455,3 +455,69 @@ test('a house that could not be loaded goes into the cupboard, and a 404 of a pr
     assert.equal(p.session.id, mine)
   }
 })
+
+test('the last wish shows the most changed side once, including pieces taken away', async () => {
+  const p = page(broken(line => {
+    if (line.t === 'part' && line.answer.status === 'placed') {
+      for (const piece of line.answer.pieces) {
+        if (piece.id === 'trees.3') piece.side = 'left'
+        else if (piece.id.startsWith('trees.')) piece.side = 'right'
+      }
+    }
+    return line
+  }))
+  await p.session.say('a cottage')
+  await p.session.say('show the back')
+  assert.equal(p.session.sees, 'back')
+  p.t.log.length = 0
+  await p.session.say('trees')
+  assert.deepEqual(p.t.log, ['play add', 'play add', 'play add', 'show "right"'])
+  assert.equal(p.session.sees, 'right')
+  await p.session.say('mice')
+  assert.equal(p.t.log.at(-1), 'show "front"')
+  await p.session.say('undo')
+  await p.session.say('undo')
+  assert.equal(p.t.log.at(-1), 'show "right"')
+})
+
+test('the cupboard brings back the right name across reloads, including an older named house', async () => {
+  const fake = createFake()
+  const { session, store } = page(fake)
+  await session.say('a cottage')
+  store.setItem('ginger.name', 'Apple Cottage')
+  const first = page(fake, store).session
+  await first.start()
+  assert.equal(first.name, 'Apple Cottage')
+  await first.swap()
+  assert.equal(first.name, '')
+  await first.say('a snowman')
+  first.name = 'Snow Lodge'
+  const next = page(fake, store).session
+  await next.start()
+  await next.back()
+  assert.equal(next.name, 'Apple Cottage')
+  const again = page(fake, store).session
+  await again.start()
+  assert.equal(again.name, 'Apple Cottage')
+  await again.back()
+  assert.equal(again.name, 'Snow Lodge')
+})
+
+test('a hand turn while trees land wins until an explicit show', async () => {
+  const { session, t } = page(createFake({ pace: 1 }))
+  await session.say('a cottage')
+  t.log.length = 0
+  const play = t.kitchen.play
+  t.kitchen.play = answer => {
+    play(answer)
+    if (answer.status === 'placed' && answer.pieces[0]?.id === 'trees.1') session.sees = 'left'
+  }
+  await session.say('trees')
+  assert.equal(session.sees, 'left')
+  assert.deepEqual(t.log, ['play add', 'play add', 'play add'])
+  const showing = session.say('show the back')
+  session.sees = 'right'
+  await showing
+  assert.equal(session.sees, 'back')
+  assert.equal(t.log.at(-1), 'show {"id":"back"}')
+})

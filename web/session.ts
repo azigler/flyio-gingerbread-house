@@ -2,8 +2,8 @@
 //
 // The rule for `rev`: a part that fits (mine + 1) is played. A part from before is skipped, because the house on the
 // table has it. Any gap means that something happened elsewhere: the house is fetched and loaded whole.
-import type { Answer, Order, Piece, Side, State } from '../rules/types.ts'
-import type { HouseReply, SayLine, SetOut, Trouble, VillageHouse, VillageOne, VillagePage } from '../server/wire.ts'
+import type { Answer, Piece, Side, State } from '../rules/types.ts'
+import type { HouseReply, SayLine, SetOut, SetOutReply, Trouble, VillageOne, VillagePage } from '../server/wire.ts'
 import { GUEST_HEADER } from '../server/wire.ts'
 import { SANTA } from './lines.ts'
 
@@ -84,17 +84,23 @@ export async function* lines(body: ReadableStream<Uint8Array>): AsyncGenerator<S
   }
 }
 
+interface Turn {
+  stopper: AbortController
+  sent: boolean
+  turned?: boolean
+}
+
 export class Session {
   id: string | null
   rev = -1
-  sees: Side = 'front'
+  private view: Side = 'front'
   open = true
   readonly pieces = new Map<string, Piece>()
   private readonly guest: string
   private readonly tools: Tools
   private readonly now: () => number
   private queue: Promise<void> = Promise.resolve()
-  private readonly turns: { stopper: AbortController; sent: boolean }[] = []
+  private readonly turns: Turn[] = []
   private last = -Infinity
   private making: Promise<void> | null = null
   private board = 0
@@ -108,12 +114,37 @@ export class Session {
     const { store } = tools
     this.id = store.getItem(KEYS.house)
     this.copy = store.getItem(KEYS.copy)
+    // Older pages kept just the name of the current house.
+    const legacy = store.getItem('ginger.name')
+    if (legacy !== null) {
+      if (this.id && !this.name) this.name = legacy
+      store.removeItem('ginger.name')
+    }
     let guest = store.getItem(KEYS.guest)
     if (!guest) {
       guest = crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
       store.setItem(KEYS.guest, guest)
     }
     this.guest = guest
+  }
+
+  get name(): string {
+    return this.id ? this.tools.store.getItem(`ginger.name.${this.id}`) ?? '' : ''
+  }
+
+  set name(value: string) {
+    if (this.id) this.tools.store.setItem(`ginger.name.${this.id}`, value)
+  }
+
+  get sees(): Side {
+    return this.view
+  }
+
+  // The kitchen reports hand turns here, even if the visitor turns all the way back.
+  set sees(side: Side) {
+    this.view = side
+    const current = this.turns[0]
+    if (current) current.turned = true
   }
 
   get busy(): boolean {
@@ -171,7 +202,7 @@ export class Session {
     this.rev = reply.rev
     this.pieces.clear()
     for (const piece of reply.state.pieces) this.pieces.set(piece.id, piece)
-    this.sees = reply.state.sees
+    if (!this.turns[0]?.turned) this.view = reply.state.sees
     this.tools.store.setItem(KEYS.house, reply.id)
     this.tools.kitchen.load(this.state())
     this.tools.leaf.count(this.pieces.size)
@@ -210,7 +241,11 @@ export class Session {
 
   private make(): Promise<void> {
     this.making ??= this.create()
-      .then((reply) => this.changeBoard(reply, false, false))
+      .then((reply) => {
+        // The visitor may already have turned the empty board before speaking.
+        if (!this.id) reply.state.sees = this.sees
+        this.changeBoard(reply, false, false)
+      })
       .finally(() => {
         this.making = null
       })
@@ -255,7 +290,7 @@ export class Session {
     return this.queue
   }
 
-  private async turn(what: Blob | string, note: Note, turn: { stopper: AbortController; sent: boolean }): Promise<void> {
+  private async turn(what: Blob | string, note: Note, turn: Turn): Promise<void> {
     const { stopper } = turn
     if (stopper.signal.aborted) return
     this.read++ // An earlier wake cannot declare this turn’s house missing.
@@ -285,12 +320,16 @@ export class Session {
           : { body: what, headers: { 'content-type': what.type || 'audio/webm', 'x-sees': this.sees } }),
       })
       if (!res.body) throw new Error('no body')
+      const before = new Map(this.pieces)
+      let show: string | undefined
       for await (const line of lines(res.body)) {
         alive()
         started = true
         this.last = this.now()
         await this.line(line, note)
+        if (line.t === 'part' && line.order.op === 'show' && line.answer.status === 'placed') show = line.order.id
         if (line.t === 'done') {
+          this.finishView(before, show)
           ended = true
           break
         }
@@ -321,6 +360,30 @@ export class Session {
     if (this.id) this.tools.store.setItem(KEYS.news, `${this.id} ${this.rev}`)
   }
 
+  // Count each changed piece once, even across repairs and reloads.
+  private finishView(before: Map<string, Piece>, show?: string): void {
+    const target = show && this.pieces.get(show)
+    if (target) {
+      this.view = target.side
+      this.tools.kitchen.show({ id: target.id })
+      return
+    }
+    if (this.turns[0]?.turned) return
+    const counts: Record<Side, number> = { front: 0, left: 0, right: 0, back: 0 }
+    for (const [id, piece] of this.pieces) {
+      const prior = before.get(id)
+      if (prior !== piece && JSON.stringify(prior) !== JSON.stringify(piece)) counts[piece.side]++
+      before.delete(id)
+    }
+    for (const removed of before.values()) counts[removed.side]++
+    // Keep the visitor's view in a tie, and face front on an empty board.
+    let best = this.sees
+    for (const side of Object.keys(counts) as Side[]) if (counts[side] > counts[best]) best = side
+    if (!counts[best]) return
+    this.view = this.pieces.size ? best : 'front'
+    this.tools.kitchen.show(this.sees)
+  }
+
   private async line(line: SayLine, note: Note): Promise<void> {
     switch (line.t) {
       case 'heard':
@@ -333,7 +396,7 @@ export class Session {
         if (line.rev > this.rev) await this.fetchHouse()
         return
       case 'part':
-        return this.part(line.rev, line.order, line.answer)
+        return this.part(line.rev, line.answer)
       case 'done':
         if (line.rev !== this.rev) await this.fetchHouse()
         if (line.line) note.adds(line.line)
@@ -342,14 +405,13 @@ export class Session {
     }
   }
 
-  private async part(rev: number, order: Order, answer: Answer): Promise<void> {
+  private async part(rev: number, answer: Answer): Promise<void> {
     const { kitchen, leaf } = this.tools
     if (answer.status === 'refused' || answer.op === 'show') {
       // A show may count as a change: the server keeps the side that the person sees.
       if (answer.status === 'placed' && rev === this.rev + 1) this.rev = rev
       if (rev > this.rev) await this.fetchHouse()
       if (answer.status === 'refused') kitchen.play(answer)
-      else if (order.op === 'show') kitchen.show({ id: order.id })
       return
     }
     if (rev <= this.rev) return
@@ -388,7 +450,7 @@ export class Session {
     if (reply.ok !== true) throw new Error('report failed')
   }
 
-  setOut(name: string, by: string): Promise<VillageHouse> {
+  setOut(name: string, by: string): Promise<SetOutReply> {
     if (!this.id) return Promise.reject(new Error('no house'))
     const body: SetOut = { house: this.id, name, by }
     return this.json('/api/village', { method: 'POST', body: JSON.stringify(body) })
@@ -409,7 +471,9 @@ export class Session {
     // An untouched village copy belongs to the village. After a revision it is the visitor's remix.
     // Before the first good answer nobody knows what stands on the board: keep that house too.
     if (save && this.id && (this.pieces.size || this.rev < 0) && this.copy !== `${this.id} ${this.rev}`) kept.unshift(this.id)
-    if (kept.length) store.setItem(KEYS.before, kept.slice(0, 5).join(' '))
+    else if (this.id) store.removeItem(`ginger.name.${this.id}`)
+    for (const id of kept.splice(5)) store.removeItem(`ginger.name.${id}`)
+    if (kept.length) store.setItem(KEYS.before, kept.join(' '))
     else store.removeItem(KEYS.before)
     this.copy = copy ? `${reply.id} ${reply.rev}` : null
     if (this.copy) store.setItem(KEYS.copy, this.copy)

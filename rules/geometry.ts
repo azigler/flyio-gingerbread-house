@@ -1,6 +1,6 @@
 import { BOARD_RADIUS_CM, PARTS, getPart } from './parts.ts'
 import type { Part } from './parts.ts'
-import type { Along, Face, Fields, Order, Piece, Quat, Side, Vec2, Vec3, Why } from './types.ts'
+import type { Along, Face, Fields, Order, Piece, PlacementNote, Quat, Side, Vec2, Vec3, Why } from './types.ts'
 
 export const RULES = {
   1: { towerAxis: 0.5, radiusMin: 1.05, radiusMax: 1.35, rimSink: 0.5, rimGap: 0.2 },
@@ -52,6 +52,7 @@ export type Placement = Required<Pick<Fields, 'part' | 'on'>> &
     step?: number
     previousFit?: boolean
     flatRound?: boolean
+    looseGable?: boolean
     ring?: { fraction: number; drop?: number }
   }
 type Failure = { why: Why; by?: string }
@@ -204,6 +205,30 @@ function pieceDimensions(part: Part, size: Fields['size']): Vec3 {
   if (Array.isArray(size)) return [...size]
   const factor = size ?? 1
   return mul(part.size, factor)
+}
+
+function scaleLimited(part: Part, on: string): boolean {
+  return !roofKinds.has(part.kind) && !(wallKinds.has(part.kind) && on === 'board')
+}
+
+/** Compare with the order before any correction. A strip keeps its full width across several pieces. */
+export function placementNote(piece: Piece, size: Fields['size'], unchanged: boolean): PlacementNote | undefined {
+  const part = getPart(piece.part)!
+  if (size !== undefined) {
+    const wanted = pieceDimensions(part, size)
+    let limited = false
+    for (const [axis, actual] of piece.size.entries()) {
+      if (axis === 0 && piece.row === piece.id) continue
+      if (axis === 2 && part.family === 'opening') continue
+      const asked = wanted[axis]!
+      if (actual >= asked * .85 && !(unchanged && actual + EPS < asked)) continue
+      const maximum = part.size[axis]! * RULES[11][part.family][1]
+      if (!scaleLimited(part, piece.on) || actual + EPS < maximum) return { part: part.name, why: 'room' }
+      limited = true
+    }
+    if (limited) return { part: part.name, why: 'limit' }
+  }
+  if (unchanged) return { part: part.name, why: 'unchanged' }
 }
 
 function planWall(
@@ -1008,6 +1033,14 @@ function anchorCheck(piece: Piece, part: Part, parent: Piece, order: Placement):
     const relative = sub(box.center, frame.origin)
     const gap = dot(relative, frame.normal) - radiusOn(box, frame.normal)
     const center = dot(relative, frame.up)
+    // The order gives the foot. On a sloping edge the biscuit can end
+    // before the middle of the sweet, even when its foot touches the wall.
+    if (gableEnd && parent.part === 'gable wall' && !order.looseGable) {
+      const half = frame.width / 2 * clamp((frame.length - center) / (frame.length - eave), 0, 1)
+      if (center < -EPS || Math.abs(dot(relative, frame.across)) > half - rule.edgeSlack + EPS) {
+        return { why: 'floating', by: parent.id }
+      }
+    }
     const radius = radiusOn(box, frame.up)
     const bottom = center - radius
     const contactWidth = gableEnd && bottom > eave
@@ -1257,7 +1290,7 @@ function insideHouse(piece: Piece, part: Part, pieces: ReadonlyMap<string, Piece
 }
 
 function scaleCheck(piece: Piece, part: Part, parent: Piece | undefined, fitOpening = false, previousFit = false): Failure | undefined {
-  if (!roofKinds.has(part.kind) && !(wallKinds.has(part.kind) && piece.on === 'board')) {
+  if (scaleLimited(part, piece.on)) {
     const [min, max] = RULES[11][part.family]
     if (piece.size.some((value, i) => beyond(value / part.size[i]!, fitOpening && i < 2 ? 0 : min, max))) {
       return { why: 'too_big', by: parent?.id }
@@ -1520,7 +1553,7 @@ export function correctPlacement(order: Placement, pieces: ReadonlyMap<string, P
   }
   if (exact.why !== 'too_big' && exact.why !== 'floating' && exact.why !== 'through' && exact.why !== 'off_board') return exact
   const shape = fitSize(part, order)
-  const checksSize = !(roofKinds.has(part.kind) || (wallKinds.has(part.kind) && order.on === 'board'))
+  const checksSize = scaleLimited(part, order.on)
   const requested = pieceDimensions(part, order.size)
   const fitted = checksSize && shape.some((value, axis) => value !== requested[axis])
     ? { ...order, size: shape } : order

@@ -85,6 +85,8 @@ export interface Refusal {
   line: string
 }
 
+export type PlacementNote = { part: string; why: 'limit' | 'room' | 'unchanged' }
+
 export type Answer =
   | {
       status: 'placed'
@@ -99,6 +101,7 @@ export type Answer =
       gone: string[]
       /** Individual orders that could not land in a partially placed row. */
       refused?: Refusal[]
+      note?: PlacementNote
     }
   | Refusal
 
@@ -115,6 +118,8 @@ export interface State {
     previousFitOrders?: number
     /** End of the prefix that used flat faces on towers and cones. */
     flatRoundOrders?: number
+    /** End of the prefix fitted by the foot alone on a gable. */
+    looseGableOrders?: number
   }[]
   /** Placements for drawing. Load reconstructs the house and undo from its wishes. */
   pieces: Piece[]

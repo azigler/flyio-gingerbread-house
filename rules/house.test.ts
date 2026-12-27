@@ -187,3 +187,56 @@ test('gumdrops up a gable sit under the roof that hangs over it, and none is los
     assert.ok(row?.status === 'placed' && row.pieces.length >= 6 && (row.refused?.length ?? 0) <= 1, `${width} wide: ${JSON.stringify(row).slice(0, 200)}`)
   }
 })
+
+test('taking one sweet leaves the other six in place, including their ids', () => {
+  const h = openHouse()
+  h.apply([{ op: 'row', id: 'green-door-crown', part: 'peppermint', on: 'board', along: [[-12, 0], [12, 0]], count: 7 }], 1)
+  const before = h.state()
+  assert.equal(before.pieces.length, 7)
+  const [answer] = h.apply([{ op: 'remove', id: 'green-door-crown.2' }], 2)
+  assert.ok(answer?.status === 'placed')
+  assert.deepEqual(answer.gone, ['green-door-crown.2'])
+  const loaded = openHouse(h.state())
+  assert.deepEqual(loaded.state().pieces, before.pieces.filter((_, i) => i !== 1))
+  loaded.undo()
+  assert.deepEqual(loaded.state(), before)
+})
+
+test('gable rows keep the middle of every sweet inside both slopes', () => {
+  for (let w = 12; w <= 38; w++) for (let g = 12; g <= 36; g++) {
+    for (const along of ['gable edge', [[-w / 2, g * .8], [w / 2, g * .8]]]) {
+      const h = openHouse()
+      const [wall, row] = h.apply([
+        { op: 'add', id: 'end', part: 'gable wall', on: 'board', size: [w, g, 1] },
+        { op: 'row', id: 'drops', part: 'lime gumdrop', on: 'end', along, count: 5,
+          ...(typeof along === 'string' ? {} : { face: 'back' }) },
+      ], 1)
+      assert.ok(wall?.status === 'placed' && row?.status === 'placed' && row.pieces.length > 0, `${w} x ${g}`)
+      for (const p of row.pieces) {
+        assert.equal(p.face, typeof along === 'string' ? 'front' : 'back')
+        const x = Math.abs(p.pos[0])
+        const y = p.pos[1] + p.size[1] / 2
+        const half = w / 2 * Math.min(1, (g - y) / (g * 3 / 7))
+        assert.ok(y >= 0 && x <= half - .5 + 1e-7, `${w} x ${g} at ${x}, ${y}`)
+      }
+    }
+  }
+})
+
+test('an older gable reopens exactly and new rows follow the new slope check', () => {
+  const h = openHouse()
+  h.apply([add('wall', 'gable wall')], 1)
+  const saved = h.state()
+  const row = { op: 'row', id: 'old', on: 'wall', part: 'lime gumdrop', along: 'gable edge', count: 3 } as const
+  saved.wishes.push({ wish: 2, orders: [row] })
+  for (const [i, x] of [-11, 0, 11].entries()) saved.pieces.push({
+    id: 'old.' + (i + 1), row: 'old', part: row.part, on: 'wall', face: 'front', side: 'front',
+    pos: [x, x === 0 ? 28 : 16, 1.5], quat: [0, 0, 0, 1], size: [2, 2, 2],
+  })
+  const loaded = openHouse(saved)
+  assert.deepEqual(loaded.state().pieces, saved.pieces)
+  const [answer] = loaded.apply([{ ...row, id: 'new', face: 'back' }], 2)
+  assert.ok(answer?.status === 'placed' && answer.pieces.length === 3)
+  assert.ok(answer.pieces[1]!.pos[1] < 27)
+  assert.deepEqual(openHouse(loaded.state()).state(), loaded.state())
+})

@@ -407,7 +407,7 @@ test('real Node HTTP parser, static page and streamed API over an in-memory sock
   assert.match(missing, /cache-control: no-store/i)
 })
 
-test('village names pass a local filter then one cheap review, with a fallback on refusal', async () => {
+test('each village name passes a local filter then its own cheap review', async () => {
   let reviews = 0
   const { call, store } = kitchen(async (...args) => {
     reviews++
@@ -419,7 +419,7 @@ test('village names pass a local filter then one cheap review, with a fallback o
   assert.equal((await (await publish('123 456 7890')).json()).by, 'A North Pole Baker')
   assert.equal(reviews, 0)
   assert.equal((await (await publish('Merry')).json()).name, 'The Peppermint Cottage')
-  assert.equal(reviews, 1)
+  assert.equal(reviews, 2)
   assert.deepEqual({ ...store.db.prepare('SELECT model,cost FROM calls').get() }, { model: haiku, cost: 10_000_000 })
   for (let i = 0; i < 8; i++) assert.equal((await publish('Merry')).status, 200)
   assert.equal((await publish('Merry')).status, 429)
@@ -539,7 +539,7 @@ test('the same revision cannot be published twice', async () => {
   const post = { house: villageHouse(store).id, name: 'Snow', by: 'Tilly' }
   assert.equal((await call('village', post)).status, 200)
   assert.equal((await call('village', post)).ok, false)
-  assert.equal(store.db.prepare('SELECT count(*) n FROM calls').get()?.n, 1)
+  assert.equal(store.db.prepare('SELECT count(*) n FROM calls').get()?.n, 2)
 })
 
 test('reports are limited to twenty per address per hour', async () => {
@@ -561,4 +561,64 @@ test('a house from the village starts with one wish and looks the same', () => {
   assert.equal(state.wishes.length, 30)
   assert.equal(copy.wishes.length, 1)
   assert.deepEqual(copy.pieces, state.pieces)
+})
+
+test('the slip learns exactly which names changed and the village gets only the tag', async () => {
+  const seen: string[] = []
+  const { call, store } = kitchen(async (...args) => {
+    const { messages } = JSON.parse(String(args[1]))
+    assert.deepEqual(messages.map((m: { role: string }) => m.role), ['system', 'user'])
+    const data = JSON.parse(messages[1].content)
+    const value = data.by ?? data.name
+    assert.deepEqual(Object.keys(data), data.by === undefined ? ['name'] : ['name', 'by'])
+    seen.push(value)
+    if (value === 'No check') throw Error('unavailable')
+    const response = await fakes()(...args)
+    if (value === 'Refused') return new Response((await response.text()).replace('"YES"', '"NO"'))
+    return response
+  })
+  async function tag(name: string, by: string) {
+    const result = await (await call('village', { house: villageHouse(store).id, name, by })).json()
+    assert.doesNotMatch(JSON.stringify(result), /Refused|No check|<bad>/)
+    const published = await (await call('village/' + result.id)).json()
+    assert.equal(published.changed, undefined)
+    assert.deepEqual([published.name, published.by], [result.name, result.by])
+    return [result.name, result.by, result.changed]
+  }
+  const cottage = 'The Peppermint Cottage', baker = 'A North Pole Baker'
+  assert.deepEqual(await tag('Lakeside Sauna', 'Phone Stranger'), ['Lakeside Sauna', 'Phone Stranger', []])
+  assert.deepEqual(seen, ['Lakeside Sauna', 'Phone Stranger'])
+  assert.deepEqual(await tag('Refused', 'Phone Stranger'), [cottage, 'Phone Stranger', ['name']])
+  assert.deepEqual(await tag('Sugar', 'Refused'), ['Sugar', baker, ['by']])
+  assert.deepEqual(await tag('<bad>', 'Snow'), [cottage, baker, ['name', 'by']])
+  assert.ok(!seen.includes('<bad>'))
+  assert.deepEqual(await tag('No check', 'Snow'), [cottage, 'Snow', ['name']])
+  assert.deepEqual(await tag('No check', 'No check'), [cottage, baker, ['name', 'by']])
+})
+
+test('village names are checked together locally and in the second review', async () => {
+  const reviews: [unknown, string][] = []
+  const { call, store } = kitchen(async (...args) => {
+    const { messages } = JSON.parse(String(args[1]))
+    const data = JSON.parse(messages[1].content)
+    reviews.push([data, messages[0].content])
+    const response = await fakes()(...args)
+    if (data.name === 'John' && data.by === 'Smith') return new Response((await response.text()).replace('"YES"', '"NO"'))
+    return response
+  })
+  async function publish(name: string, by: string) {
+    const response = await call('village', { house: villageHouse(store).id, name, by })
+    assert.equal(response.status, 200)
+    const result = await response.json()
+    return [result.name, result.by, result.changed]
+  }
+  const baker = 'A North Pole Baker'
+  const both = ['The Peppermint Cottage', baker, ['name', 'by']]
+  assert.deepEqual(await publish('Fu', 'ck you'), both)
+  assert.deepEqual(await publish('1234', '5678'), both)
+  assert.equal(reviews.length, 0)
+  assert.deepEqual(await publish('John', 'Smith'), ['John', baker, ['by']])
+  assert.deepEqual(reviews.map(([data]) => data), [{ name: 'John' }, { name: 'John', by: 'Smith' }])
+  assert.match(reviews[0]![1], /Check the house name/)
+  assert.match(reviews[1]![1], /Judge only the baker name.*together with the house name/)
 })

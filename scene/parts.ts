@@ -12,7 +12,6 @@ import { applyGroup1 as group1Sweets, applyGroup2 as group2Sweets, applyGroup3 a
 export type { PartMesh } from './parts/geometry.ts'
 
 const cream = '#f7e6d2'
-const crust = '#ad582d'
 const toast = '#883d22'
 
 const placeholderColors: Record<PartGroup, string> = {
