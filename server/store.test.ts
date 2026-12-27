@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import test from 'node:test'
+import { openHouse } from '../rules/index.ts'
+import { Store } from './store.ts'
+
+const day = 86_400_000
+
+test('admission cleans activity older than two days at most once a day', t => {
+  let now = 0
+  const store = new Store(':memory:', () => now)
+  t.after(() => store.db.close())
+  const visits = () => store.db.prepare('SELECT at FROM activity ORDER BY at').all().map(row => row.at)
+  store.admit('a', 'turn')
+  now = 1
+  store.admit('a', 'turn')
+  now += 2 * day
+  store.admit('a', 'turn')
+  assert.deepEqual(visits(), [1, now])
+  now++
+  store.admit('a', 'turn')
+  assert.deepEqual(visits(), [1, now - 1, now])
+  now += day - 1
+  store.admit('a', 'turn')
+  assert.deepEqual(visits(), [now - day, now - day + 1, now])
+})
+
+test('private houses expire after 60 days without an owner read or save', t => {
+  let now = 0
+  const store = new Store(':memory:', () => now)
+  t.after(() => store.db.close())
+  const state = openHouse().state()
+  const idle = store.create('guest', state)
+  const read = store.create('guest', state)
+  const edited = store.create('guest', state)
+  const entry = store.publish(state, 'Snow', 'Baker', idle.id + ':0')
+  store.db.exec("INSERT INTO calls VALUES('2026-12-26','test',42); INSERT INTO audio VALUES(15)")
+
+  now = day
+  assert.equal(store.house(idle.id, 'other'), undefined)
+  assert.deepEqual(store.house(read.id, 'guest'), read)
+  store.save(edited)
+  now += 60 * day
+  store.admit('a', 'house')
+  assert.equal(store.house(idle.id, 'guest'), undefined)
+  assert.deepEqual(store.house(read.id, 'guest'), read)
+  assert.deepEqual(store.house(edited.id, 'guest'), edited)
+  assert.deepEqual(store.village(entry.id), entry)
+  assert.equal(store.db.prepare('SELECT cost FROM calls').get()?.cost, 42)
+  assert.equal(store.db.prepare('SELECT seconds FROM audio').get()?.seconds, 15)
+})
+
+test('startup gives old houses the migration time only once and clears stale rows', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'bakery-'))
+  t.after(() => rmSync(dir, { recursive: true }))
+  const path = join(dir, 'bakery.sqlite')
+  const old = new DatabaseSync(path)
+  old.exec(`
+    CREATE TABLE houses(id TEXT PRIMARY KEY, guest TEXT, data TEXT);
+    INSERT INTO houses VALUES('old','guest','{"id":"old"}');
+    CREATE TABLE activity(address TEXT, kind TEXT, at INTEGER, day TEXT);
+    INSERT INTO activity VALUES('a','turn',0,'1970-01-01');
+  `)
+  old.close()
+
+  let now = 100 * day
+  const open = () => new Store(path, () => now)
+  const migrated = open()
+  assert.equal(migrated.db.prepare('SELECT touched FROM houses').get()?.touched, now)
+  assert.equal(migrated.db.prepare('SELECT count(*) n FROM activity').get()?.n, 0)
+  migrated.db.close()
+  now += 60 * day
+  const reopened = open()
+  assert.equal(reopened.db.prepare('SELECT touched FROM houses').get()?.touched, now - 60 * day)
+  reopened.db.close()
+  now++
+  const expired = open()
+  assert.equal(expired.house('old', 'guest'), undefined)
+  expired.db.close()
+})

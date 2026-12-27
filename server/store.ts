@@ -7,18 +7,20 @@ import type { VillageOne, VillagePage } from './wire.ts'
 
 const pacific = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Los_Angeles' })
 const dollar = 1_000_000_000
+const dayMs = 86_400_000
 export type Saved = { id: string; rev: number; state: State; history: Exchange[]; wish: number }
 const summary = 'id,name,by,at,pieces'
 
 export class Store {
   db: DatabaseSync
   now: () => number
+  private nextCleanup = -Infinity
   constructor(path: string, now = Date.now) {
     this.now = now
     this.db = new DatabaseSync(path)
     this.db.exec(`
       PRAGMA journal_mode=WAL;
-      CREATE TABLE IF NOT EXISTS houses(id TEXT PRIMARY KEY, guest TEXT, data TEXT);
+      CREATE TABLE IF NOT EXISTS houses(id TEXT PRIMARY KEY, guest TEXT, data TEXT, touched INTEGER);
       CREATE TABLE IF NOT EXISTS village(id TEXT UNIQUE, name TEXT, by TEXT, at TEXT, pieces INTEGER,
         state TEXT, ours INTEGER DEFAULT 0, hidden INTEGER DEFAULT 0);
       CREATE TABLE IF NOT EXISTS reports(id TEXT, address TEXT, PRIMARY KEY(id,address));
@@ -31,6 +33,19 @@ export class Store {
     if (!this.db.prepare("SELECT 1 FROM pragma_table_info('village') WHERE name='source'").get())
       this.db.exec('ALTER TABLE village ADD COLUMN source TEXT')
     this.db.exec('CREATE UNIQUE INDEX IF NOT EXISTS village_source ON village(source)')
+    if (!this.db.prepare("SELECT 1 FROM pragma_table_info('houses') WHERE name='touched'").get())
+      this.db.exec('ALTER TABLE houses ADD COLUMN touched INTEGER')
+    const start = this.now()
+    this.db.prepare('UPDATE houses SET touched=? WHERE touched IS NULL').run(start)
+    this.cleanup(start)
+  }
+
+  private cleanup(now: number) {
+    if (now < this.nextCleanup) return
+    this.db.prepare('DELETE FROM activity WHERE at < ?').run(now - 2 * dayMs)
+    // The village keeps its own snapshot, separate from the guest's private copy.
+    this.db.prepare('DELETE FROM houses WHERE touched < ?').run(now - 60 * dayMs)
+    this.nextCleanup = now + dayMs
   }
 
   day() { return pacific.format(this.now()) }
@@ -67,6 +82,7 @@ export class Store {
 
   admit(address: string, kind: 'turn' | 'house' | 'post' | 'report') {
     const now = this.now()
+    this.cleanup(now)
     const day = this.day()
     const { hour, today } = this.db.prepare(`SELECT count(*) FILTER (WHERE at>?) hour,
       count(*) FILTER (WHERE day=?) today FROM activity WHERE address=? AND kind=?`).get(now - 3600000, day, address, kind)!
@@ -79,17 +95,17 @@ export class Store {
 
   create(guest: string, state: State) {
     const house: Saved = { id: randomUUID(), rev: 0, state, history: [], wish: state.wishes.at(-1)?.wish ?? 0 }
-    this.db.prepare('INSERT INTO houses VALUES(?,?,?)').run(house.id, guest, JSON.stringify(house))
+    this.db.prepare('INSERT INTO houses(id,guest,data,touched) VALUES(?,?,?,?)').run(house.id, guest, JSON.stringify(house), this.now())
     return house
   }
 
   house(id: string, guest: string): Saved | undefined {
-    const row = this.db.prepare('SELECT data FROM houses WHERE id=? AND guest=?').get(id, guest)
+    const row = this.db.prepare('UPDATE houses SET touched=? WHERE id=? AND guest=? RETURNING data').get(this.now(), id, guest)
     return row && JSON.parse(String(row.data))
   }
 
   save(house: Saved) {
-    this.db.prepare('UPDATE houses SET data=? WHERE id=?').run(JSON.stringify(house), house.id)
+    this.db.prepare('UPDATE houses SET data=?, touched=? WHERE id=?').run(JSON.stringify(house), this.now(), house.id)
   }
 
   published(source: string) {
