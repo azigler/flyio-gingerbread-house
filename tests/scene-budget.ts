@@ -1,5 +1,6 @@
 // Start npx vite scene/demo --port 4802 --strictPort, then run
 // PLAYWRIGHT=<folder of playwright> node tests/scene-budget.ts under the browser slot.
+// Pass --shots to save both levels under .shots/.
 // SwiftShader counts real submissions, including shadows, without a graphics card.
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
@@ -71,6 +72,13 @@ try {
       assert(frame.triangles > 0 && frame.triangles <= 150_000)
     }
     assert(frames.landed.calls > frames.still.calls, 'landing includes a shadow pass')
+    if (process.argv.includes('--shots')) {
+      await page.evaluate(() => {
+        document.querySelector('footer')!.style.display = 'none'
+        document.querySelector('output')!.style.display = 'none'
+      })
+      await page.screenshot({ path: `.shots/${level}-390x664.png` })
+    }
     await page.close()
   }
 } finally {
