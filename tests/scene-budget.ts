@@ -31,6 +31,11 @@ const answers = house.apply([
 assert.deepEqual(answers.filter(a => a.status === 'refused' || a.refused?.length), [])
 const state = house.state()
 assert.equal(state.pieces.length, 250)
+const [painted] = house.apply([{ op: 'change', id: 'front-door', part: 'red door' }], 2)
+assert.equal(painted?.status, 'placed')
+const redState = house.state()
+assert.equal(redState.pieces.length, state.pieces.length)
+assert.equal(redState.pieces.find(piece => piece.id === 'front-door')?.part, 'red door')
 
 const from = process.env.PLAYWRIGHT
 if (!from) throw new Error('Set PLAYWRIGHT to the folder of playwright')
@@ -39,7 +44,11 @@ const browser = await chromium.launch({
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 })
 try {
-  for (const level of ['normal', 'weak']) {
+  const cases = [
+    ['arched', 'normal', state], ['arched', 'weak', state],
+    ['red', 'normal', redState], ['red', 'weak', redState],
+  ] as const
+  for (const [door, level, saved] of cases) {
     const page = await browser.newPage({ viewport: { width: 390, height: 664 }, isMobile: true, hasTouch: true })
     const errors: string[] = []
     page.on('pageerror', (e: Error) => errors.push(e.message))
@@ -62,8 +71,8 @@ try {
       const still = draw(1 / 30)
       scene.show('right')
       return { landed, still, turning: draw(.5) }
-    }, state)
-    console.log(level, frames)
+    }, saved)
+    console.log(door, level, frames)
     assert.deepEqual(errors, [])
     for (const frame of Object.values(frames) as { level: string; parts: number; calls: number; triangles: number }[]) {
       assert.equal(frame.level, level)
@@ -77,7 +86,8 @@ try {
         document.querySelector('footer')!.style.display = 'none'
         document.querySelector('output')!.style.display = 'none'
       })
-      await page.screenshot({ path: `.shots/${level}-390x664.png` })
+      const prefix = door === 'red' ? 'red-' : ''
+      await page.screenshot({ path: `.shots/${prefix}${level}-390x664.png` })
     }
     await page.close()
   }

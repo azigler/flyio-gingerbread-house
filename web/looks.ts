@@ -28,6 +28,7 @@ const LOOKS: Record<string, Look> = {
   'round window': { kind: 'round', colour: GLOW, trim: ICING },
   'shuttered window': { kind: 'pane', colour: GLOW, trim: '#5d7f6d' },
   'arched door': { kind: 'door', colour: '#5d7f6d', trim: ICING },
+  'red door': { kind: 'door', colour: '#b32a24', trim: ICING },
   'barn door': { kind: 'pane', colour: '#6b2d1d', trim: ICING },
   'fairy lights': { kind: 'ball', colour: '#ffe9a8' },
   'sugar lantern': { kind: 'ball', colour: GLOW },

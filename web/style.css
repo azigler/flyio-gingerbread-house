@@ -196,7 +196,7 @@ h1, h2, h3 { font-family: var(--title); font-weight: 400; line-height: 1.08; tex
 .shelf ul { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; }
 .part { width: 100%; height: 100%; padding: 4px 0 6px; display: flex; flex-direction: column; align-items: center; font-size: 1rem; line-height: 1.08; border-radius: 6px; }
 .part:hover, .part[aria-pressed='true'] { background: rgb(163 35 31 / .09); }
-.plate { width: 72px; height: 60px; background: url(./plates.svg) 0 0 / 576px 360px no-repeat; }
+.plate { width: 72px; height: 60px; background: url(./plates.svg) 0 0 / 576px auto no-repeat; }
 .ideas h3 { color: var(--green); font-size: 1.1875rem; }
 .ideas ul { list-style: none; padding: 0; }
 .ideas li + li { border-top: 1px solid #c5b288; }

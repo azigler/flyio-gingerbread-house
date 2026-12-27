@@ -1,4 +1,4 @@
-// Draws web/plates.svg: the 48 parts as small plates for Santa's Pantry Book, 8 in a row, each 96 by 80.
+// Draws web/plates.svg: small plates for Santa's Pantry Book, 8 in a row, each 96 by 80.
 // Run it again after a change: node web/draw-plates.ts
 import { writeFileSync } from 'node:fs'
 import { PARTS } from './pantry.ts'
@@ -23,6 +23,9 @@ const pores = (x: number, y: number, w: number, h: number) =>
 const slab = (d: string, fill = 'url(#bake)') => `<g transform="translate(4 -2.500)">${p(d, EDGE, `stroke="${EDGE}" stroke-width="3" stroke-linejoin="round"`)}</g>${p(d, fill, 'stroke="#6b3c20" stroke-width="2" stroke-linejoin="round"')}`
 const tile = 'M20 16h52v54H20Z'
 const wall = shadow(32) + slab(tile) + pores(24, 20, 44, 46)
+const door = (panel: string, boards: string, seams: string, wreath = '') =>
+  wall + p('M33 69V42a13 13 0 0 1 26 0v27Z', panel) + l(boards, seams, 1.4)
+  + ice('M33 69V42a13 13 0 0 1 26 0v27', 4) + c(54, 53, 1.9, '#e3bd6c') + wreath
 const slope = 'M26 20h50l-8 46H16Z'
 const roof = (inside: string, fill: string) => shadow(34, 70, 50) + slab(slope, fill) + `<g clip-path="url(#slope)">${inside}</g>`
 const rows = (n: number, one: (x: number, y: number, i: number, k: number) => string) => {
@@ -61,7 +64,8 @@ const DRAW: Record<string, () => string> = {
   'sugar window': () => wall + pane('M33 28h26v28H33Z', 'M46 28v28M33 42h26') + ice('M30 58h32M36 59v3M46 59v5M56 59v3', 3.6),
   'round window': () => wall + pane('M46 28a14.500 14.500 0 1 1-.1 0Z', 'M46 28v29M31.500 42.500h29'),
   'shuttered window': () => wall + r(23, 28, 9, 28, GREEN, 1.5) + r(60, 28, 9, 28, GREEN, 1.5) + l('M25.500 34h4M25.500 40h4M25.500 46h4M62.500 34h4M62.500 40h4M62.500 46h4', '#40594c', 1.6) + pane('M35 28h22v28H35Z', 'M46 28v28M35 42h22'),
-  'arched door': () => wall + p('M33 69V42a13 13 0 0 1 26 0v27Z', GREEN) + l('M41.500 32v37M50.500 32v37', '#40594c', 1.4) + ice('M33 69V42a13 13 0 0 1 26 0v27', 4) + c(54, 53, 1.9, '#e3bd6c'),
+  'arched door': () => door(GREEN, 'M41.500 32v37M50.500 32v37', '#40594c'),
+  'red door': () => door('#b32a24', 'M39.500 32v37M46 31v38M52.500 32v37', '#7c1a1b', ice('M46 36a4.500 4.500 0 1 1 0 9a4.500 4.500 0 1 1 0-9', 2.4)),
   'barn door': () => shadow(30) + slab('M22 14h50v56H22Z', '#7a3220') + ice('M26 18h42v48H26ZM26 18l42 48M68 18 26 66', 3.2),
   'fairy lights': () => wall + l('M18 24q14 16 28 4t28 4', '#2f4a3c', 1.6) + [[22, 28], [29, 32], [37, 32], [45, 29], [53, 27], [61, 30], [68, 32]].map(([x = 0, y = 0]) => c(x, y + 2, 6, 'rgba(255,205,110,.35)') + c(x, y + 2, 2.6, '#fff0bd')).join(''),
   'sugar lantern': () => shadow(18) + l('M48 8a5 5 0 1 1-.1 0', '#3f2318', 2.4) + p('M32 28 48 16l16 12Z', '#3f2318') + r(35, 28, 26, 34, 'url(#glow)') + l('M36 28v34M44 28v34M52 28v34M60 28v34', '#3f2318', 2.4) + r(31, 61, 34, 7, '#3f2318', 2),
@@ -105,4 +109,5 @@ const cells = PARTS.map((name, i) => {
 })
 const defs = `<defs><linearGradient id="bake" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#a56a41"/><stop offset=".6" stop-color="${BAKED}"/><stop offset="1" stop-color="#70401f"/></linearGradient><linearGradient id="tube"><stop offset="0" stop-color="#a56a41"/><stop offset=".5" stop-color="${BAKED}"/><stop offset="1" stop-color="#5a3018"/></linearGradient><radialGradient id="glow"><stop offset="0" stop-color="#fff0b8"/><stop offset="1" stop-color="#ffb23e"/></radialGradient><radialGradient id="hearth" cy=".95"><stop offset="0" stop-color="#fff0a8"/><stop offset=".5" stop-color="#ff9a2e"/><stop offset="1" stop-color="#8a2a0c"/></radialGradient><clipPath id="slope"><path d="${slope}"/></clipPath></defs>`
 const rounded = (svg: string) => svg.replace(/\d+\.\d{3,}/g, (n) => String(Math.round(Number(n) * 10) / 10))
-writeFileSync(new URL('./plates.svg', import.meta.url), rounded(`<svg xmlns="http://www.w3.org/2000/svg" width="${W * 8}" height="${H * 6}" viewBox="0 0 ${W * 8} ${H * 6}">${defs}${cells.join('')}</svg>\n`))
+const height = H * Math.ceil(cells.length / 8)
+writeFileSync(new URL('./plates.svg', import.meta.url), rounded(`<svg xmlns="http://www.w3.org/2000/svg" width="${W * 8}" height="${height}" viewBox="0 0 ${W * 8} ${height}">${defs}${cells.join('')}</svg>\n`))
