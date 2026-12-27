@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { redIcing } from '../icing.ts'
 import { blob, merged, type PartTools, pigmented, piping } from './geometry.ts'
 
 const ivory = '#f9e9d4'
@@ -292,14 +293,6 @@ function loops() {
     points.push([0.92 * t - 0.46 + 0.080 * Math.sin(phase), 0.48 - 0.36 * Math.cos(phase), 0.062 * Math.sin(phase)])
   }
   return pigmented(piping(points, 0.041, 0, 3.15, 24, 5), '#ffe4bc', 0.08)
-}
-
-function redIcing() {
-  return pigmented(piping([
-    [-0.45, 0.25, 0.025], [-0.37, 0.65, 0.052], [-0.25, 0.60, 0.029],
-    [-0.13, 0.26, 0.015], [0.00, 0.24, 0.044], [0.12, 0.65, 0.047],
-    [0.24, 0.67, 0.053], [0.38, 0.33, 0.018], [0.45, 0.24, 0.09],
-  ], 0.056, 0, 5.2, 13, 5), (_x, y) => y < 0.30 ? '#ad273d' : '#d94b55', 0.09)
 }
 
 export function applyGroup3({ register, candy, icing }: PartTools) {

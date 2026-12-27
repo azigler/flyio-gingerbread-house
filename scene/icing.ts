@@ -2,8 +2,84 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { getPart, type Part } from '../rules/parts.ts'
 import type { Piece } from '../rules/types.ts'
+import { towerProfile, towerSides } from './parts/structures.ts'
 
 type Point = [number, number, number]
+
+export function isTowerIcing(piece: Piece, pieces: ReadonlyMap<string, Piece>) {
+  return piece.part === 'red icing' && piece.face !== 'top' && pieces.get(piece.on)?.part === 'round tower'
+}
+
+// Follow the actual biscuit, including the sloping collar and the flats between lathe vertices.
+function towerRadius(height: number, angle: number) {
+  const upper = towerProfile.findIndex(([, y]) => height <= y)
+  const [r, y] = towerProfile[upper < 0 ? towerProfile.length - 1 : upper]!
+  const [lowerR, lowerY] = towerProfile[upper - 1] ?? [r, y]
+  const radius = upper > 0 ? THREE.MathUtils.lerp(lowerR, r, (height - lowerY) / (y - lowerY)) : r
+  const step = Math.PI * 2 / towerSides
+  const fromMiddle = angle - step * (Math.floor(angle / step) + .5)
+  return radius * Math.cos(step / 2) / Math.cos(fromMiddle)
+}
+
+/** The back of a strip sits at z = -.5. Adjacent tangent backs meet at their
+ * corners, so project those full-width backs radially before adding thickness.
+ * Projecting the raised fronts instead would leave a gap at every join. */
+export function redIcing(seat?: 'top' | { piece: Piece; tower: Piece }) {
+  const arc = seat === 'top' ? undefined : seat
+  const positions: number[] = []
+  const colors: number[] = []
+  const uv: number[] = []
+  const indices: number[] = []
+  const point = new THREE.Vector3()
+  const toBoard = new THREE.Matrix4()
+  const toTower = new THREE.Matrix4()
+  if (arc) {
+    const { piece, tower } = arc
+    toBoard.compose(new THREE.Vector3(...tower.pos), new THREE.Quaternion(...tower.quat), new THREE.Vector3(1, 1, 1))
+    toTower.compose(new THREE.Vector3(...piece.pos), new THREE.Quaternion(...piece.quat), new THREE.Vector3(...piece.size))
+      .premultiply(toBoard.clone().invert())
+  }
+  // Only the exposed half of each bead needs faces. Share the material and draw call.
+  const steps = 12
+  for (const [height, radius, pigment] of [[.34, .23, '#dc2636'], [.727, .135, '#fffdf7']] as const) {
+    const start = positions.length / 3
+    const color = new THREE.Color(pigment)
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps
+      const mid = height + .085 * Math.cos(4 * Math.PI * t)
+      for (let side = 0; side <= 3; side++) {
+        const phase = side * Math.PI / 3
+        const lift = radius * 1.25 * Math.sin(phase) - .025
+        point.set(t - .5, mid - radius * Math.cos(phase), -.5)
+        if (arc) {
+          const { piece, tower } = arc
+          point.applyMatrix4(toTower)
+          const angle = Math.atan2(point.x, point.z)
+          const r = tower.size[0] * towerRadius(point.y / tower.size[1], angle) + lift * piece.size[2]
+          point.set(r * Math.sin(angle), point.y, r * Math.cos(angle)).applyMatrix4(toBoard)
+        } else point.z += lift
+        positions.push(point.x, point.y, point.z)
+        colors.push(color.r, color.g, color.b)
+        uv.push(t, side / 3)
+        if (i && side) {
+          const v = positions.length / 3 - 1
+          indices.push(v - 5, v - 1, v, v - 5, v, v - 4)
+        }
+      }
+    }
+    const end = start + steps * 4
+    indices.push(start, start + 1, start + 2, start, start + 2, start + 3,
+      end, end + 2, end + 1, end, end + 3, end + 2)
+  }
+  const geometry = new THREE.BufferGeometry().setIndex(indices)
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+  geometry.computeVertexNormals()
+  // On a roof +y is the surface normal and the origin is on the tiles.
+  if (seat === 'top') geometry.rotateX(-Math.PI / 2).translate(0, .5, .5)
+  return geometry
+}
 
 function piped(points: Point[], radius: number, rings: number, seed: number, closed = false) {
   const sides = 8
@@ -190,7 +266,7 @@ export function createPiping(
     refresh(pieces: ReadonlyMap<string, Piece>) {
       const nextStructure = [...pieces.values()].filter(piece => {
         const kind = getPart(piece.part)?.kind
-        return kind === 'roof' || kind === 'wall' || kind === 'gable'
+        return kind === 'roof' || kind === 'wall' || kind === 'gable' || kind === 'tower' || isTowerIcing(piece, pieces)
       })
       if (nextStructure.length === structure.length && nextStructure.every((piece, i) => piece === structure[i])) return
       structure = nextStructure
@@ -213,6 +289,9 @@ export function createPiping(
       const compactRings = roofs.length > 6 || ends.length > 32
         ? THREE.MathUtils.clamp(Math.floor(9000 / (16 * rails)), 3, 10) : undefined
       const pipes = wallCorners(ends, compactRings ?? 14)
+      for (const piece of structure) {
+        if (isTowerIcing(piece, pieces)) pipes.push(redIcing({ piece, tower: pieces.get(piece.on)! }))
+      }
       for (const piece of roofs) {
         const body = roofBody(piece.part)
         if (!body) continue

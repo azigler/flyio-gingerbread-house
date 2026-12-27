@@ -3,7 +3,8 @@ import { test } from 'node:test'
 import * as THREE from 'three'
 import { openHouse } from '../rules/index.ts'
 import type { Piece } from '../rules/types.ts'
-import { createPiping } from './icing.ts'
+import { createPiping, isTowerIcing, redIcing } from './icing.ts'
+import { triangleCount } from './parts/batches.ts'
 
 function part(id: string, name: string, pos: Piece['pos'], size: Piece['size'], turn = 0): Piece {
   return {
@@ -11,6 +12,86 @@ function part(id: string, name: string, pos: Piece['pos'], size: Piece['size'], 
     quat: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn).toArray(),
   }
 }
+
+test('both strands close on a rotated tower and follow the biscuit all the way to each joint', () => {
+  const board = new THREE.Group()
+  const material = new THREE.MeshBasicMaterial()
+  const piping = createPiping(board, material, () => undefined)
+  const mesh = board.children[0] as THREE.Mesh<THREE.BufferGeometry>
+  try {
+    for (const diameter of [4, 10, 16]) {
+      const h = openHouse()
+      h.apply([
+        { op: 'add', id: 'tower', part: 'round tower', on: 'board', at: [2, 4], turn: 7, size: [diameter, 22, diameter] },
+        { op: 'row', id: 'band', part: 'red icing', on: 'tower', face: 'front',
+          along: [[-diameter / 2, 8], [diameter / 2, 8]], count: 3 },
+      ], 1)
+      const pieces = new Map(h.state().pieces.map(piece => [piece.id, piece]))
+      const strips = [...pieces.values()].filter(piece => isTowerIcing(piece, pieces))
+      assert(strips.length >= 3)
+      piping.refresh(pieces)
+      assert(mesh.visible)
+      const { geometry } = mesh
+      assert(triangleCount(geometry) <= 168 * strips.length)
+      const positions = geometry.getAttribute('position')
+      const uv = geometry.getAttribute('uv')
+      const starts: THREE.Vector3[] = []
+      const ends: THREE.Vector3[] = []
+      for (let i = 0; i < positions.count; i++) {
+        const vertex = new THREE.Vector3().fromBufferAttribute(positions, i)
+        const r = Math.hypot(vertex.x - 2, vertex.z + 4)
+        assert(r > diameter * .41 - .03 && r < diameter * .43 + .24, 'no projecting hooks')
+        if (uv.getX(i) === 0) starts.push(vertex)
+        if (uv.getX(i) === 1) ends.push(vertex)
+      }
+      assert(ends.length >= 4 * strips.length)
+      for (const end of ends) assert(starts.some(start => end.distanceTo(start) < .00001), 'matching ends')
+
+      // Look from outside to catch breaks, inverted faces and missing colors.
+      const colors = geometry.getAttribute('color')
+      for (let i = 0; i < 180; i++) {
+        const angle = (i + .25) * Math.PI / 90
+        const outward = new THREE.Vector3(Math.sin(angle), 0, Math.cos(angle))
+        for (const [height, white] of [[.34, false], [.727, true]] as const) {
+          const eye = new THREE.Vector3(2, 8 + height * strips[0]!.size[1], -4).addScaledVector(outward, diameter)
+          const [hit] = new THREE.Raycaster(eye, outward.clone().negate()).intersectObject(mesh)
+          assert(hit?.face, 'visible from all directions')
+          assert.equal(colors.getY(hit.face.a) > .5, white)
+        }
+      }
+      pieces.delete(strips[0]!.id)
+      piping.refresh(pieces)
+      assert.equal(triangleCount(mesh.geometry), triangleCount(geometry) * (strips.length - 1) / strips.length)
+    }
+  } finally {
+    piping.dispose()
+    material.dispose()
+  }
+})
+
+test('both colors run the full length against a wall or a roof', () => {
+  for (const face of [undefined, 'top'] as const) {
+    const geometry = redIcing(face)
+    const points = geometry.getAttribute('position')
+    const colors = geometry.getAttribute('color')
+    assert(triangleCount(geometry) <= 168)
+    for (const white of [true, false]) {
+      const bounds = new THREE.Box3()
+      for (let i = 0; i < points.count; i++) {
+        if ((colors.getY(i) > .5) !== white) continue
+        bounds.expandByPoint(new THREE.Vector3().fromBufferAttribute(points, i))
+      }
+      assert.equal(bounds.min.x, -.5)
+      assert.equal(bounds.max.x, .5)
+      const normal = face ? 'y' : 'z'
+      const surface = face ? 0 : -.5
+      assert(bounds.min[normal] <= surface)
+      assert(bounds.max[normal] > surface + (white ? .1 : .2))
+      assert(bounds.max[normal] < surface + (white ? .15 : .25))
+    }
+    geometry.dispose()
+  }
+})
 
 test('a wall corner has one continuous bead with its feet in the snow and both walls in contact', () => {
   const board = new THREE.Group()

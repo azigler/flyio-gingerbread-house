@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { getPart } from '../rules/parts.ts'
-import { icingGeometry } from './icing.ts'
+import { icingGeometry, redIcing } from './icing.ts'
 import { longDrips } from './parts/sweets.ts'
 import type { createParts, PartMesh } from './parts.ts'
 import { randomStream } from './room.ts'
@@ -152,7 +152,8 @@ export function finishPastry(base: ReturnType<typeof createParts>) {
     emissive: '#fef0db', emissiveIntensity: .105,
   })
   const dripOnRoof = [{ geometry: longDrips(true), material: whiteIcing }]
-  const geometry = new Set<THREE.BufferGeometry>(dripOnRoof.map(mesh => mesh.geometry))
+  const redOnTop = [{ geometry: redIcing('top'), material: whiteIcing }]
+  const geometry = new Set<THREE.BufferGeometry>([...dripOnRoof, ...redOnTop].map(mesh => mesh.geometry))
   const materials = new Set<THREE.Material>([whiteIcing])
   const textures = new Set<THREE.Texture>()
   const iced = new Map<string, readonly PartMesh[]>()
@@ -202,6 +203,7 @@ export function finishPastry(base: ReturnType<typeof createParts>) {
     royalIcing: whiteIcing,
     update: base.update,
     dripOnRoof,
+    redOnTop,
     prototype(name: string, pipe = true) {
       const canonical = getPart(name)?.name ?? name
       return (pipe ? iced.get(canonical) : undefined) ?? uniced.get(canonical) ?? base.prototype(name)

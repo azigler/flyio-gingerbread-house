@@ -109,13 +109,16 @@ export function applyGroup1({ register, icing, candy, pane }: PartTools) {
   register('chocolate squares', { geometry: merged(chocolate), material: candy })
 }
 
+export const towerSides = 12
+export const towerProfile = [
+  [.475, 0], [.499, .025], [.472, .051],
+  [.441, .065], [.427, .36], [.435, .66], [.444, .905],
+  [.489, .925], [.497, .965], [.474, .994],
+] as const
+
 function ringTower() {
-  const profile = [
-    [0, 0], [.475, 0], [.499, .025], [.472, .051],
-    [.441, .065], [.427, .36], [.435, .66], [.444, .905],
-    [.489, .925], [.497, .965], [.474, .994], [0, .994],
-  ]
-  return pigmented(new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 12),
+  const profile = [[0, 0], ...towerProfile, [0, .994]]
+  return pigmented(new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), towerSides),
     (x, y, z, u) => {
       if (y < .051 || y > .92) return y > .95 ? '#b57543' : '#8d4d30'
       const toasted = Math.sin(u * 57) + Math.cos(y * 28 + x * 7 - z * 9)
