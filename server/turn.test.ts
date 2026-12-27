@@ -371,3 +371,16 @@ test('the shortfall is strict and a whole house can absorb a couple of fitted pi
   const end = events.at(-1)
   assert.ok(end?.t === 'done' && end.pieces === 18 && end.line === undefined)
 })
+
+test('a roomy wall leaves the window at its own limit and a long strip keeps its full width', () => {
+  const house = openHouse()
+  const [, window, strip] = house.apply([
+    { op: 'add', id: 'wall', part: 'plain wall', on: 'board', size: [18, 16, 1] },
+    { op: 'add', id: 'win', part: 'round window', on: 'wall', at: [0, 2], size: [8, 8, 1] },
+    { op: 'add', id: 'trim', part: 'red icing', on: 'board', at: [0, -12], size: [16, 1, 1] },
+  ], 1)
+  assert.ok(window?.status === 'placed')
+  assert.deepEqual(window.pieces[0]?.size, [6, 6, 1])
+  assert.deepEqual(window.note, { part: 'round window', why: 'limit' })
+  assert.ok(strip?.status === 'placed' && strip.pieces.length === 2 && !strip.note)
+})

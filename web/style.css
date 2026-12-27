@@ -409,7 +409,6 @@ dialog .wrong { margin-top: 12px; color: var(--red-edge); }
   .pages { display: grid; grid-template-columns: 520fr 620fr 226px; column-gap: 30px; padding: 6px 24px 14px; background: linear-gradient(90deg, transparent 0 calc(42% - 60px), rgb(90 58 28 / .32) 42%, transparent calc(42% + 60px)) , url(./paper.svg), var(--paper); background-attachment: local; }
   .shelf h3 { margin: 6px 0 0; }
   .part { padding: 0 0 3px; line-height: 1.02; }
-  .plate { margin: -3px 0; }
   .left, .right, .ideas { grid-row: 1; }
   .left { grid-column: 1; }
   .right { grid-column: 2; }

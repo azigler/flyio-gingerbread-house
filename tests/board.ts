@@ -119,8 +119,9 @@ try {
         const box = button.getBoundingClientRect()
         const label = document.createRange()
         label.selectNodeContents(button.lastChild!)
-        return [...label.getClientRects(), button.querySelector('.plate')!.getBoundingClientRect()]
-          .some(rect => rect.left < box.left - .5 || rect.right > box.right + .5)
+        const plate = button.querySelector('.plate')!.getBoundingClientRect()
+        return [plate, ...label.getClientRects()].some(rect => rect.left < box.left - .5 || rect.right > box.right + .5
+          || rect.top < box.top - .5 || rect.bottom > box.bottom + .5)
       })
       return { count: parts.length, outside: outside.map(button => button.textContent),
         overflow: pages.scrollWidth - pages.clientWidth }
