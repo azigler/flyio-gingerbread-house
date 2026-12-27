@@ -502,3 +502,22 @@ test('the cupboard brings back the right name across reloads, including an older
   await again.back()
   assert.equal(again.name, 'Snow Lodge')
 })
+
+test('a hand turn while trees land wins until an explicit show', async () => {
+  const { session, t } = page(createFake({ pace: 1 }))
+  await session.say('a cottage')
+  t.log.length = 0
+  const play = t.kitchen.play
+  t.kitchen.play = answer => {
+    play(answer)
+    if (answer.status === 'placed' && answer.pieces[0]?.id === 'trees.1') session.sees = 'left'
+  }
+  await session.say('trees')
+  assert.equal(session.sees, 'left')
+  assert.deepEqual(t.log, ['play add', 'play add', 'play add'])
+  const showing = session.say('show the back')
+  session.sees = 'right'
+  await showing
+  assert.equal(session.sees, 'back')
+  assert.equal(t.log.at(-1), 'show {"id":"back"}')
+})

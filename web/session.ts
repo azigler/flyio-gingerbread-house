@@ -84,17 +84,23 @@ export async function* lines(body: ReadableStream<Uint8Array>): AsyncGenerator<S
   }
 }
 
+interface Turn {
+  stopper: AbortController
+  sent: boolean
+  turned?: boolean
+}
+
 export class Session {
   id: string | null
   rev = -1
-  sees: Side = 'front'
+  private view: Side = 'front'
   open = true
   readonly pieces = new Map<string, Piece>()
   private readonly guest: string
   private readonly tools: Tools
   private readonly now: () => number
   private queue: Promise<void> = Promise.resolve()
-  private readonly turns: { stopper: AbortController; sent: boolean }[] = []
+  private readonly turns: Turn[] = []
   private last = -Infinity
   private making: Promise<void> | null = null
   private board = 0
@@ -128,6 +134,17 @@ export class Session {
 
   set name(value: string) {
     if (this.id) this.tools.store.setItem(`ginger.name.${this.id}`, value)
+  }
+
+  get sees(): Side {
+    return this.view
+  }
+
+  // The kitchen reports hand turns here, even if the visitor turns all the way back.
+  set sees(side: Side) {
+    this.view = side
+    const current = this.turns[0]
+    if (current) current.turned = true
   }
 
   get busy(): boolean {
@@ -185,7 +202,7 @@ export class Session {
     this.rev = reply.rev
     this.pieces.clear()
     for (const piece of reply.state.pieces) this.pieces.set(piece.id, piece)
-    this.sees = reply.state.sees
+    if (!this.turns[0]?.turned) this.view = reply.state.sees
     this.tools.store.setItem(KEYS.house, reply.id)
     this.tools.kitchen.load(this.state())
     this.tools.leaf.count(this.pieces.size)
@@ -273,7 +290,7 @@ export class Session {
     return this.queue
   }
 
-  private async turn(what: Blob | string, note: Note, turn: { stopper: AbortController; sent: boolean }): Promise<void> {
+  private async turn(what: Blob | string, note: Note, turn: Turn): Promise<void> {
     const { stopper } = turn
     if (stopper.signal.aborted) return
     this.read++ // An earlier wake cannot declare this turn’s house missing.
@@ -347,10 +364,11 @@ export class Session {
   private finishView(before: Map<string, Piece>, show?: string): void {
     const target = show && this.pieces.get(show)
     if (target) {
-      this.sees = target.side
+      this.view = target.side
       this.tools.kitchen.show({ id: target.id })
       return
     }
+    if (this.turns[0]?.turned) return
     const counts: Record<Side, number> = { front: 0, left: 0, right: 0, back: 0 }
     for (const [id, piece] of this.pieces) {
       const prior = before.get(id)
@@ -362,7 +380,7 @@ export class Session {
     let best = this.sees
     for (const side of Object.keys(counts) as Side[]) if (counts[side] > counts[best]) best = side
     if (!counts[best]) return
-    this.sees = this.pieces.size ? best : 'front'
+    this.view = this.pieces.size ? best : 'front'
     this.tools.kitchen.show(this.sees)
   }
 
