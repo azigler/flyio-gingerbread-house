@@ -210,7 +210,11 @@ export class Session {
 
   private make(): Promise<void> {
     this.making ??= this.create()
-      .then((reply) => this.changeBoard(reply, false, false))
+      .then((reply) => {
+        // The visitor may already have turned the empty board before speaking.
+        if (!this.id) reply.state.sees = this.sees
+        this.changeBoard(reply, false, false)
+      })
       .finally(() => {
         this.making = null
       })

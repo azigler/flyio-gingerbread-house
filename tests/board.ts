@@ -65,9 +65,10 @@ try {
     })
     await page.fill('#words', 'A few sweets and a mouse')
     await page.click('#write button')
-    await page.waitForFunction((a: number) => Math.abs(window.scene!.view.angle - a) < .0001, frontAngle)
+    await page.waitForFunction((a: number) => window.scene!.partsDrawn === 5 && !window.scene!.partsInAir
+      && Math.abs(window.scene!.view.angle - a) < .0001, frontAngle)
     const angles: number[] = await page.evaluate(() => (window as any).angles)
-    assert.ok(angles.length && angles.every(a => Math.abs(a - side) < .0001))
+    assert.ok(angles.length && angles.every(a => Math.abs(a - side) < .0001), JSON.stringify(angles))
     assert.equal(await page.textContent('#notes li:last-child'), speech)
     const notes = page.locator('#notes')
     const edges = () => notes.evaluate((el: HTMLElement) => {
