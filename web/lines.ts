@@ -103,9 +103,9 @@ export const SANTA = {
 
   // setting it out
   setOut: 'Set it out in the village', // approved
-  setOutUnder: 'It’ll stand in the snow with all the others, where anybody can come by and see it.',
+  setOutUnder: 'It’ll stand in the snow with all the others, where anybody can come by and see it. I’ll read both names over before I put them on the tag.',
   houseName: 'What’s the house called?',
-  builderName: 'And who should I say built it?',
+  builderName: 'And who should I say built it? A nickname is just fine.',
   setOutNo: 'Not just yet',
   setOutBusy: 'I’m putting my coat on',
   setOutDone: (name: string) => `I’ve set ${name} out in the snow and lit the lamp beside it. It looks right at home there.`,
