@@ -1,0 +1,22 @@
+# Credits
+
+The [font notices](../web/public/licences/) name the copyright holders.
+The project artwork uses the [MIT licence](../LICENSE). Its source paths are relative to this repository.
+Git credits Andrew Zigler and co-author Claude Opus 5.6 for the page artwork (`de0b101`) and README pictures (`57d2aea`).
+
+| File | What it is | Credit | Licence | Source |
+| --- | --- | --- | --- | --- |
+| `web/fonts/caprasimo.woff2` | Caprasimo Regular | The Caprasimo Project Authors | SIL OFL 1.1 | https://github.com/docrepair-fonts/caprasimo-fonts |
+| `web/fonts/goudy.woff2` | Sorts Mill Goudy Regular | Barry Schwartz | SIL OFL 1.1 | to check |
+| `web/fonts/goudy-italic.woff2` | Sorts Mill Goudy Italic | Barry Schwartz | SIL OFL 1.1 | to check |
+| `web/fonts/kalam.woff2` | Kalam | Indian Type Foundry | SIL OFL 1.1 | to check |
+| `web/icon.svg` | House icon | Project | MIT | [House drawing](../web/icon.svg) |
+| `web/paper.svg` | Paper grain | Project | MIT | [Paper texture](../web/paper.svg) |
+| `web/stains.svg` | Cookbook stains | Project | MIT | [Stain drawing](../web/stains.svg) |
+| `web/plates.svg` | Pantry book illustrations | Project | MIT | [Drawing script](../web/draw-plates.ts) |
+| `index.html` | Microphone SVG | Project | MIT | [Talk button](../index.html#L35) |
+| `web/dom.ts` | Gumdrop SVG | Project | MIT | [Gumdrop drawing](../web/dom.ts#L22) |
+| `web/leaf.ts` | Handwriting SVG | Project | MIT | [Scribble](../web/leaf.ts#L97) |
+| `web/tour.ts` | Tour arrow SVG | Project | MIT | [Arrow drawing](../web/tour.ts#L23) |
+| `docs/kitchen.jpg` | Gingerbread castle in the kitchen | Project | MIT | [Kitchen picture](kitchen.jpg) |
+| `docs/village.jpg` | Houses in the snow | Project | MIT | [Village picture](village.jpg) |
