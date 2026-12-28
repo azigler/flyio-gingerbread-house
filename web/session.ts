@@ -300,16 +300,22 @@ export class Session {
     return this.queue
   }
 
+  private watch(controller: AbortController) {
+    const patience = this.tools.patience ?? 45_000
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const stop = () => clearTimeout(timer)
+    function reset() {
+      stop()
+      timer = setTimeout(() => controller.abort('silence'), patience)
+    }
+    return { reset, stop }
+  }
+
   private async turn(what: Blob | string, note: Note, turn: Turn): Promise<void> {
     const { stopper } = turn
     if (stopper.signal.aborted) return
     this.read++ // An earlier wake cannot declare this turn’s house missing.
-    const patience = this.tools.patience ?? 45_000
-    let watch: ReturnType<typeof setTimeout> | undefined
-    const alive = () => {
-      clearTimeout(watch)
-      watch = setTimeout(() => stopper.abort('silence'), patience)
-    }
+    const watch = this.watch(stopper)
     let ended = false
     let started = false
     try {
@@ -320,7 +326,7 @@ export class Session {
         if (stopper.signal.aborted) return
       }
       turn.sent = true
-      alive()
+      watch.reset()
       const typed = typeof what === 'string'
       const res = await this.ask(`/api/houses/${encodeURIComponent(this.id ?? '')}/say`, {
         method: 'POST',
@@ -331,13 +337,13 @@ export class Session {
       })
       if (!res.body) throw new Error('no body')
       for await (const line of lines(res.body)) {
-        alive()
+        watch.reset()
         if (line.t === 'heard' || line.t === 'part') started = true
         this.last = this.now()
         await this.line(line, note, turn)
         if (line.t === 'done') {
           ended = true
-          clearTimeout(watch)
+          watch.stop()
           if (line.look && line.rev === this.rev) await this.look(turn, note)
           break
         }
@@ -357,7 +363,7 @@ export class Session {
         return
       }
     } finally {
-      clearTimeout(watch)
+      watch.stop()
     }
     if (!ended) {
       // The stream broke. What the server has kept is the truth, and it goes on the table whole.
@@ -380,14 +386,14 @@ export class Session {
     turn.looking = true
     const rev = this.rev
     const stopped = new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }))
-    let timeout: ReturnType<typeof setTimeout> | undefined
+    const watch = this.watch(turn.look)
     try {
       await Promise.race([kitchen.settled(), stopped])
       if (signal.aborted || hidden?.()) return
       const picture = await Promise.race([kitchen.picture(), stopped])
       if (!picture || picture.length > 400_000 || signal.aborted || hidden?.() || rev !== this.rev) return
       turn.posted = true
-      timeout = setTimeout(() => turn.look.abort(), this.tools.patience ?? 45_000)
+      watch.reset()
       const reply = await this.ask(`/api/houses/${encodeURIComponent(this.id)}/look`, {
         method: 'POST', signal, body: JSON.stringify({ rev, picture }),
       })
@@ -395,6 +401,7 @@ export class Session {
       let paragraph = true
       for await (const line of lines(reply.body)) {
         if (signal.aborted) return
+        watch.reset()
         await this.line(line, note, turn, paragraph)
         if (line.t === 'say' && line.text) paragraph = false
         if (line.t === 'done') return
@@ -404,7 +411,8 @@ export class Session {
       // A picture is optional. Only an interrupted repair could have changed the board.
       if (turn.posted && !signal.aborted && !(error instanceof Sorry)) await this.fetchHouse().catch(() => {})
     } finally {
-      clearTimeout(timeout)
+      watch.stop()
+      if (signal.reason === 'silence') await this.fetchHouse().catch(() => {})
     }
   }
 

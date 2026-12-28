@@ -43,3 +43,34 @@ test('undo then add leaves the prior wish on both boards after another undo', as
   assert.deepEqual(session.state().board.lines.map(l => l.id), ['tree'])
   assert.deepEqual(server(), session.state())
 })
+
+for (const silent of [false, true]) test(silent ? 'a silent look reloads repairs' : 'a long active look stays open', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const ready = Promise.withResolvers<AbortSignal>()
+  let stream: ReadableStreamDefaultController<Uint8Array>
+  const send = (line: object) => stream.enqueue(new TextEncoder().encode(JSON.stringify(line) + '\n'))
+  const done = { t: 'done', rev: 0, pieces: 0, refused: 0, open: true, look: true }
+  const { session } = page(async (path, init) => {
+    if (path.endsWith('/say')) return Response.json(done)
+    if (path.endsWith('/look')) return new Response(new ReadableStream({
+      start(out) {
+        stream = out
+        const signal = init!.signal!
+        signal.addEventListener('abort', () => out.error(signal.reason))
+        ready.resolve(signal)
+      },
+    }))
+    return Response.json({ id: 'one', rev: path.endsWith('/one') ? 1 : 0, state: empty(), open: true })
+  })
+  const wish = session.say('a castle')
+  const signal = await ready.promise
+  await new Promise(resolve => setImmediate(resolve))
+  t.mock.timers.tick(30_000)
+  send({ t: 'say', rev: 0, text: 'A moment' })
+  await new Promise(resolve => setImmediate(resolve))
+  t.mock.timers.tick(silent ? 45_000 : 30_000)
+  assert.equal(signal.aborted, silent)
+  if (!silent) send({ ...done, look: false })
+  await wish
+  assert.equal(session.rev, silent ? 1 : 0)
+})
