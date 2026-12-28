@@ -38,8 +38,8 @@ declare global {
 const emberSeconds = 1 / 6
 
 export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWeak = false) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' })
-  const stage = createStage(forceWeak)
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' })
+  const stage = createStage(forceWeak, renderer.capabilities.maxTextureSize)
   const cocoa = createCocoa(CLOTH_Y, CLOTH_SINK)
   const snow = createSnow(stage.board, materialTint)
   const contact = createContact(stage.board, snow.geometry)
@@ -153,7 +153,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
     if (!showtime.inAir) pose.distance = Math.max(pose.distance, fit.safeDistance(pose.aim))
     if (framed && Math.abs(pose.aim - framed.aim) < 1e-5 && Math.abs(pose.distance - framed.distance) < 1e-5) return
     framed = pose
-    stage.frame(pose, aspect, canvas.height, emptyPose.distance)
+    stage.frame(pose, aspect, canvas.height)
     cocoa.frame(stage.camera)
   }
 
@@ -249,7 +249,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
     frameCamera(time)
     // Fade out the extra flakes and steam before dropping their geometry.
     extra = clamp(extra + (governor.level === 'weak' ? -1 : 1) * Math.min(.2, dt * 2))
-    stage.update(time, extra)
+    stage.update(time, extra, calm.matches)
     cocoa.update(time, extra)
     const submittedAt = performance.now()
     renderer.render(stage.world, stage.camera)
@@ -309,6 +309,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
   }
 
   function visibilityChanged() {
+    stage.visibilityChanged()
     if (document.hidden) pauseFrames()
     else scheduleFrame()
   }
@@ -358,7 +359,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
       powder.points.visible = false
       renderer.setPixelRatio(1)
       renderer.setSize(448, 448, false)
-      stage.frame(pose, 1, 448, layout.empty.distance)
+      stage.frame(pose, 1, 448)
       cocoa.frame(stage.camera)
       for (const [i, yaw] of [frontAngle, Math.PI * .78].entries()) {
         stage.board.rotation.y = yaw
