@@ -89,6 +89,15 @@ export async function listen(gateway: Gateway, audio: Uint8Array<ArrayBuffer>, t
   return { text: text.trim(), seconds: data.metadata?.duration }
 }
 
+function inputTokens(body: string, messages: Message[]) {
+  let size = body.length
+  for (const { content } of messages) {
+    if (typeof content === 'string') continue
+    for (const block of content) if (block.type === 'image_url') size -= block.image_url.url.length
+  }
+  return size / 3
+}
+
 export async function* complete(gateway: Gateway, model: Model, messages: Message[], signal: AbortSignal,
   reserve: (model: Model) => ReturnType<Reserve>, max_tokens = 9000): AsyncGenerator<string> {
   const body = JSON.stringify({ model, messages, max_tokens, stream: true, stream_options: { include_usage: true },
@@ -138,8 +147,9 @@ export async function* complete(gateway: Gateway, model: Model, messages: Messag
   } finally {
     // Without a final bill, estimate the prompt and the JSON written up to Stop.
     if (!paid && (signal.aborted || (timedOut && received))) {
-      if (model === opus) settle(Math.min(0.25, 0.01 + written * 0.00001))
-      if (model === sol) settle(Math.min(0.05, 0.003 + written * 0.000003))
+      const tokens = inputTokens(body, messages)
+      if (model === opus) settle(0.01 + tokens * 0.000005 + written * 0.00001)
+      if (model === sol) settle(0.003 + tokens * 0.0000015 + written * 0.000003)
     }
   }
   yield* complete(gateway, sol, messages, signal, reserve, max_tokens)

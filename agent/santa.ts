@@ -20,7 +20,11 @@ Is it clear at a glance what the visitor asked for in their last wish? What floa
 Say just "${stepBack}" then --- and repair it in at most 25 lines. If it looks right, write no repairs.`
 
 export function prompt(state: State2, history: Exchange[], text: string, slept?: number, picture?: string): Message[] {
-  const board = describe(state.board)
+  let board = describe(state.board)
+  if (board.length > 60_000) {
+    const tail = board.slice(-60_000)
+    board = 'Earlier lines omitted.\n' + tail.slice(tail.indexOf('\n') + 1)
+  }
   const now = board ? 'On the board now:\n' + board : 'The board is empty.'
   return [
     { role: 'system', content: [{ type: 'text', text: directions, cache_control: { type: 'ephemeral' } }] },

@@ -1,3 +1,4 @@
+import { complete, opus, sol } from './connectors.ts'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -70,4 +71,39 @@ test('a tower ring and a roof ridge end in their own face coordinates', () => {
   roof.apply(JSON.parse(readFileSync(new URL('../rules/example-house.json', import.meta.url), 'utf8')).orders, 1)
   const ridge = house(roof.state()).split('\n').map(line => JSON.parse(line)).find(p => p.id === 'ridge-gumdrops')
   assert.deepEqual([ridge.at, ridge.to], [[-10.5, 20.5], [10.5, 20.5]])
+})
+
+test('a stopped call pays for the prompt without counting JPEG data as words', async () => {
+  async function stopped(model: typeof opus | typeof sol, size: number, picture: number) {
+    const stop = new AbortController()
+    const messages = prompt(empty(), [], '', undefined, 'A'.repeat(picture))
+    messages.unshift({ role: 'system', content: 'x'.repeat(size) })
+    let cost = 0
+    await assert.rejects(Array.fromAsync(complete(async () => {
+      stop.abort()
+      throw Error('stopped')
+    }, model, messages, stop.signal, () => amount => { cost = amount })), /stopped/)
+    return cost
+  }
+  for (const model of [opus, sol] as const) {
+    const small = await stopped(model, 0, 40)
+    const large = await stopped(model, 180_000, 40)
+    assert.ok(large > (model === opus ? 0.25 : 0.05), String(large))
+    assert.ok(Math.abs(large - small - (model === opus ? 0.30 : 0.09)) < 1e-8)
+    assert.equal(await stopped(model, 0, 300_000), small)
+  }
+})
+
+test('a very large board sends whole recent lines within the prompt budget', () => {
+  const state = empty()
+  for (let i = 0; i < 150; i++) state.board.lines.push({ id: 'trail-' + i, body: {
+    shape: 'tube', of: 'icing', at: [0, 0, 0], turn: [0, 0, 0],
+    path: Array.from({ length: 80 }, (_, j) => [i / 10, j / 10, 0]),
+  } })
+  const board = describe(state.board)
+  assert.ok(board.length > 100_000)
+  const text = String(prompt(state, [], 'snow').at(-2)!.content)
+  assert.ok(text.length < 61_000, String(text.length))
+  assert.ok(text.includes(board.split('\n').at(-1)!))
+  assert.match(text, /omitted/)
 })
