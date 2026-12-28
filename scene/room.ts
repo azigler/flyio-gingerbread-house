@@ -170,7 +170,8 @@ export function createRoom(maxSize = Infinity) {
     ]
     const bytes = [...maps.values()].reduce((n, m) => n + m.image.width * m.image.height * 4, 0)
     const depth = Math.max(...layers.map(p => Math.hypot(p.z, p.y - p.height / 2)))
-    return { fire, outside, drift, planes, bytes, depth, weak, dispose() {
+    const lighting = { hearth: fire.place, outside, heat, fade }
+    return { fire, lighting, drift, planes, bytes, depth, weak, dispose() {
       room.remove(...planes)
       for (const p of planes) {
         p.geometry.dispose()
@@ -226,6 +227,7 @@ export function createRoom(maxSize = Infinity) {
       tile.set(frame % fire.columns, fire.rows - 1 - Math.floor(frame / fire.columns))
       heat.value = .75 + .25 * fire.brightness[frame]!
       drift.update(seconds, extra, calm)
+      return current.lighting
     },
     dispose() {
       pending?.abort()

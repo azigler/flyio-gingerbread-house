@@ -138,7 +138,22 @@ export function createStage(weak = false, maxSize = Infinity) {
   const roomFill = new THREE.HemisphereLight('#f6e9e3', '#79534b', .91)
   const fire = new THREE.PointLight('#ff9e60', 1450, 115, 2)
   fire.position.set(-35, 14, 7)
-  world.add(key, windowLight, roomFill, fire)
+  const bounce = new THREE.DirectionalLight('#ffe5d1', 0)
+  bounce.position.set(12, 8, 44)
+  world.add(key, windowLight, roomFill, fire, bounce)
+
+  // Bring the bounced light up to the board as the kitchen comes into view.
+  const firstFire = fire.position.clone(), firstWindow = windowLight.position.clone()
+  function light(time: number, extra: number, calm: boolean) {
+    const frame = room.update(time, extra, calm)
+    if (!frame) return
+    const { hearth, outside, heat, fade } = frame
+    const k = heat.value, t = fade.value
+    fire.position.set(hearth.x * .5, hearth.height * (.42 + k - .96), hearth.z * .18).lerp(firstFire, 1 - t)
+    fire.intensity = THREE.MathUtils.lerp(1450, 2300 * k, t)
+    windowLight.position.set(outside.x * .36, outside.height * .16, outside.z * .09).lerp(firstWindow, 1 - t)
+    bounce.intensity = .72 * t
+  }
 
   function project(aspect: number) {
     const far = camera.position.length() + Math.max(250, room.depth) + 1
@@ -171,8 +186,7 @@ export function createStage(weak = false, maxSize = Infinity) {
     },
     update(time: number, extra: number, calm: boolean) {
       project(camera.aspect)
-      room.update(time, extra, calm)
-      fire.intensity = 1450 * (1 + .058 * Math.sin(time * 2.8) + .026 * Math.sin(time * 4.1))
+      light(time, extra, calm)
     },
     dispose() {
       room.dispose()

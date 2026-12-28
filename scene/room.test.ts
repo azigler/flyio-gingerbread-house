@@ -37,7 +37,7 @@ function pictures(fail = '') {
   return closed
 }
 
-function mesh(group: T.Group, name: string) {
+function mesh(group: T.Object3D, name: string) {
   const obj = group.getObjectByName(name)
   assert.ok(obj instanceof T.Mesh, name)
   return obj as T.Mesh<T.PlaneGeometry, T.ShaderMaterial>
@@ -163,4 +163,34 @@ test('the hidden tab cancels a decode and disposal wins over a late bitmap', asy
     assert.equal(r.room.children.length, 0)
     r.dispose()
   }
+})
+
+test('the key stays put and opposite rims follow the room, with a still flame for reduced motion', async () => {
+  const stage = stageWithPictures()
+  await new Promise(resolve => setImmediate(resolve))
+  const { world, key } = stage
+  const fire = world.children.find(o => o instanceof T.PointLight)
+  const window = world.children.find(o => o instanceof T.DirectionalLight && o !== key)
+  assert.ok(fire instanceof T.PointLight && window instanceof T.DirectionalLight)
+  stage.update(0, 1, false)
+  stage.update(1, 1, false)
+  assert.deepEqual(key.position.toArray(), [-43, 48, 26])
+  assert.ok(key.castShadow && key.intensity === 2.55)
+  assert.ok(fire.position.x < 0 && fire.position.z < 0 && fire.color.r > fire.color.b)
+  assert.ok(window.position.x > 0 && window.position.z < 0 && window.color.r < window.color.b)
+  const before = fire.position.clone()
+  const k = () => mesh(world, 'wall').material.uniforms.heat!.value
+  const power = fire.intensity / k()
+  const samples = loop()
+  for (let i = 0; i < samples.frames; ++i) {
+    stage.update((samples.frames + i + .5) / samples.fps, 1, false)
+    assert.ok(Math.abs(fire.intensity / power - k()) < 1e-6)
+  }
+  assert.ok(before.distanceTo(fire.position) > .01)
+  stage.update(7, 1, true)
+  const fixed = fire.position.clone(), intensity = fire.intensity
+  stage.update(8, 1, true)
+  assert.deepEqual(fire.position, fixed)
+  assert.equal(fire.intensity, intensity)
+  stage.dispose()
 })
