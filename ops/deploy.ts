@@ -106,13 +106,21 @@ async function snapshot(next: string, sha: string, first: boolean) {
 }
 
 export async function activate(sha: string, next: string, wait = () => new Promise(resolve => setTimeout(resolve, 1000))) {
-  await run(`mkdir -p ${next} ${home}/data && tar -xf /home/sprite/app.tar -C ${next} && rm /home/sprite/app.tar`)
+  const release = /^\/home\/sprite\/app\/releases\/([a-f0-9]+)-\d+$/
+  if (release.exec(next)?.[1] !== sha) throw Error('Unknown new release path')
+  await run(`mkdir -p ${home}/releases ${home}/data && mkdir ${next} && tar -xf /home/sprite/app.tar -C ${next} && rm /home/sprite/app.tar`)
   await call('PUT', '?', JSON.stringify({ config: { idle_timeout_ms: 300_000 } }))
   const current = `${home}/current`
   const previous = await run(`if [ -L ${current} ]; then readlink -f ${current}; fi`)
-  const priorSha = /^\/home\/sprite\/app\/releases\/([a-f0-9]+)-\d+$/.exec(previous)?.[1]
+  const priorSha = release.exec(previous)?.[1]
   if (previous && !priorSha) throw Error('Unknown current release path')
-  await snapshot(next, sha, !previous)
+  if (previous === next) throw Error('Release already active')
+  try {
+    await snapshot(next, sha, !previous)
+  } catch (error) {
+    await run(`rm -rf -- ${next}`)
+    throw error
+  }
   let ready
   try {
     await run(`ln -sfn ${next} ${current}`)

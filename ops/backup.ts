@@ -23,6 +23,7 @@ function backup(dir: string, name: string, first: boolean) {
     renameSync(temp, path)
   } finally {
     rmSync(temp, { force: true })
+    rmSync(temp + '-journal', { force: true })
   }
   const copies = readdirSync(dir).filter(file => pattern.test(file)).sort()
   for (const file of copies.slice(0, -5)) rmSync(join(dir, file))

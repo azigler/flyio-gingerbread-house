@@ -86,7 +86,15 @@ for (const result of ['failed', 'unconfirmed']) test('no switch when backup is '
   })
   await assert.rejects(start(), /backup/i)
   assert.ok(events.some(e => e.includes('ops/backup.ts')))
+  assert.equal(events.at(-1), 'rm -rf -- ' + next)
   assert.ok(!events.some(e => e.startsWith('ln -sfn') || e.startsWith('restart')))
+})
+
+test('a failed backup cannot remove the active release', async t => {
+  const events = sprite(t, 200, () => { throw Error('disk full') })
+  await assert.rejects(activate('abc1234', old), /already active/)
+  assert.ok(events.some(e => e.includes('readlink')))
+  assert.ok(!events.some(e => e.startsWith('rm -rf')))
 })
 
 test('copy the live WAL before switching, retain five backups and restore the printed one', async t => {
@@ -125,4 +133,14 @@ test('an upgrade cannot use a missing database or a copy without houses', async 
   await assert.rejects(start(), /backup/i)
   assert.deepEqual(readdirSync(dir), ['bakery.sqlite'])
   assert.ok(!events.some(e => e.startsWith('ln -sfn') || e.startsWith('restart')))
+})
+
+test('a failed copy clears its partial database and journal but keeps the last backup', t => {
+  const dir = scratch(t)
+  const name = 'bakery-1798420000000-def5678.sqlite'
+  const previous = 'bakery-1798410000000-abc1234.sqlite'
+  for (const file of [previous, name + '.partial', name + '.partial-journal'])
+    writeFileSync(join(dir, file), 'incomplete')
+  assert.throws(() => execSync(`node ops/backup.ts ${dir} ${name} upgrade`, { stdio: 'pipe' }), /unable to open database/)
+  assert.deepEqual(readdirSync(dir), [previous])
 })
