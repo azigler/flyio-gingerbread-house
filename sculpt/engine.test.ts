@@ -348,3 +348,13 @@ test('wire damage leaves the state intact and turns have stable precision', () =
   const b = body({ shape: 'box', turn: 45 })
   assert.equal(expand(b, s.board)[0]!.matrix[0], .707106781)
 })
+
+test('cutouts keep only holes with three distinct points after clamping', () => {
+  const valid = [[1, 1], [3, 1], [3, 3], [1, 1]]
+  const cut = body({
+    shape: 'cutout', outline: [[0, 0], [5, 0], [5, 5], [0, 5]],
+    holes: [Array(72).fill([1, 1]), [[1, 1], [1, 2], [1, 1]], [[101, 0], [102, 0], [2, 2]], valid],
+  })
+  assert('holes' in cut)
+  assert.deepEqual(cut.holes, [valid])
+})

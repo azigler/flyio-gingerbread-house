@@ -62,8 +62,14 @@ function template(cache: Cache, look: Look, n: number, limit = Infinity) {
   const key = JSON.stringify([look, n, limit])
   const known = cache.get(key)
   if (known) return known
-  const source = shape(look, n)
-  const layers = limit === Infinity ? source : simplify(source, limit)
+  let layers: Layer[]
+  try {
+    const source = shape(look, n)
+    layers = limit === Infinity ? source : simplify(source, limit)
+  } catch {
+    // A saved shape can predate the reader's checks. Skip only that stamp.
+    layers = []
+  }
   const triangles = layers.reduce((sum, l) => sum + triangleCount(l.geometry), 0)
   const result = { layers, triangles }
   cache.set(key, result)
@@ -168,58 +174,61 @@ export function sculpture(board: Board, detail: Detail, budget: number, kitchen:
   const group = new T.Group()
   const copies = new Map<string, Copy[]>()
   const solid: Slice[] = [], clear: Slice[] = []
-  const items = board.lines.flatMap(({ id, body }) => {
+  const used = new Set<Template>()
+  const batches = new Map<Template, { look: Look; n: number; copy: Copy; matrix: T.Matrix4 }[]>()
+  let expected = 0, left = 0
+  for (const { id, body } of board.lines) {
     const line: Copy[] = []
     copies.set(id, line)
     const byIndex = new Map<number, Copy>()
-    return expand(body, board).map(thing => {
+    for (const thing of expand(body, board)) {
       const { look, matrix, copy: i } = thing
+      const n = segments(thing, detail, pixelsPerCm)
+      const draft = template(cache, look, n)
+      used.add(draft)
+      if (!draft.triangles) continue
       let copy = byIndex.get(i)
       if (!copy) {
         copy = { box: new T.Box3(), ranges: [], look, count: 0 }
         byIndex.set(i, copy)
         line.push(copy)
       }
-      copy.count++
-      return { copy, look, matrix: new T.Matrix4().fromArray(matrix), n: segments(thing, detail, pixelsPerCm) }
-    })
-  })
-  let triangles = 0
-  const used = new Set<Template>()
-  // Treat every repeat of a stamp alike, even when the last one is mirrored.
-  const batches = new Map<Template, typeof items>()
-  let expected = 0
-  for (const item of items) {
-    const draft = template(cache, item.look, item.n)
-    expected += draft.triangles
-    const batch = batches.get(draft)
-    if (batch) batch.push(item)
-    else batches.set(draft, [item])
+      const batch = batches.get(draft) ?? []
+      batch.push({ copy, look, matrix: new T.Matrix4().fromArray(matrix), n })
+      batches.set(draft, batch)
+      expected += draft.triangles
+      left++
+    }
   }
+  let triangles = 0, count = 0
+  // Treat every repeat of a stamp alike, even when the last one is mirrored.
   const ratio = Math.min(1, Math.sqrt(budget / Math.max(1, expected)))
-  let left = items.length
   for (const [draft, batch] of [...batches].sort(([a], [b]) => a.triangles - b.triangles)) {
     const { look, n } = batch[0]!
     const limit = Math.max(12, Math.floor((budget - triangles) / left))
     const resolution = Math.max(6, Math.round(n * ratio / 2) * 2)
     const chosen = draft.triangles <= limit ? draft : template(cache, look, resolution, limit)
-    used.add(draft).add(chosen)
+    used.add(chosen)
     left -= batch.length
+    if (!chosen.triangles) continue
+    count += batch.length
     triangles += chosen.triangles * batch.length
     for (const { matrix, copy } of batch) {
+      copy.count++
       for (const layer of chosen.layers) {
         const bucket = layer.of === 'candy glass' ? clear : solid
         bucket.push({ layer, copy, matrix, cane: look.shape === 'candy cane' })
       }
     }
   }
+  for (const [id, line] of copies) copies.set(id, line.filter(copy => copy.count))
   for (const [key, entry] of cache) if (!used.has(entry)) cache.delete(key)
   const meshes: ReturnType<typeof merge>[] = []
   if (solid.length) meshes.push(merge(solid, kitchen.solid))
   if (clear.length) meshes.push(merge(clear, kitchen.glass))
   for (const mesh of meshes) group.add(mesh)
   return {
-    group, triangles, copies, count: items.length,
+    group, triangles, copies, count,
     dispose() {
       group.removeFromParent()
       for (const mesh of meshes) mesh.geometry.dispose()
