@@ -319,7 +319,7 @@ test('one retry before data, a bad line costs only itself, and the bill is paid 
   assert.equal(end.pieces, 1)
   assert.equal(store.model(), opus)
   assert.deepEqual(store.db.prepare('SELECT model,cost FROM calls').all().map(r => [r.model, r.cost]),
-    [[opus, 250_000_000], [sol, 1_500_000_000]])
+    [[opus, 500_000_000], [sol, 1_500_000_000]])
   assert.equal((await (await call(path)).json()).rev, 1)
 })
 
@@ -703,14 +703,15 @@ test('a private old house grows a tower while the village keeps the original pie
   assert.deepEqual(copy.state, entry.state)
 })
 
-test('two simultaneous builds cannot spend the same last five cents', async () => {
+test('two simultaneous builds cannot spend the same last fifteen cents', async t => {
   const hold = suspended(fakeReply)
+  t.after(() => hold.release())
   const calls: string[] = []
   const { create, store, call } = kitchen((...args) => {
     calls.push(JSON.parse(String(args[1])).model)
     return hold.gateway(...args)
   })
-  store.db.exec("INSERT INTO calls(day,model,cost) VALUES('2026-12-27','prior',23950000000)")
+  store.db.exec("INSERT INTO calls(day,model,cost) VALUES('2026-12-27','prior',23850000000)")
   const first = await create(), second = await create()
   const replies = await Promise.all([first, second].map((path, i) =>
     call(path + '/say', { text: 'snow' }, { 'fly-client-ip': '192.0.2.' + (1 + i) })))
@@ -720,7 +721,7 @@ test('two simultaneous builds cannot spend the same last five cents', async () =
   hold.release()
   const end = await done(replies.find(r => r.ok)!)
   assert.equal(end.pieces, 1)
-  assert.equal(store.db.prepare('SELECT sum(cost) n FROM calls').get()?.n, 23_960_000_000)
+  assert.equal(store.db.prepare('SELECT sum(cost) n FROM calls').get()?.n, 23_860_000_000)
   assert.equal(end.open, false)
 })
 

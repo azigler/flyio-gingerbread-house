@@ -95,8 +95,8 @@ test('a retry reserves again before sending and zero cost keeps the reserve', as
     if (totals.length === 1) throw Error('lost')
     return fakes(fakeReply, '', 0)(...args)
   }, saved, { text: 'snow' }, new AbortController().signal, () => {})
-  assert.deepEqual(totals, [250_000_000, 300_000_000])
-  assert.equal(store.db.prepare('SELECT sum(cost) n FROM calls').get()?.n, 300_000_000)
+  assert.deepEqual(totals, [500_000_000, 650_000_000])
+  assert.equal(store.db.prepare('SELECT sum(cost) n FROM calls').get()?.n, 650_000_000)
 })
 
 test('a lost low-rate recording reserves its bytes and counts toward the dollar limit', async () => {
@@ -106,7 +106,7 @@ test('a lost low-rate recording reserves its bytes and counts toward the dollar 
   await turn(store, async () => { stop.abort(); throw Error('lost') }, saved,
     { audio: new Uint8Array(900_000), type: 'audio/ogg' }, stop.signal, () => {})
   assert.equal(store.db.prepare('SELECT sum(seconds) n FROM audio').get()?.n, 1200)
-  store.db.exec("INSERT INTO calls(day,model,cost) VALUES('2026-12-25', 'prior', 23864000000)")
+  store.db.exec("INSERT INTO calls(day,model,cost) VALUES('2026-12-25', 'prior', 23764000000)")
   assert.equal(store.model(), sol)
   store.db.exec('UPDATE calls SET cost=cost+1')
   assert.equal(store.model(), null)

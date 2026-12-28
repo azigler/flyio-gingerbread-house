@@ -8,7 +8,7 @@ import type { VillageOne, VillagePage } from './wire.ts'
 
 const pacific = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Los_Angeles' })
 const dollar = 1_000_000_000
-const prices = { [opus]: 0.25 * dollar, [sol]: 0.05 * dollar, [haiku]: 0.005 * dollar }
+const prices = { [opus]: 0.50 * dollar, [sol]: 0.15 * dollar, [haiku]: 0.005 * dollar }
 const remaining = `(SELECT ${24 * dollar} - total(cost) FROM calls)
   - (SELECT round(total(seconds) * 0.0043 * ${dollar} / 60) FROM audio)`
 const share = `(SELECT total(cost) + ${prices[opus]} <= ${6 * dollar}

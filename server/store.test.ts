@@ -91,10 +91,10 @@ test('the last eight dollars, down to the last reservation, include calls still 
   const pay = store.reserve(opus, 'a')!
   assert.equal(store.model(), sol)
   assert.equal(store.reserve(opus, 'a'), null)
-  assert.equal(store.db.prepare('SELECT cost FROM calls WHERE model=?').get(opus)?.cost, 250_000_000)
+  assert.equal(store.db.prepare('SELECT cost FROM calls WHERE model=?').get(opus)?.cost, 500_000_000)
   pay(0.09)
   assert.equal(store.db.prepare('SELECT cost FROM calls WHERE model=?').get(opus)?.cost, 90_000_000)
-  store.db.exec("INSERT INTO calls(day,model,cost) VALUES('2026-12-27','prior',7860000000)")
+  store.db.exec("INSERT INTO calls(day,model,cost) VALUES('2026-12-27','prior',7760000000)")
   assert.equal(store.model(), sol)
   const last = store.reserve(sol, 'a')!
   assert.equal(store.model(), null)
@@ -138,7 +138,7 @@ test('Opus reservations share six dollars a day and three per address', t => {
   t.after(() => store.db.close())
   for (const address of ['a', 'b']) {
     assert.equal(store.model(address), opus)
-    for (let i = 0; i < 12; i++) assert.ok(store.reserve(opus, address))
+    for (let i = 0; i < 6; i++) assert.ok(store.reserve(opus, address))
     assert.equal(store.reserve(opus, address), null)
     assert.equal(store.model(address), sol)
     store.reserve(sol, address)!(0.01)
