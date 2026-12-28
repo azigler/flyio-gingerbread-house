@@ -1,7 +1,7 @@
 // Run in the browser slot: node tests/pictures.ts .scratch [all|phone|tall|desk] [arrows|tour|talk|walk|build]
 // Walk uses the painted fallback. Build sends a typed wish to the fixture bakery with WebGL on.
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
 import { createServer } from 'vite'
@@ -13,43 +13,6 @@ function noWebGL() {
   HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...args: unknown[]) {
     return type === 'webgl2' ? null : Reflect.apply(get, this, [type, ...args])
   } as typeof get
-}
-
-async function checkSound(page: any) {
-  if (existsSync('web/kitchen-sound.mjs')) return
-  assert.equal(await page.locator('#sound').count(), 0)
-  const log = await page.evaluate(async () => {
-    const { sound } = await import(new URL('/web/sound.ts', location.href).href)
-    const events: string[] = []
-    const studio = {
-      createKitchenSound: () => ({
-        unlock: async () => events.push('unlock'),
-        listening: (quiet: boolean) => events.push(quiet ? 'quiet' : 'ready'),
-        fire: ({ pan }: { pan: number }) => events.push(pan < 0 ? 'left' : 'right'),
-        music: () => events.push('music'),
-        land: ({ of }: { of: string }) => events.push(of),
-        stop: () => events.push('stop'),
-      }),
-    }
-    const holder = document.createElement('div')
-    const room = sound(holder, studio)
-    room.land({ of: 'early' })
-    events.push('touch')
-    window.dispatchEvent(new PointerEvent('pointerdown'))
-    await Promise.resolve()
-    room.land({ of: 'icing' })
-    room.listening(true)
-    room.land({ of: 'while recording' })
-    room.listening(false)
-    room.land({ of: 'gumdrop' })
-    holder.querySelector('button')!.click()
-    room.land({ of: 'muted' })
-    holder.replaceChildren()
-    sound(holder, studio)
-    events.push(holder.innerText)
-    return events
-  })
-  assert.deepEqual(log, ['touch', 'unlock', 'ready', 'left', 'music', 'icing', 'quiet', 'ready', 'gumdrop', 'stop', 'Sound off'])
 }
 
 const from = process.env.PLAYWRIGHT ?? '/home/ubuntu/digestd/bin/node_modules/playwright'
@@ -109,7 +72,6 @@ if (part === 'arrows') {
     }
     await page.click('#tour .green')
   }
-  await checkSound(page)
   assert.deepEqual(errors, [])
   await page.close()
   console.log('All three arrows point into their targets after each of six resizes.')

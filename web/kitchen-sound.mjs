@@ -43,6 +43,7 @@ const assetsByName = {
 const musicAssets = { gramophone: 'gramophone', piano: 'carol' };
 // The first cut has vocals. The second is instrumental.
 const sleighRideStart = 76;
+const firstTuneEnd = { gramophone: sleighRideStart, piano: 44.535 };
 const sleighRideNotes = [0, 4, 7];
 const slowCracks = [0.98, 3.09, 5.46, 8.23, 10.88, 14.11, 16.62, 18.39];
 // Begin carol timing
@@ -175,6 +176,7 @@ export function createKitchenSound({ context, recordings = true, folder, random 
   let lastBells = [];
   let musicSet = 'gramophone';
   let musicStart;
+  let record;
   let icingLine;
   let previousDuck;
   let recent = [];
@@ -370,11 +372,7 @@ export function createKitchenSound({ context, recordings = true, folder, random 
         if (!level) musicStart = undefined;
         else if (fresh && beds.has(name)) musicStart = when;
       }
-      if (name === 'gramophone') {
-        const playing = beds.has(name);
-        smooth(graph.fullFire.gain, playing ? 0 : 1, when, 0.1);
-        smooth(graph.slowFire.gain, playing ? db(3) : 0, when, 0.1);
-      }
+      if (name === 'gramophone') recordFire(!beds.has(name), when, 0.1);
     };
     const request = {};
     bedRequests.set(name, request);
@@ -391,12 +389,71 @@ export function createKitchenSound({ context, recordings = true, folder, random 
     requestBed('slowHearth', 'slowFire', gain, position, at);
   }
 
-  function music({ on = true, set = musicSet, at } = {}) {
+  function recordFire(full, at, duration) {
+    smooth(graph.fullFire.gain, Number(full), at, duration);
+    smooth(graph.slowFire.gain, full ? 0 : db(3), at, duration);
+  }
+
+  function playRecord(buffer, at, offset = 0) {
+    const length = Math.min(buffer.duration, firstTuneEnd[musicSet]) - offset;
+    const end = at + length;
+    const fade = Math.max(at, end - 2.5);
+    const part = play(buffer, graph.carol, at, { offset, length, pan: musicSet === 'gramophone' ? 0.23 : 0 });
+    part.voice.gain.setValueAtTime(Math.min(1, length / 2.5), fade);
+    part.voice.gain.linearRampToValueAtTime(0, end);
+    record.part = { ...part, at, end, offset };
+    if (musicSet === 'gramophone') {
+      recordFire(false, at, 0.1);
+      recordFire(true, fade, 3);
+    }
+  }
+
+  function cutRecord(at, duration) {
+    const part = record.part;
+    record.part = record.paused = undefined;
+    if (!part || at >= part.end) return;
+    if (at <= part.at) part.source.stop(at);
+    else {
+      const end = Math.min(at + duration, part.end);
+      const param = part.voice.gain;
+      param.cancelScheduledValues(at);
+      param.linearRampToValueAtTime(Math.min(1, (part.end - at) / 2.5), at);
+      param.linearRampToValueAtTime(0, end);
+      part.source.stop(end);
+    }
+    if (musicSet === 'gramophone') recordFire(true, at, 3);
+  }
+
+  function music({ on = true, set = musicSet, at, once } = {}) {
     if (!Object.hasOwn(musicAssets, set)) return;
+    if ((record || once) && graph) {
+      const when = time(at);
+      if (on && once && (record?.waiting || record?.paused || when < record?.part?.end)) return;
+      if (record) {
+        cutRecord(when, 0.6);
+        record = on ? undefined : {};
+        if (!on) return;
+      }
+      if (on && once) {
+        requestBed(musicAssets[musicSet], 'carol', 0, 0, when);
+        musicSet = set;
+        const name = musicAssets[set];
+        const request = record = { waiting: pending.has(name) };
+        const start = () => {
+          if (record !== request) return;
+          request.waiting = false;
+          const atStart = time(at);
+          if (microphone) request.paused = { at: atStart, offset: 0 };
+          else playRecord(assets.get(name), atStart);
+        };
+        if (assets.has(name)) start();
+        else pending.get(name)?.then(start, () => { request.waiting = false; });
+        return;
+      }
+    }
     if (set !== musicSet) {
       requestBed(musicAssets[musicSet], 'carol', 0, 0, at);
       musicSet = set;
-      musicStart = undefined;
     }
     requestBed(musicAssets[musicSet], 'carol', Number(Boolean(on)),
       musicSet === 'gramophone' ? 0.23 : 0, at);
@@ -432,9 +489,11 @@ export function createKitchenSound({ context, recordings = true, folder, random 
   }
 
   function landingBell(at) {
-    if (musicStart === undefined || at < musicStart) return;
+    const part = record?.part;
+    const start = part ? part.at - part.offset : musicStart;
+    if (start === undefined || at < (part?.at ?? start) || at >= part?.end) return;
     const duration = assets.get(musicAssets[musicSet]).duration;
-    const position = (at - musicStart) % duration;
+    const position = (at - start) % duration;
     let chord = sleighRideNotes;
     let shift = 0;
     if (musicSet === 'gramophone') {
@@ -448,6 +507,7 @@ export function createKitchenSound({ context, recordings = true, folder, random 
       chord = chords[chordIndex].slice(1);
     }
     const when = at + shift / 1000;
+    if (when >= part?.end) return;
     lastBells = lastBells.filter((noteAt) => noteAt > when - 1);
     if (lastBells.length >= 2) return;
     const registers = [[76, 83], [84, 95], [96, 107], [108, 110]];
@@ -543,6 +603,7 @@ export function createKitchenSound({ context, recordings = true, folder, random 
     beds.clear();
     bedRequests.clear();
     musicStart = undefined;
+    record = undefined;
     lastBells = [];
     queue.length = 0;
     recent = [];
@@ -601,7 +662,7 @@ export function createKitchenSound({ context, recordings = true, folder, random 
     done({ at } = {}) {
       if (ready() && notes && selection === 'musicbox') {
         const when = time(at);
-        if (musicSet === 'gramophone' && beds.has('gramophone')) {
+        if (record || (musicSet === 'gramophone' && beds.has('gramophone'))) {
           const note = landingBell(when);
           if (note) take(note.clip, graph.chimes, note.when, { level: .12, rate: note.rate });
         } else {
@@ -614,8 +675,21 @@ export function createKitchenSound({ context, recordings = true, folder, random 
       if (graph) smooth(graph.speech.gain, talking ? db(-10) : 1, time(at), talking ? 0.18 : 0.92);
     },
     listening(value, { at } = {}) {
+      const changed = microphone !== Boolean(value);
       microphone = Boolean(value);
-      if (graph) smooth(graph.mic.gain, microphone ? 0 : 1, time(at), microphone ? 0.09 : 0.45);
+      if (!graph) return;
+      const when = time(at);
+      smooth(graph.mic.gain, microphone ? 0 : 1, when, microphone ? 0.09 : 0.45);
+      if (!changed || !record) return;
+      if (microphone && when < record.part?.end) {
+        const { offset, at: start } = record.part;
+        cutRecord(when, 0.09);
+        record.paused = { at: when, offset: offset + Math.max(0, when - start) };
+      } else if (!microphone && record.paused) {
+        const paused = record.paused;
+        record.paused = undefined;
+        if (when - paused.at < 8) playRecord(assets.get(musicAssets[musicSet]), when, paused.offset);
+      }
     },
     get currentTime() { return now(); },
     get recordingsReady() { return loading; },
