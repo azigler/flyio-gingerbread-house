@@ -1,6 +1,6 @@
 import type { State } from '../rules/types.ts'
 import { LIMITS } from './types.ts'
-import type { Answer2, Board, Body, Op, State2, Why } from './types.ts'
+import type { Answer2, Board, Body, Line, Op, State2, Why } from './types.ts'
 import { check, expand } from './expand.ts'
 
 export { expand }
@@ -19,8 +19,44 @@ export function open(saved?: State | State2): State2 {
   return state
 }
 
+// Edits share unchanged lines. A new definition can change the count of a use.
+const sizes = new WeakMap<Line, { makes?: Board['makes']; n: number }>()
+
+function drawn(line: Line, board: Board) {
+  const makes = 'use' in line.body ? board.makes : undefined
+  const saved = sizes.get(line)
+  if (saved && saved.makes === makes) return saved.n
+  const n = expand(line.body, board).length
+  sizes.set(line, { makes, n })
+  return n
+}
+
 export function count(board: Board): number {
-  return board.lines.reduce((n, line) => n + expand(line.body, board).length, board.old.length)
+  return board.lines.reduce((n, line) => n + drawn(line, board), board.old.length)
+}
+
+const bytes = new WeakMap<Board, number>()
+const encoder = new TextEncoder()
+
+function boardBytes(board: Board) {
+  const known = bytes.get(board)
+  if (known !== undefined) return known
+  const size = encoder.encode(JSON.stringify(board)).length
+  bytes.set(board, size)
+  return size
+}
+
+function fit(state: State2): State2 | undefined {
+  const header = JSON.stringify({ ...state, board: null, before: [] }).length - 'null'.length
+  let left = 400_000 - header - boardBytes(state.board)
+  if (left < 0) return
+  let start = state.before.length
+  while (start > 0 && start > state.before.length - 10) {
+    left -= boardBytes(state.before[start - 1]!) + (start < state.before.length ? 1 : 0)
+    if (left < 0) break
+    start--
+  }
+  return start ? { ...state, before: state.before.slice(start) } : state
 }
 
 function remove(board: Board, id: string): Board | undefined {
@@ -28,8 +64,13 @@ function remove(board: Board, id: string): Board | undefined {
   if (lines.length !== board.lines.length) return { ...board, lines }
   const gone = new Set(board.old.filter(p => p.id === id || p.row === id).map(p => p.id))
   if (!gone.size) return
-  // Old saves keep parents before children.
-  for (const p of board.old) if (gone.has(p.on)) gone.add(p.id)
+  const children = new Map<string, string[]>()
+  for (const p of board.old) {
+    const ids = children.get(p.on) ?? []
+    ids.push(p.id)
+    children.set(p.on, ids)
+  }
+  for (const root of gone) for (const child of children.get(root) ?? []) gone.add(child)
   return { ...board, old: board.old.filter(p => !gone.has(p.id)) }
 }
 
@@ -58,9 +99,10 @@ function edit(board: Board, op: Exclude<Op, { op: 'undo' | 'show' }>): Board | W
   const result = check(op.body, board)
   if (typeof result !== 'number') return result
   const lines = board.lines.slice()
-  lines[index < 0 ? lines.length : index] = { id: op.id, body: op.body }
+  const line = { id: op.id, body: op.body }
+  lines[index < 0 ? lines.length : index] = line
   const next = { ...board, lines }
-  return expand(op.body, next).length ? next : 'outside'
+  return drawn(line, next) ? next : 'outside'
 }
 
 export function apply(state: State2, op: Op, newWish: boolean): { state: State2; answer: Answer2 } {
@@ -81,12 +123,19 @@ export function apply(state: State2, op: Op, newWish: boolean): { state: State2;
   }
   const pieces = count(board)
   if (pieces > LIMITS.things) return refuse('full')
-  return { state: { ...state, board, before }, answer: { ok: true, op, pieces } }
+  const next = fit({ ...state, board, before })
+  if (!next) return refuse('full')
+  return { state: next, answer: { ok: true, op, pieces } }
 }
 
 function describeLine(body: Body) {
   const { at, turn, ...rest } = body
-  return { ...rest, at: at.some(Boolean) ? at : undefined, turn: turn.some(Boolean) ? turn : undefined }
+  const angle = turn[0] || turn[2] ? turn : turn[1] || undefined
+  const size = 'size' in rest ? rest.size : undefined
+  return {
+    ...rest, at: at.some(Boolean) ? at : undefined, turn: angle,
+    size: size && size.every(v => v === size[0]) ? size[0] : size,
+  }
 }
 
 export function describe(board: Board): string {
