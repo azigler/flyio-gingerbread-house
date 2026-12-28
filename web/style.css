@@ -319,7 +319,6 @@ dialog .wrong { margin-top: 12px; color: var(--red-edge); }
 .tag .by { font-style: italic; color: var(--ink-soft); margin: 3px 0 12px; overflow-wrap: anywhere; }
 .bring { margin-top: auto; min-height: 46px; width: 100%; padding: 4px 10px; border: 2px solid var(--red); border-radius: 23px; font: 1rem/1.1 var(--title); color: var(--red); text-wrap: balance; }
 .bring:hover { background: var(--red); color: var(--cream); }
-.tag .link { font-size: 1rem; }
 .more { align-self: center; }
 .nobody { align-self: center; margin: 60px auto 20px; }
 
