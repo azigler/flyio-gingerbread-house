@@ -110,3 +110,101 @@ test('change preserves omitted fields, including the other copy settings', () =>
   assert.deepEqual(body({ op: 'change', id: 'piece-1', many: { spots: [[0, 0, 1]] } }, s).many,
     { spots: [[0, 0, 1]], mirror: 'x' })
 })
+
+test('edits share one undo per wish and replay on the wire', () => {
+  let server = empty(), client = open(undefined)
+  for (const fields of [
+    { make: 'moon', shape: 'ball' },
+    { id: 'sky', use: 'moon', many: { ring: 2, rock: 30 } },
+    { id: 'sky', op: 'change', at: [2, 4, 1] },
+    { make: 'moon', shape: 'star' },
+    { id: 'table', shape: 'door' },
+    { id: 'sky', shape: 'box' },
+    { op: 'remove', id: 'table' },
+    { op: 'clear' },
+  ]) {
+    const before = structuredClone(server)
+    const op = parse(fields, server)
+    const copy = structuredClone(op)
+    const result = apply(server, op, true)
+    assert.ok(result.answer.ok)
+    assert.deepEqual(server, before)
+    assert.deepEqual(op, copy)
+    server = result.state
+    client = apply(client, JSON.parse(JSON.stringify(op)), true).state
+    assert.deepEqual(client, server)
+    const draw = (s: State2) => s.board.lines.flatMap(line => expand(line.body, s.board))
+    assert.deepEqual(draw(client), draw(server))
+    assert.equal(result.answer.pieces, draw(server).length)
+    assert.deepEqual(apply(server, { op: 'undo' }, true).state, before)
+    if (server.board.lines.length) assert.equal(server.board.lines[0]!.id, 'sky')
+    if (fields.shape === 'star') assert.equal(result.answer.pieces, 4)
+  }
+  const a = place(empty(), { shape: 'ball' })
+  const b = place(a, { shape: 'star' }, false)
+  assert.deepEqual(place(b, { op: 'show', id: 'piece-2' }), b)
+  assert.deepEqual(place(b, { op: 'undo' }), empty())
+  assert.deepEqual(apply(empty(), { op: 'undo' }, true).answer, { ok: false, why: 'nothing_to_undo' })
+})
+
+test('the last ten wishes fit within 400 kB, discarding oldest boards first', () => {
+  let state = empty()
+  for (let i = 0; i < 15; i++) state = place(state, { shape: 'star' })
+  assert.equal(state.before.length, 10)
+  assert.equal(state.before[0]!.lines.length, 5)
+  const path = Array.from({ length: 80 }, (_, i) => [i / 3, i / 7, i / 9])
+  for (let i = 0; i < 24; i++) state = place(state, { shape: 'tube', path })
+  assert.ok(state.before.length > 0 && state.before.length < 10)
+  assert.equal(state.before.at(-1)!.lines.length, state.board.lines.length - 1)
+  assert.ok(Buffer.byteLength(JSON.stringify(state)) <= 400_000)
+})
+
+test('old pieces, rows and everything on them can go, leaving free shapes', async () => {
+  const { openHouse } = await import('../rules/index.ts')
+  const sample = JSON.parse(readFileSync(new URL('../rules/example-house.json', import.meta.url), 'utf8'))
+  const house = openHouse()
+  house.apply(sample.orders, sample.wish)
+  house.look('left')
+  const legacy = house.state()
+  const s = open(legacy)
+  assert.equal(s.sees, 'left')
+  assert.deepEqual(s.board.old, legacy.pieces)
+  assert.equal(count(s.board), 18)
+  assert.deepEqual(open(s), s)
+  const scene = place(s, { id: 'moon', shape: 'ball', at: [1, 40, 2], turn: 30, size: 9 })
+  const description = describe(scene.board).split('\n').map(line => JSON.parse(line))
+  assert.equal(description.length, 12)
+  const row = description.filter(l => l.id === 'ridge-gumdrops')
+  assert.equal(row.length, 1)
+  assert.equal(row[0].old, true)
+  assert.equal(row[0].at.length, 3)
+  assert.deepEqual(description.at(-1), { id: 'moon', shape: 'ball', of: 'gingerbread', at: [1, 40, 2], turn: 30, size: 9 })
+  const take = (id: string) => place(scene, { op: 'remove', id })
+  assert.equal(count(take('ridge-gumdrops.1').board), 18)
+  assert.equal(count(take('ridge-gumdrops').board), 11)
+  const left = take('left')
+  assert.equal(count(left.board), 9)
+  assert.equal(left.board.lines[0]!.id, 'moon')
+  assert.deepEqual(place(left, { op: 'undo' }).board, scene.board)
+  assert.deepEqual(read('{"op":"change","id":"front","color":"red"}', scene.board),
+    { ok: false, why: 'no_such_id', id: 'front' })
+  assert.equal(count(s.board), 18)
+})
+
+test('read, apply and expand 60 lines into 800 things in under 50 ms', t => {
+  const lines = Array.from({ length: 60 }, (_, i) => JSON.stringify({
+    id: 'sweets-' + i, shape: 'gumdrop', many: { ring: i < 20 ? 14 : 13, rock: 10 }, at: [0, i, 0],
+  }))
+  let state = empty()
+  const start = performance.now()
+  for (const line of lines) {
+    const r = read(line, state.board)
+    assert.ok(r.ok)
+    state = apply(state, r.op, !state.before.length).state
+  }
+  const things = state.board.lines.flatMap(l => expand(l.body, state.board))
+  const ms = performance.now() - start
+  t.diagnostic(`${things.length} things in ${ms.toFixed(2)} ms`)
+  assert.equal(things.length, 800)
+  assert.ok(ms < 50, String(ms))
+})
