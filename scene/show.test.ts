@@ -3,6 +3,7 @@ import test from 'node:test'
 import * as T from 'three'
 import { apply, empty, read } from '../sculpt/index.ts'
 import { bakery, model, sculpture } from './model.ts'
+import { random } from './parts/geometry.ts'
 import { createPowder } from './powder.ts'
 import { createShow } from './show.ts'
 
@@ -85,4 +86,60 @@ test('a changing triangle budget reuses an unchanged reduction and matches a fre
   assert.notEqual(draw(112), first)
   for (const budget of [300, 50, 49, 20, 21, 90, 100]) draw(budget)
   kitchen.dispose()
+})
+
+test('an isolated add reuses settled vertices even when the previous piece is still falling', t => {
+  const { board } = empty()
+  const kitchen = bakery()
+  board.lines.push({ id: 'a', body: { shape: 'ball', of: 'icing', size: [4, 4, 4], at: [2, 0, 1], turn: [0, 0, 0] } })
+  const first = sculpture(board, 'table', 150000, kitchen)
+  const stamp = [...kitchen.cache.values()][0]!.layers[0]!
+  const normals = t.mock.method(stamp.geometry.getAttribute('normal'), 'getX')
+  first.copies.get('a')![0]!.ranges[0]!.position.array.fill(0)
+  first.dispose()
+  board.lines.push({ id: 'b', body: { shape: 'cone', of: 'candy', size: [2, 2, 2], at: [0, 0, 0], turn: [0, 0, 0] } })
+  const warm = sculpture(board, 'table', 150000, kitchen)
+  assert.equal(normals.mock.callCount(), 0)
+  const cold = model({ ...empty(), board }, 'table')
+  assert.deepEqual(geometry(warm.group), geometry(cold.group))
+  cold.dispose()
+  warm.dispose()
+  kitchen.dispose()
+})
+
+test('the last additions and replacements on a 160-line board match a fresh picture', t => {
+  const group = new T.Group(), powder = createPowder()
+  const show = createShow(group, powder, () => false, () => {}, () => {})
+  const rng = random(998)
+  const shapes = ['box', 'cylinder', 'star', 'ball', 'window', 'ginger person', 'pine tree', 'snowman']
+  const adds: number[] = [], swaps: number[] = []
+  let state = empty()
+  for (let i = 0; i < 181; i++) {
+    const r = read(JSON.stringify({
+      id: 'p' + Math.min(i, 159), shape: shapes[i % shapes.length],
+      at: [rng() * 30 - 15, rng() * 30, rng() * 30 - 15],
+      size: [4 + rng() * 6, 4 + rng() * 6, 4 + rng() * 6], piped: true, many: { ring: 3, radius: 3 },
+    }), state.board)
+    assert(r.ok)
+    const next = apply(state, r.op, false)
+    assert(next.answer.ok)
+    state = next.state
+    if (i === 148) show.stop(state)
+    if (i <= 148) continue
+    show.play(r.op, state)
+    const start = performance.now()
+    show.update(i * 2)
+    const samples = i < 160 ? adds : swaps
+    samples.push(performance.now() - start)
+    show.update(i * 2 + 1.5)
+  }
+  const median = (a: number[]) => Math.round(a.sort((x, y) => x - y)[Math.floor(a.length / 2)]!)
+  t.diagnostic(`Median ms per update, adds ${median(adds)}, replacements ${median(swaps)}`)
+  assert.equal(show.count, 480)
+  assert(!show.busy())
+  const cold = model(state, 'table')
+  assert.deepEqual(geometry(group), geometry(cold.group))
+  cold.dispose()
+  show.dispose()
+  powder.dispose()
 })

@@ -58,39 +58,9 @@ function cluster(geometry: THREE.BufferGeometry, min: Vec3, span: Vec3, division
 // Dense houses keep each kind's authored silhouette and colors. Coalesce
 // nearby vertices into a regular grid, then keep one triangle per winding.
 export function reduceGeometry(geometry: THREE.BufferGeometry, triangles: number, size: Vec3) {
-  return reduction(geometry, triangles, size).geometry
-}
-
-// Any budget in [low, high] takes the same branches through the grid search.
-export function reduction(geometry: THREE.BufferGeometry, triangles: number, size: Vec3) {
-  let low = 0, high = Infinity
-  geometry.computeBoundingBox()
-  const bounds = geometry.boundingBox
-  if (!bounds) return { geometry: geometry.clone(), low, high }
-  const min = bounds.min.toArray()
-  const extent = bounds.getSize(new THREE.Vector3())
-  const span: Vec3 = [extent.x || 1, extent.y || 1, extent.z || 1]
-  const world: Vec3 = [extent.x * size[0], extent.y * size[1], extent.z * size[2]]
-  const longest = Math.max(...world, .001)
-  const detail = (axis: number, resolution: number) => Math.max(1, Math.round(resolution * Math.sqrt(axis / longest)))
-  let first = 1
-  let last = 32
-  let best: Grid | undefined
-  while (first <= last) {
-    const resolution = (first + last) >> 1
-    const grid = cluster(geometry, min, span, [detail(world[0], resolution), detail(world[1], resolution), detail(world[2], resolution)])
-    if (grid.corners.length <= triangles * 3) {
-      low = Math.max(low, grid.corners.length / 3)
-      if (grid.corners.length) best = grid
-      first = resolution + 1
-    } else {
-      high = Math.min(high, grid.corners.length / 3 - 1)
-      last = resolution - 1
-    }
-  }
-
+  const { best, min } = search(geometry, triangles, size, [])
   const result = geometry.clone()
-  if (!best) return { geometry: result, low, high }
+  if (!best) return result
   const position = result.getAttribute('position')
   for (let i = 0; i < position.count; i++) {
     const cell = best.cells[best.clusters[i] ?? 0]
@@ -102,5 +72,67 @@ export function reduction(geometry: THREE.BufferGeometry, triangles: number, siz
   result.setIndex(best.corners)
   result.computeBoundingBox()
   result.computeBoundingSphere()
+  return result
+}
+
+// Any budget in [low, high] takes the same branches through the grid search.
+function search(geometry: THREE.BufferGeometry, triangles: number, size: Vec3, costs: number[]) {
+  let low = 0, high = Infinity
+  if (!costs.length) geometry.computeBoundingBox()
+  const bounds = geometry.boundingBox!
+  const min = bounds.min.toArray()
+  const extent = bounds.getSize(new THREE.Vector3())
+  const span: Vec3 = [extent.x || 1, extent.y || 1, extent.z || 1]
+  const world: Vec3 = [extent.x * size[0], extent.y * size[1], extent.z * size[2]]
+  const longest = Math.max(...world, .001)
+  const detail = (axis: number, resolution: number) => Math.max(1, Math.round(resolution * Math.sqrt(axis / longest)))
+  let first = 1
+  let last = 32
+  const at = (n: number) => cluster(geometry, min, span, [detail(world[0], n), detail(world[1], n), detail(world[2], n)])
+  let chosen = 0, best: Grid | undefined
+  while (first <= last) {
+    const resolution = (first + last) >> 1
+    const grid = costs[resolution] === undefined ? at(resolution) : undefined
+    const cost = costs[resolution] ??= grid!.corners.length / 3
+    if (cost <= triangles) {
+      low = Math.max(low, cost)
+      if (cost) {
+        chosen = resolution
+        best = grid
+      }
+      first = resolution + 1
+    } else {
+      high = Math.min(high, cost - 1)
+      last = resolution - 1
+    }
+  }
+
+  if (chosen) best ??= at(chosen)
+  return { best, low, high, min }
+}
+
+// The free builder only needs the surviving vertices, in first-use order.
+export function reduction(geometry: THREE.BufferGeometry, triangles: number, size: Vec3, costs: number[]) {
+  const { best, low, high, min } = search(geometry, triangles, size, costs)
+  if (!best) return { geometry, low, high }
+  const result = new THREE.BufferGeometry()
+  const lookup = new Int32Array(best.clusters.length).fill(-1)
+  const vertices: number[] = []
+  result.setIndex(best.corners.map(i => {
+    if (lookup[i] === -1) lookup[i] = vertices.push(i) - 1
+    return lookup[i]!
+  }))
+  for (const [name, attr] of Object.entries(geometry.attributes)) {
+    const field = new THREE.BufferAttribute(new Float32Array(vertices.length * attr.itemSize), attr.itemSize)
+    for (let i = 0; i < vertices.length; i++) {
+      const from = vertices[i]!
+      if (name !== 'position') field.copyAt(i, attr as THREE.BufferAttribute, from)
+      else {
+        const { sum, count, foot } = best.cells[best.clusters[from]!]!
+        field.setXYZ(i, sum[0] / count, foot ? min[1] : sum[1] / count, sum[2] / count)
+      }
+    }
+    result.setAttribute(name, field)
+  }
   return { geometry: result, low, high }
 }

@@ -13,33 +13,17 @@ export type Copy = { box: T.Box3; ranges: Range[]; look: Look; count: number }
 type Slice = { layer: Layer; matrix: T.Matrix4; copy: Copy; cane: boolean }
 type Template = { layers: Layer[]; triangles: number }
 type Cache = Map<string, Template>
+type Stamp = { matrix: T.Matrix4; start: number; box: T.Box3; fields: readonly T.BufferAttribute[] }
+type Stamps = Map<T.BufferGeometry, Stamp[]>
 
-// Reduction clusters vertices. Only copy the survivors to the board, even
-// when the original stamp contained thousands of points.
-function compact(source: T.BufferGeometry) {
-  const lookup = new Map<number, number>()
-  const result = new T.BufferGeometry()
-  const indices = Array.from(source.index!.array, i => {
-    if (!lookup.has(i)) lookup.set(i, lookup.size)
-    return lookup.get(i)!
-  })
-  result.setIndex(indices)
-  for (const [name, attr] of Object.entries(source.attributes)) {
-    const field = new T.BufferAttribute(new Float32Array(lookup.size * attr.itemSize), attr.itemSize)
-    for (const [from, to] of lookup) field.copyAt(to, attr as T.BufferAttribute, from)
-    result.setAttribute(name, field)
-  }
-  return result
-}
-
-const reductions = new WeakMap<T.BufferGeometry, ReturnType<typeof reduction>>()
+const reductions = new WeakMap<T.BufferGeometry, ReturnType<typeof reduction> & { costs: number[] }>()
 
 function smaller(source: T.BufferGeometry, share: number) {
   const saved = reductions.get(source)
   if (saved && saved.low <= share && share <= saved.high) return saved.geometry
-  const result = reduction(source, share, [1, 1, 1])
-  if (triangleCount(result.geometry) <= share) result.geometry = compact(result.geometry)
-  reductions.set(source, result)
+  const costs = saved?.costs ?? []
+  const result = reduction(source, share, [1, 1, 1], costs)
+  reductions.set(source, { ...result, costs })
   return result.geometry
 }
 
@@ -98,33 +82,52 @@ function segments(thing: Thing, detail: Detail, pixelsPerCm: number) {
   return T.MathUtils.clamp(Math.round(1.8 * Math.sqrt(pixels) / 4) * 4, 8, detail === 'village' ? 12 : 36)
 }
 
-// One indexed mesh for opaque layers, another for glass. Bake reflection into
-// winding as well as vertices. Three's instance matrices cannot reflect.
-function merge(slices: Slice[], material: T.MeshStandardMaterial) {
+function buffers(slices: Slice[], pool: ArrayBuffer[]) {
   let vertices = 0, indices = 0
   for (const { layer: { geometry: g } } of slices) {
     vertices += g.getAttribute('position').count
     indices += triangleCount(g) * 3
   }
-  const g = new T.BufferGeometry()
+  // Keep the last board intact while copying from it. Reuse the one before that.
+  const bytes = Float32Array.BYTES_PER_ELEMENT * (24 * vertices + indices)
+  const buffer = pool.length > 1 ? pool.shift() : undefined
+  const data = buffer && buffer.byteLength >= bytes ? buffer : new ArrayBuffer(Math.ceil(bytes * 1.1))
+  let offset = 0
+  const geometry = new T.BufferGeometry()
+  geometry.addEventListener('dispose', () => pool.push(data))
   function field(name: string, size: number) {
-    const attr = new T.BufferAttribute(new Float32Array(vertices * size), size)
-    g.setAttribute(name, attr)
+    const array = new Float32Array(data, offset, vertices * size)
+    offset += array.byteLength
+    const attr = new T.BufferAttribute(array, size)
+    if (name !== 'rest') geometry.setAttribute(name, attr)
     return attr
   }
-  const position = field('position', 3), normal = field('normal', 3), colors = field('color', 3)
-  const cm = field('localCm', 3), axis = field('localAxis', 3), accent = field('accent', 2), surface = field('surface', 4)
-  const rest = new Float32Array(vertices * 3)
-  const index = new Uint32Array(indices)
+  const position = field('position', 3)
+  const fields = [field('rest', 3), field('normal', 3), field('color', 3), field('localCm', 3),
+    field('localAxis', 3), field('accent', 2), field('surface', 4)] as const
+  const index = new Uint32Array(data, offset, indices)
+  geometry.setIndex(new T.BufferAttribute(index, 1))
+  return { geometry, position, index, fields }
+}
+
+function copyStamp(last: Stamp, fields: Stamp['fields'], start: number, count: number) {
+  for (let k = 0; k < fields.length; k++) {
+    const { array, itemSize } = fields[k]!
+    const from = last.start * itemSize
+    array.set(last.fields[k]!.array.subarray(from, from + count * itemSize), start * itemSize)
+  }
+  return last.box
+}
+
+function painter([rest, normal, colors, cm, axis, accent, surface]: ReturnType<typeof buffers>['fields']) {
   const p = new T.Vector3(), v = new T.Vector3(), scale = new T.Vector3()
   const transform = new T.Matrix3()
-  let start = 0, cursor = 0
-  for (const { layer, matrix, copy, cane } of slices) {
+  return ({ layer, matrix, cane }: Slice, start: number) => {
+    const box = new T.Box3()
     const source = layer.geometry
     const xyz = source.getAttribute('position'), normals = source.getAttribute('normal')
     const tint = source.getAttribute('color'), uv = source.getAttribute('uv')
     const { color, rough, finish, light, stamp } = recipe(layer)
-    const reverse = matrix.determinant() < 0
     transform.getNormalMatrix(matrix)
     scale.setFromMatrixScale(matrix)
     for (let i = 0; i < xyz.count; i++) {
@@ -141,24 +144,51 @@ function merge(slices: Slice[], material: T.MeshStandardMaterial) {
       }
       p.applyMatrix4(matrix)
       v.applyNormalMatrix(transform)
-      position.setXYZ(j, p.x, p.y, p.z)
+      rest.setXYZ(j, p.x, p.y, p.z)
       normal.setXYZ(j, v.x, v.y, v.z)
       if (tint) colors.setXYZ(j, tint.getX(i), tint.getY(i), tint.getZ(i))
       else colors.setXYZ(j, color.r, color.g, color.b)
       surface.setXYZW(j, rough, finish, light, stamp)
-      copy.box.expandByPoint(p)
+      box.expandByPoint(p)
     }
-    const count = triangleCount(source) * 3
-    for (let i = 0; i < count; i++) {
-      const j = reverse ? i + 2 - 2 * (i % 3) : i
-      index[cursor++] = start + (source.index?.getX(j) ?? j)
-    }
-    copy.ranges.push({ start, end: start + xyz.count, position, rest })
-    start += xyz.count
+    return box
   }
-  rest.set(position.array)
-  g.setIndex(new T.BufferAttribute(index, 1))
-  const mesh = new T.Mesh(g, material)
+}
+
+// One indexed mesh for opaque layers, another for glass. Bake reflection into
+// winding as well as vertices. Three's instance matrices cannot reflect.
+function merge(slices: Slice[], material: T.MeshStandardMaterial, previous: Stamps, next: Stamps, pool: ArrayBuffer[]) {
+  const { geometry, fields, position, index } = buffers(slices, pool)
+  const paint = painter(fields)
+  const rest = fields[0].array as Float32Array
+  let start = 0, cursor = 0
+  for (const slice of slices) {
+    const { layer: { geometry: source }, matrix, copy } = slice
+    const vertices = source.getAttribute('position').count
+    const stamps = next.get(source) ?? []
+    const last = previous.get(source)?.[stamps.length]
+    const box = last?.matrix.equals(matrix) ? copyStamp(last, fields, start, vertices) : paint(slice, start)
+    stamps.push({ matrix, start, box, fields })
+    next.set(source, stamps)
+    copy.box.union(box)
+    const reverse = matrix.determinant() < 0
+    const indices = source.index?.array
+    const count = indices?.length ?? vertices
+    if (reverse) {
+      for (let i = 0; i < count; i++) {
+        const j = i + 2 - 2 * (i % 3)
+        index[cursor++] = start + (indices?.[j] ?? j)
+      }
+    } else if (indices) {
+      for (let i = 0; i < count; i++) index[cursor++] = start + indices[i]!
+    } else {
+      for (let i = 0; i < count; i++) index[cursor++] = start + i
+    }
+    copy.ranges.push({ start, end: start + vertices, position, rest })
+    start += vertices
+  }
+  position.array.set(rest)
+  const mesh = new T.Mesh(geometry, material)
   mesh.receiveShadow = true
   mesh.castShadow = !material.transparent
   mesh.frustumCulled = false
@@ -169,9 +199,11 @@ export function bakery() {
   const cache: Cache = new Map()
   const solid = pastry(false), glass = pastry(true)
   return {
-    cache, solid, glass,
+    cache, solid, glass, stamps: new Map() as Stamps, opaque: [] as ArrayBuffer[], clear: [] as ArrayBuffer[],
     dispose() {
       cache.clear()
+      this.stamps.clear()
+      this.opaque.length = this.clear.length = 0
       solid.dispose()
       glass.dispose()
     },
@@ -239,8 +271,12 @@ export function sculpture(board: Board, detail: Detail, budget: number, kitchen:
   for (const [id, line] of copies) copies.set(id, line.filter(copy => copy.count))
   for (const [key, entry] of cache) if (!used.has(entry)) cache.delete(key)
   const meshes: ReturnType<typeof merge>[] = []
-  if (solid.length) meshes.push(merge(solid, kitchen.solid))
-  if (clear.length) meshes.push(merge(clear, kitchen.glass))
+  const stamps: Stamps = new Map()
+  if (solid.length) meshes.push(merge(solid, kitchen.solid, kitchen.stamps, stamps, kitchen.opaque))
+  else kitchen.opaque.length = 0
+  if (clear.length) meshes.push(merge(clear, kitchen.glass, kitchen.stamps, stamps, kitchen.clear))
+  else kitchen.clear.length = 0
+  kitchen.stamps = stamps
   for (const mesh of meshes) group.add(mesh)
   return {
     group, triangles, copies, count,
@@ -259,6 +295,7 @@ export function model(state: State2, detail: Detail) {
   const kitchen = bakery()
   const fresh = sculpture(state.board, detail, budget, kitchen)
   kitchen.cache.clear()
+  kitchen.stamps.clear()
   group.add(fresh.group)
   return {
     group, triangles: fresh.triangles + (old?.triangles ?? 0),
