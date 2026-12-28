@@ -25,23 +25,26 @@ function spot() {
 // Distant roofs and snowy firs move more slowly than the street.
 function skyline(map: T.Texture) {
   const far = new T.Group()
-  function batch(geometry: T.BufferGeometry, material: T.Material = new T.MeshLambertMaterial({ color: 0xb2caed }), capacity = 160) {
-    const mesh = new T.InstancedMesh(geometry, material, capacity)
-    mesh.count = 0
-    far.add(mesh)
-    const stamp = new T.Object3D()
+  const batches: (() => void)[] = []
+  function batch(geometry: T.BufferGeometry, material: T.Material = new T.MeshLambertMaterial({ color: 0xb2caed })) {
+    const stamps: { matrix: T.Matrix4; color: T.Color }[] = []
+    batches.push(() => {
+      const mesh = new T.InstancedMesh(geometry, material, stamps.length)
+      stamps.forEach(({ matrix, color }, i) => {
+        mesh.setMatrixAt(i, matrix)
+        mesh.setColorAt(i, color)
+      })
+      far.add(mesh)
+    })
     return (x: number, y: number, z: number, w: number, h: number, d: number, color: number) => {
-      stamp.position.set(x, y, z)
-      stamp.scale.set(w, h, d)
-      stamp.updateMatrix()
-      mesh.setMatrixAt(mesh.count, stamp.matrix)
-      mesh.setColorAt(mesh.count++, new T.Color(color))
+      const matrix = new T.Matrix4().makeScale(w, h, d).setPosition(x, y, z)
+      stamps.push({ matrix, color: new T.Color(color) })
     }
   }
   const mound = batch(new T.SphereGeometry(1, 24, 12))
   const block = batch(new T.BoxGeometry(), new T.MeshBasicMaterial())
   const roof = batch(new T.ConeGeometry(.707, 1, 4).rotateY(Math.PI / 4))
-  const pine = batch(new T.ConeGeometry(.5, 1, 8), new T.MeshLambertMaterial({ color: 0xb2caed, flatShading: true }), 9 * (15 * 3 + 4 * 8))
+  const pine = batch(new T.ConeGeometry(.5, 1, 8), new T.MeshLambertMaterial({ color: 0xb2caed, flatShading: true }))
   const glow = batch(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false, opacity: .5 }))
   // Four hills make one repeating stretch of the distant street.
   for (let i = -1; i < 8; i++) {
@@ -78,6 +81,7 @@ function skyline(map: T.Texture) {
       }
     }
   }
+  for (const finish of batches) finish()
   return far
 }
 
