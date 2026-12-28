@@ -32,26 +32,32 @@ export async function openVillage(root: HTMLElement, { session, leave, brought }
   const home = make('button', { type: 'button', class: 'red-pill home', click: leave }, SANTA.villageLeave)
   const header = make('header', {}, head, home, make('p', {}, welcome, SANTA.villageUnder.slice(invitation)))
   const canvas = make('canvas', { 'aria-hidden': 'true' })
-  const step = (direction: number) => street.scrollBy({ left: direction * pitch, behavior: 'smooth' })
+  const step = (direction: number) => {
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+    street.scrollBy({ left: direction * pitch, behavior: still ? 'instant' : 'smooth' })
+  }
   const back = make('button', { class: 'step back', 'aria-label': 'Previous house', click: () => step(-1), hidden: true })
   const ahead = make('button', { class: 'step ahead', 'aria-label': 'Next house', click: () => step(1), hidden: true })
-  const night = make('div', { class: 'night' }, canvas, header, street, back, ahead)
+  const night = make('div', { class: 'night' }, canvas, header, back, ahead, street)
   root.replaceChildren(night)
   root.scrollTop = 0
   head.focus()
 
   const houses: VillageHouse[] = []
-  const sky: HTMLElement[] = []
+  let firstHouse: HTMLElement | undefined
   let scene: ReturnType<typeof lightVillage> | undefined
   let pitch = 0
 
   function align() {
-    if (!sky[0] || !night.isConnected || root.hidden) return
-    const first = sky[0].getBoundingClientRect()
+    if (!firstHouse || !night.isConnected || root.hidden) return
+    const first = firstHouse.getBoundingClientRect()
     pitch = first.width
     if (!pitch) return
-    back.hidden = street.scrollLeft < 1
-    ahead.hidden = street.scrollWidth - street.clientWidth - street.scrollLeft < 1
+    const atStart = street.scrollLeft < 1
+    const atEnd = street.scrollWidth - street.clientWidth - street.scrollLeft < 1
+    if ((atStart && document.activeElement === back) || (atEnd && document.activeElement === ahead)) street.focus({ preventScroll: true })
+    back.hidden = atStart
+    ahead.hidden = atEnd
     const frame = night.getBoundingClientRect()
     const plots = inReach(houses.length, first.left - frame.left + pitch / 2, pitch, frame.width)
     scene?.move(plots, pitch, first.top - frame.top, first.height)
@@ -85,7 +91,7 @@ export async function openVillage(root: HTMLElement, { session, leave, brought }
   function plot(house: VillageHouse) {
     const index = houses.push(house) - 1
     const space = make('div', { class: 'house', role: 'img', 'aria-label': `${house.name}, a gingerbread house` })
-    sky.push(space)
+    firstHouse ??= space
     space.addEventListener('pointerdown', event => {
       if (event.pointerType !== 'mouse' || event.button !== 0 || !scene) return
       space.setPointerCapture(event.pointerId)
@@ -138,8 +144,8 @@ export async function openVillage(root: HTMLElement, { session, leave, brought }
     }
   }
   await walk()
-  if (!sky[0] || !night.isConnected) return
-  size.observe(sky[0])
+  if (!firstHouse || !night.isConnected) return
+  size.observe(firstHouse)
   size.observe(night)
   try {
     const { lightVillage } = await import('./village-scene.ts')

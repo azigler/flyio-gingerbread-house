@@ -294,7 +294,7 @@ dialog .wrong { margin-top: 12px; color: var(--red-edge); }
   padding: max(18px, env(safe-area-inset-top)) 16px 0;
   text-shadow: 0 2px 5px #10214e;
 }
-#village h2 { font-size: clamp(1.4rem, 7vw, 2.125rem); }
+#village h2 { outline: none; font-size: clamp(1.4rem, 7vw, 2.125rem); }
 #village header p { flex-basis: 100%; line-height: 1.3; text-wrap: pretty; }
 .red-pill { min-height: 48px; padding: 0 22px; border-radius: 24px; font: 1.0625rem var(--title); color: var(--cream); background: var(--red); box-shadow: inset 0 0 0 4px var(--red), inset 0 0 0 5.5px rgb(251 240 217 / .6), 0 4px 0 var(--red-edge); }
 .red-pill:hover { background: #ad2824; }
@@ -360,6 +360,7 @@ dialog .wrong { margin-top: 12px; color: var(--red-edge); }
 .nobody { color: var(--ink); padding: 20px; }
 .step {
   position: absolute;
+  z-index: 1;
   top: 48%;
   width: 44px;
   height: 44px;
@@ -372,7 +373,9 @@ dialog .wrong { margin-top: 12px; color: var(--red-edge); }
 .step.back { left: 6px; transform: rotate(180deg); }
 .step.ahead { right: 6px; }
 .unlit .street { grid-template-rows: 0 auto; align-content: center; }
-.unlit .house, .unlit .tag::after { display: none; }
+.unlit .house { visibility: hidden; }
+.unlit .tag::after { display: none; }
+.unlit .step { top: auto; bottom: 12px; }
 
 @media (min-width: 720px) {
   #village header { flex-direction: column; padding: 28px 24px 0; gap: 8px; }
