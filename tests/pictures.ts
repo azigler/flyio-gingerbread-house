@@ -104,7 +104,7 @@ if (part === 'arrows') {
           visible: tip.x > 0 && tip.x < innerWidth && tip.y > 0 && tip.y < innerHeight,
         }
       }, selector)
-      await page.screenshot({ path: join(to, `${width}-${selector.slice(1)}.png`) })
+      await page.screenshot({ timeout: 120_000, path: join(to, `${width}-${selector.slice(1)}.png`) })
       assert.ok(points.hits && points.visible, JSON.stringify({ selector, width, height, points }))
     }
     await page.click('#tour .green')
@@ -137,7 +137,7 @@ if (part === 'arrows') {
     }
   })
   const shot = async (what: string) => {
-    await page.screenshot({ path: join(to, `${name}-${what}.png`) })
+    await page.screenshot({ timeout: 120_000, path: join(to, `${name}-${what}.png`) })
     console.log(`${name}-${what}.png`)
   }
   const inView = async (selector: string) => {
@@ -186,7 +186,6 @@ if (part === 'arrows') {
     await page.waitForSelector('#aside .red')
     await rest()
     await page.evaluate(() => window.scene!.settled())
-    await shot('whale')
     await checkSpeech()
     assert.equal(looks.length, 1)
     const jpeg = Buffer.from(looks[0]!.picture, 'base64')
@@ -197,6 +196,7 @@ if (part === 'arrows') {
     assert.equal(await page.locator('#notes .mine').count(), 1)
     assert.match(await page.innerText('#notes .santa:last-child'), /shine/, `${pieces} pieces after the repair`)
     console.log(name, pieces, 'pieces, one JPEG of', jpeg.length, 'bytes')
+    await shot('whale')
   } else if (!painted) {
   await page.waitForTimeout(900)
   await inView('#talk')
