@@ -99,12 +99,13 @@ function inputTokens(body: string, messages: Message[]) {
 }
 
 export async function* complete(gateway: Gateway, model: Model, messages: Message[], signal: AbortSignal,
-  reserve: (model: Model) => ReturnType<Reserve>, max_tokens = 9000): AsyncGenerator<string> {
+  reserve: (model: Model) => ReturnType<Reserve>, options: { max_tokens?: number; looking?: boolean } = {}): AsyncGenerator<string> {
+  const { max_tokens = 9000, looking } = options
   const body = JSON.stringify({ model, messages, max_tokens, stream: true, stream_options: { include_usage: true },
     reasoning: model === haiku ? { enabled: false } : { effort: 'low' } })
   signal.throwIfAborted()
   const settle = reserve(model)
-  if (!settle && model === opus) return yield* complete(gateway, sol, messages, signal, reserve, max_tokens)
+  if (!settle && model === opus) return yield* complete(gateway, sol, messages, signal, reserve, options)
   if (!settle) throw new EmptyJar()
   let buffer = ''
   let paid = false, received = false, timedOut = false, written = 0
@@ -120,7 +121,7 @@ export async function* complete(gateway: Gateway, model: Model, messages: Messag
         if (!line.startsWith('data:')) throw Error('Bad stream')
         const data = line.slice(5).trim()
         if (data === '[DONE]') {
-          if (!received) throw Error('No content')
+          if (!received && !looking) throw Error('No content')
           return
         }
         const event = JSON.parse(data)
@@ -152,5 +153,5 @@ export async function* complete(gateway: Gateway, model: Model, messages: Messag
       if (model === sol) settle(0.003 + tokens * 0.0000015 + written * 0.000003)
     }
   }
-  yield* complete(gateway, sol, messages, signal, reserve, max_tokens)
+  yield* complete(gateway, sol, messages, signal, reserve, options)
 }

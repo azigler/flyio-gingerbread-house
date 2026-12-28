@@ -666,15 +666,16 @@ test('look needs eight adds and accepts at most 25 lines, even after a fallback'
   assert.deepEqual(models, [opus, opus, sol, sol])
 })
 
-test('a look with no repairs still uses its one chance', async () => {
-  const replies = [whale, 'Looks lovely!\n---\n']
-  const { call, create } = kitchen((...args) => fakes(replies.shift())(...args))
+for (const reply of ['', 'Looks lovely!\n---\n']) test('a look without repairs uses one call: ' + (reply ? 'speech' : 'empty'), async () => {
+  let attempts = 0
+  const { call, create } = kitchen((...args) => fakes(attempts++ ? reply : whale)(...args))
   const path = await create()
   const { rev } = await done(await call(path + '/say', { text: 'whale' }))
   const look = () => call(path + '/look', { picture, rev })
   const result = await done(await look())
   assert.equal(result.rev, rev)
   assert.equal(result.line, undefined)
+  assert.equal(attempts, 2)
   assert.equal(result.look, false)
   assert.equal((await look()).status, 400)
 })

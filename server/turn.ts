@@ -68,7 +68,7 @@ export async function turn(store: Store, gateway: Gateway, saved: Saved, wish: W
       if (chosen !== model) say('')
       model = chosen
       return store.reserve(chosen, address)
-    })
+    }, { looking })
     const santa = await readOrders(stream, speech => { if (!looking) say(speech) }, place, looking)
     signal.throwIfAborted()
     if (!looking) {
