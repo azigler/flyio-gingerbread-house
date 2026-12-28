@@ -380,13 +380,14 @@ export class Session {
     turn.looking = true
     const rev = this.rev
     const stopped = new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }))
-    const timeout = setTimeout(() => turn.look.abort(), this.tools.patience ?? 45_000)
+    let timeout: ReturnType<typeof setTimeout> | undefined
     try {
       await Promise.race([kitchen.settled(), stopped])
       if (signal.aborted || hidden?.()) return
       const picture = await Promise.race([kitchen.picture(), stopped])
       if (!picture || picture.length > 400_000 || signal.aborted || hidden?.() || rev !== this.rev) return
       turn.posted = true
+      timeout = setTimeout(() => turn.look.abort(), this.tools.patience ?? 45_000)
       const reply = await this.ask(`/api/houses/${encodeURIComponent(this.id)}/look`, {
         method: 'POST', signal, body: JSON.stringify({ rev, picture }),
       })
