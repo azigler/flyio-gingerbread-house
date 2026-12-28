@@ -132,13 +132,13 @@ test('the save budget drops the oldest boards first and leaves a full board inta
   assert.deepEqual(store.house(saved.id, 'guest')!.state, kept)
 })
 
-test('Opus reservations share six dollars a day and one fifty per address', t => {
+test('Opus reservations share six dollars a day and three per address', t => {
   let now = Date.parse('2026-12-27T12:00:00Z')
   const store = new Store(':memory:', () => now)
   t.after(() => store.db.close())
-  for (const address of ['a', 'b', 'c', 'd']) {
+  for (const address of ['a', 'b']) {
     assert.equal(store.model(address), opus)
-    for (let i = 0; i < 6; i++) assert.ok(store.reserve(opus, address))
+    for (let i = 0; i < 12; i++) assert.ok(store.reserve(opus, address))
     assert.equal(store.reserve(opus, address), null)
     assert.equal(store.model(address), sol)
     store.reserve(sol, address)!(0.01)
@@ -147,13 +147,13 @@ test('Opus reservations share six dollars a day and one fifty per address', t =>
   assert.equal(store.reserve(opus, 'e'), null)
   now += day
   assert.equal(store.model('a'), opus)
-  store.reserve(opus, 'a')!(1.26)
+  store.reserve(opus, 'a')!(2.76)
   assert.equal(store.model('a'), sol)
   assert.equal(store.model('b'), opus)
   now += 3 * day
   store.admit('a', 'turn')
   assert.equal(store.db.prepare('SELECT count(address) n FROM calls').get()?.n, 0)
-  assert.equal(store.db.prepare('SELECT sum(cost) n FROM calls').get()?.n, 7_300_000_000)
+  assert.equal(store.db.prepare('SELECT sum(cost) n FROM calls').get()?.n, 8_780_000_000)
 })
 
 test('legacy calls keep their cost and count toward the shared Opus limit', t => {

@@ -12,7 +12,7 @@ const prices = { [opus]: 0.25 * dollar, [sol]: 0.05 * dollar, [haiku]: 0.005 * d
 const remaining = `(SELECT ${24 * dollar} - total(cost) FROM calls)
   - (SELECT round(total(seconds) * 0.0043 * ${dollar} / 60) FROM audio)`
 const share = `(SELECT total(cost) + ${prices[opus]} <= ${6 * dollar}
-  AND total(cost) FILTER (WHERE address = $address) + ${prices[opus]} <= ${1.50 * dollar}
+  AND total(cost) FILTER (WHERE address = $address) + ${prices[opus]} <= ${3 * dollar}
   FROM calls WHERE day = $day AND model = '${opus}')`
 const dayMs = 86_400_000
 export type Saved = { id: string; rev: number; state: State2; history: Exchange[]; look?: Model }

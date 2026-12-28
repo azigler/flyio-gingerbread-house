@@ -121,7 +121,7 @@ test('usage survives restart and the address share resets at Pacific midnight', 
   const dir = scratch()
   const file = join(dir, 'houses.sqlite')
   let time = Date.parse('2026-12-31T07:59:00Z')
-  const costs = [1.50, 14.50, 0.09, 7.91]
+  const costs = [3, 13, 0.09, 7.91]
   const models: string[] = []
   const gateway: Gateway = async (...args) => {
     const { model, max_tokens, reasoning } = JSON.parse(String(args[1]))
@@ -791,7 +791,7 @@ for (const first of ['comments', 'error', 'done']) test('Opus fallback before co
 })
 
 test('only the address that spent its share changes model, without closing the kitchen', async () => {
-  const { call, create, store } = kitchen(fakes(fakeReply, '', 1.50))
+  const { call, create, store } = kitchen(fakes(fakeReply, '', 3))
   const path = await create() + '/say'
   for (const ip of ['192.0.2.1', '::ffff:192.0.2.1', '192.0.2.2']) {
     const end = await done(await call(path, { text: 'snow' }, { 'fly-client-ip': ip }))
