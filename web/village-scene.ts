@@ -298,6 +298,7 @@ export function lightVillage(canvas: HTMLCanvasElement, session: Session, houses
       })
       map.dispose()
       renderer.dispose()
+      renderer.forceContextLoss()
     },
   }
 }

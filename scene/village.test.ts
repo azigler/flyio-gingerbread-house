@@ -74,3 +74,9 @@ test('a failed bake is consumed once and the next house draws even with reduced 
   assert.equal(frames.length, 0)
   village.dispose()
 })
+
+test('leaving releases the village context after disposal without reporting a failure', () => {
+  const { village, calls } = street()
+  village.dispose()
+  assert.deepEqual(calls, ['dispose', 'loss'])
+})
