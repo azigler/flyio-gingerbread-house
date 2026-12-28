@@ -1,0 +1,70 @@
+Ho ho ho, the fog is rolling in by the marshmallow-load, and those famous orange towers are poking right through it! Mind the wet icing, and do wave to Karl, he's the fog and he lives here.
+---
+{"make":"tower","shape":"box","round":1,"of":"dark gingerbread","pattern":"stones","at":[0,0,0],"size":[7,3,13]}
+{"make":"tower","shape":"box","of":"gingerbread","piped":true,"at":[0,2.6,4],"size":[3.6,12.4,3],"many":{"mirror":"z"}}
+{"make":"tower","shape":"box","of":"gingerbread","piped":true,"at":[0,14.6,4],"size":[3.1,8.6,2.6],"many":{"mirror":"z"}}
+{"make":"tower","shape":"box","of":"gingerbread","piped":true,"at":[0,22.8,4],"size":[2.7,8.4,2.3],"many":{"mirror":"z"}}
+{"make":"tower","shape":"box","of":"gingerbread","piped":true,"at":[0,30.8,4],"size":[2.3,8,2],"many":{"mirror":"z"}}
+{"make":"tower","shape":"box","of":"icing","color":"#e2492b","at":[0,3.4,4],"size":[2.4,10.6,3.5],"many":{"mirror":"z"}}
+{"make":"tower","shape":"box","of":"icing","color":"#e2492b","at":[0,15.2,4],"size":[2,7.2,3.1],"many":{"mirror":"z"}}
+{"make":"tower","shape":"box","of":"icing","color":"#e2492b","at":[0,23.4,4],"size":[1.7,7,2.8],"many":{"mirror":"z"}}
+{"make":"tower","shape":"box","of":"icing","color":"#e2492b","at":[0,31.4,4],"size":[1.4,6.8,2.5],"many":{"mirror":"z"}}
+{"make":"tower","shape":"box","of":"icing","color":"#e2492b","at":[0,18,0],"size":[2,2.6,6.4]}
+{"make":"tower","shape":"box","of":"icing","color":"#e2492b","at":[0,24.4,0],"size":[1.8,2.3,6.4]}
+{"make":"tower","shape":"box","of":"icing","color":"#e2492b","at":[0,30.4,0],"size":[1.6,2.1,6.6]}
+{"make":"tower","shape":"box","of":"icing","color":"#e2492b","at":[0,36.2,0],"size":[1.5,2,6.6]}
+{"make":"tower","shape":"tube","of":"icing","color":"#e2492b","path":[[0,3,-3],[0,10.8,3]],"thick":0.9}
+{"make":"tower","shape":"tube","of":"icing","color":"#e2492b","path":[[0,3,3],[0,10.8,-3]],"thick":0.9}
+{"make":"tower","shape":"box","round":1,"of":"icing","color":"#e2492b","at":[0,38.5,4],"size":[3.2,1.3,2.8],"many":{"mirror":"z"}}
+{"make":"tower","shape":"gumdrop","color":"#ff3b30","glow":0.8,"at":[0,39.6,4],"size":[1.4,1.6,1.4],"many":{"mirror":"z"}}
+{"id":"towers","use":"tower","at":[13,0.5,0],"many":{"mirror":"x"}}
+{"id":"deck","shape":"box","of":"gingerbread","pattern":"waffle","piped":true,"at":[0,11,0],"size":[53,1.5,8.6]}
+{"id":"cable front","shape":"tube","of":"icing","color":"#e2492b","path":[[-13,39.7,4],[-10,29.3,4],[-7.5,22.8,4],[-5,18.2,4],[-2.5,15.4,4],[0,14.5,4],[2.5,15.4,4],[5,18.2,4],[7.5,22.8,4],[10,29.3,4],[13,39.7,4]],"thick":0.8}
+{"id":"cable back","shape":"tube","of":"icing","color":"#e2492b","path":[[-13,39.7,-4],[-10,29.3,-4],[-7.5,22.8,-4],[-5,18.2,-4],[-2.5,15.4,-4],[0,14.5,-4],[2.5,15.4,-4],[5,18.2,-4],[7.5,22.8,-4],[10,29.3,-4],[13,39.7,-4]],"thick":0.8}
+{"id":"side cable 1","shape":"tube","of":"icing","color":"#e2492b","path":[[13,39.7,4],[16.5,30.5,4],[20,22.9,4],[23.5,16.7,4],[26.2,12.2,4]],"thick":0.8}
+{"id":"side cable 2","shape":"tube","of":"icing","color":"#e2492b","path":[[-13,39.7,4],[-16.5,30.5,4],[-20,22.9,4],[-23.5,16.7,4],[-26.2,12.2,4]],"thick":0.8}
+{"id":"side cable 3","shape":"tube","of":"icing","color":"#e2492b","path":[[13,39.7,-4],[16.5,30.5,-4],[20,22.9,-4],[23.5,16.7,-4],[26.2,12.2,-4]],"thick":0.8}
+{"id":"side cable 4","shape":"tube","of":"icing","color":"#e2492b","path":[[-13,39.7,-4],[-16.5,30.5,-4],[-20,22.9,-4],[-23.5,16.7,-4],[-26.2,12.2,-4]],"thick":0.8}
+{"id":"bay","shape":"cylinder","of":"icing","color":"#4fa9c4","at":[0,0,0],"size":[54,0.8,54]}
+{"id":"hanger 2","shape":"cylinder","of":"icing","color":"#e2492b","at":[2,12.2,4],"size":[0.35,2.9,0.35],"many":{"mirror":"xz"}}
+{"id":"hanger 4","shape":"cylinder","of":"icing","color":"#e2492b","at":[4,12.2,4],"size":[0.35,4.7,0.35],"many":{"mirror":"xz"}}
+{"id":"hanger 6","shape":"cylinder","of":"icing","color":"#e2492b","at":[6,12.2,4],"size":[0.35,7.5,0.35],"many":{"mirror":"xz"}}
+{"id":"hanger 8","shape":"cylinder","of":"icing","color":"#e2492b","at":[8,12.2,4],"size":[0.35,11.8,0.35],"many":{"mirror":"xz"}}
+{"id":"hanger 10","shape":"cylinder","of":"icing","color":"#e2492b","at":[10,12.2,4],"size":[0.35,17,0.35],"many":{"mirror":"xz"}}
+{"id":"hanger 16","shape":"cylinder","of":"icing","color":"#e2492b","at":[16.5,12.2,4],"size":[0.35,18.2,0.35],"many":{"mirror":"xz"}}
+{"id":"hanger 19","shape":"cylinder","of":"icing","color":"#e2492b","at":[19,12.2,4],"size":[0.35,12.7,0.35],"many":{"mirror":"xz"}}
+{"id":"hanger 21","shape":"cylinder","of":"icing","color":"#e2492b","at":[21.5,12.2,4],"size":[0.35,7.9,0.35],"many":{"mirror":"xz"}}
+{"id":"hanger 24","shape":"cylinder","of":"icing","color":"#e2492b","at":[24,12.2,4],"size":[0.35,3.6,0.35],"many":{"mirror":"xz"}}
+{"id":"anchorages","shape":"box","of":"dark gingerbread","pattern":"bricks","piped":true,"at":[24.3,0.5,0],"size":[4.4,10.8,8],"many":{"mirror":"x"}}
+{"id":"fort point arch","shape":"arch","of":"icing","color":"#e2492b","at":[19.5,0.5,0],"size":[6,10.8,7],"thick":1,"many":{"mirror":"x"}}
+{"id":"road","shape":"box","of":"chocolate","at":[0,12.3,0],"size":[52.6,0.4,5.6]}
+{"id":"lane dots","shape":"sugar pearl","color":"#ffd45c","at":[0,12.6,0],"size":[0.5,0.4,0.5],"many":{"grid":[26,1,1],"step":[2,0,1]}}
+{"id":"deck trim","shape":"box","of":"icing","color":"#e2492b","at":[0,11.3,4.3],"size":[52.6,0.8,0.5],"many":{"mirror":"z"}}
+{"id":"deck pearls","shape":"sugar pearl","at":[0,12.4,4.2],"size":[0.6,0.6,0.6],"many":{"grid":[27,1,1],"step":[1.9,0,1]}}
+{"make":"car","shape":"box","round":1,"of":"candy","color":"#35b8a6","at":[0,0.3,0],"size":[2.4,1,1.5]}
+{"make":"car","shape":"box","round":1,"of":"candy glass","color":"#fff0b0","glow":0.5,"at":[-0.1,1.2,0],"size":[1.3,0.8,1.2]}
+{"make":"car","shape":"chocolate button","at":[0.75,0,0.7],"size":[0.7,0.7,0.4],"many":{"mirror":"xz"}}
+{"id":"traffic","use":"car","many":{"spots":[[-19,12.65,1.5],[-7,12.65,1.5],[1,12.65,1.5],[8,12.65,-1.5],[20,12.65,1.5]]}}
+{"id":"headlands","shape":"dome","of":"gingerbread","at":[-17,0.4,-13],"size":[13,13,12]}
+{"id":"city hill","shape":"dome","of":"gingerbread","at":[17,0.4,-13],"size":[13,9,12]}
+{"id":"headland trees","shape":"pine tree","many":{"spots":[[-17,13,-13],[-19.6,11.7,-13],[-14.4,11.7,-13]]},"size":[2.6,4.5,2.6]}
+{"id":"painted ladies","shape":"box","of":"shortbread","piped":true,"many":{"spots":[[14.6,8,-13],[17,8.5,-13],[19.4,8,-13]]},"size":[2.2,5,2.4]}
+{"id":"ladies roofs","shape":"wedge","of":"icing","color":"#f08aa8","many":{"spots":[[14.6,12.8,-13],[17,13.3,-13],[19.4,12.8,-13]]},"size":[2.7,2,2.8]}
+{"id":"ladies windows","shape":"window","many":{"spots":[[14.6,10,-11.8],[17,10.5,-11.8],[19.4,10,-11.8]]},"size":[1.1,1.6,0.4]}
+{"make":"puff","shape":"ball","of":"marshmallow","at":[0,0,0],"size":[6,4,4.4]}
+{"make":"puff","shape":"ball","of":"marshmallow","at":[-3.4,0,0.3],"size":[4.6,2.8,3.6]}
+{"make":"puff","shape":"ball","of":"marshmallow","at":[3.3,0,-0.2],"size":[4.8,3,3.6]}
+{"id":"low fog","use":"puff","many":{"spots":[[-14,0.5,8.5],[13,0.5,8.5],[0,0.5,-20],[-3,0.5,-9],[7,0.5,-10]]}}
+{"id":"drifting fog","use":"puff","many":{"spots":[[-17,25,-7.5],[19,21,-7.5],[14,31,7]]},"scale":0.8}
+{"id":"waves","shape":"tube","of":"white icing","path":[[-9,0.9,19],[-7,1.3,19.4],[-5,0.9,19],[-3,1.3,19.4],[-1,0.9,19],[1,1.3,19.4],[3,0.9,19],[5,1.3,19.4],[7,0.9,19]],"thick":0.5}
+{"id":"boat hull","shape":"cutout","of":"dark gingerbread","piped":true,"at":[0,0.6,14],"outline":[[-3,0],[3,0],[4.4,2.2],[-4,2.2]],"thick":2.6}
+{"id":"mast","shape":"cinnamon stick","at":[0,2.4,14],"size":[0.6,7.6,0.6]}
+{"id":"sails","shape":"cutout","of":"wafer","piped":true,"at":[0,3.4,14],"outline":[[0.2,0],[3.6,0],[0.2,6]],"thick":0.5}
+{"id":"jib","shape":"cutout","of":"icing","color":"#ffd45c","at":[0,3.4,14],"outline":[[-0.2,0],[-2.8,0],[-0.2,4.8]],"thick":0.5}
+{"id":"skipper","shape":"ginger person","at":[-3,2.6,14.4],"size":[1.8,2.8,0.7]}
+{"id":"shore gumdrops","shape":"gumdrop","color":"#f28a3c","at":[0,0.6,0],"size":[1.5,1.5,1.5],"many":{"ring":36,"radius":26}}
+{"id":"karl the fog","shape":"ball","of":"marshmallow","at":[0,21,-9],"size":[13,9,7]}
+{"id":"karl cheeks","shape":"ball","of":"marshmallow","at":[6,21.4,-9.3],"size":[6.5,5.4,5],"many":{"mirror":"x"}}
+{"id":"karl eyes","shape":"chocolate button","at":[2.2,25.4,-5.7],"size":[1.3,1.5,0.7],"many":{"mirror":"x"}}
+{"id":"karl smile","shape":"tube","of":"licorice","path":[[-2.2,24,-5.8],[-1.1,23.1,-6],[0,22.8,-6.1],[1.1,23.1,-6],[2.2,24,-5.8]],"thick":0.5}
+{"id":"karl's sunbather","shape":"ginger person","at":[0,28.7,-8.6],"size":[3.2,4.6,0.9],"turn":[-50,0,0]}

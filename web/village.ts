@@ -1,10 +1,10 @@
-// The village: the houses of others in the snow, each with its tag.
+// The tags move with the native scroller. The camera follows their centres.
 import type { VillageHouse } from '../server/wire.ts'
 import { store } from './store.ts'
 import { make } from './dom.ts'
 import { SANTA } from './lines.ts'
-import { paintHouse } from './paint.ts'
 import type { Session } from './session.ts'
+import type { lightVillage } from './village-scene.ts'
 
 export interface VillageTools {
   session: Session
@@ -12,50 +12,97 @@ export interface VillageTools {
   brought(house: VillageHouse): void
 }
 
+// One column ahead in either direction. The street shows at most three whole columns.
+export function inReach(count: number, first: number, pitch: number, width: number) {
+  const plots = []
+  const start = Math.max(0, Math.floor(-first / pitch - .5))
+  for (let index = start; index < count && index < start + 7; index++) {
+    const x = first + pitch * index
+    if (x >= width + pitch * 1.5) break
+    plots.push({ index, x, visible: x > -pitch / 2 && x < width + pitch / 2 })
+  }
+  return plots
+}
+
 export async function openVillage(root: HTMLElement, { session, leave, brought }: VillageTools): Promise<void> {
-  const street = make('ul', { class: 'street', 'aria-label': SANTA.village })
+  const street = make('ul', { class: 'street', tabindex: '0', 'aria-label': SANTA.village })
   const head = make('h2', { tabindex: '-1' }, SANTA.village)
-  // On the shortest screens keep the invitation in the last sentence.
   const invitation = SANTA.villageUnder.lastIndexOf('. ') + 2
   const welcome = make('span', { class: 'welcome' }, SANTA.villageUnder.slice(0, invitation))
-  const sign = make('div', { class: 'sign paper' }, head, make('p', {}, welcome, SANTA.villageUnder.slice(invitation)))
-  root.replaceChildren(make('header', {}, sign, make('button', { type: 'button', class: 'red-pill home', click: leave }, SANTA.villageLeave)), street)
+  const home = make('button', { type: 'button', class: 'red-pill home', click: leave }, SANTA.villageLeave)
+  const header = make('header', {}, head, home, make('p', {}, welcome, SANTA.villageUnder.slice(invitation)))
+  const canvas = make('canvas', { 'aria-hidden': 'true' })
+  const step = (direction: number) => {
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+    street.scrollBy({ left: direction * pitch, behavior: still ? 'instant' : 'smooth' })
+  }
+  const back = make('button', { class: 'step back', 'aria-label': 'Previous house', click: () => step(-1), hidden: true })
+  const ahead = make('button', { class: 'step ahead', 'aria-label': 'Next house', click: () => step(1), hidden: true })
+  const night = make('div', { class: 'night' }, canvas, header, back, ahead, street)
+  root.replaceChildren(night)
   root.scrollTop = 0
   head.focus()
-  street.scrollLeft = 0
 
-  // A house is fetched and painted when somebody walks up to it.
-  const near = new IntersectionObserver(
-    (seen) => {
-      for (const { isIntersecting, target } of seen) {
-        if (!isIntersecting) continue
-        near.unobserve(target)
-        const canvas = target as HTMLCanvasElement
-        session
-          .neighbour(canvas.dataset.id ?? '')
-          .then((one) => {
-            // Turning the phone or loading a taller tag changes the shared sky.
-            // Repaint at the new aspect ratio, and keep the snow under the houses.
-            new ResizeObserver(([box]) => {
-              if (!box?.contentRect.height) return
-              street.style.setProperty('--sky', `${box.contentRect.height}px`)
-              paintHouse(canvas, one.state.pieces)
-            }).observe(canvas)
-          })
-          .catch(() => {})
+  const houses: VillageHouse[] = []
+  let firstHouse: HTMLElement | undefined
+  let scene: ReturnType<typeof lightVillage> | undefined
+  let pitch = 0
+
+  function align() {
+    if (!firstHouse || !night.isConnected || root.hidden) return
+    const first = firstHouse.getBoundingClientRect()
+    pitch = first.width
+    if (!pitch) return
+    const atStart = street.scrollLeft < 1
+    const atEnd = street.scrollWidth - street.clientWidth - street.scrollLeft < 1
+    if ((atStart && document.activeElement === back) || (atEnd && document.activeElement === ahead)) street.focus({ preventScroll: true })
+    back.hidden = atStart
+    ahead.hidden = atEnd
+    const frame = night.getBoundingClientRect()
+    const plots = inReach(houses.length, first.left - frame.left + pitch / 2, pitch, frame.width)
+    scene?.move(plots, pitch, first.top - frame.top, first.height)
+  }
+
+  // Escape and a successful copy both remove the street from outside this module.
+  const size = new ResizeObserver(align)
+  const closed = new MutationObserver(() => {
+    if (!root.hidden && night.parentNode === root) return
+    closed.disconnect()
+    size.disconnect()
+    scene?.dispose()
+  })
+  closed.observe(root, { childList: true, attributes: true, attributeFilter: ['hidden'] })
+  street.addEventListener('scroll', align)
+  street.addEventListener('wheel', event => {
+    if (event.ctrlKey || event.shiftKey || event.deltaX || !event.deltaY || root.scrollHeight > root.clientHeight) return
+    if (event.deltaY > 0 ? ahead.hidden : back.hidden) return
+    event.preventDefault()
+    street.scrollLeft += event.deltaY * (event.deltaMode ? 32 : 1)
+  }, { passive: false })
+
+  function noPicture() {
+    scene?.dispose()
+    scene = undefined
+    canvas.remove()
+    night.classList.add('unlit')
+    header.append(make('p', { role: 'status' }, 'I can’t light the windows here, but you can still pick a house by its tag.'))
+  }
+
+  function plot(house: VillageHouse) {
+    const index = houses.push(house) - 1
+    const space = make('div', { class: 'house', role: 'img', 'aria-label': `${house.name}, a gingerbread house` })
+    firstHouse ??= space
+    space.addEventListener('pointerdown', event => {
+      if (event.pointerType !== 'mouse' || event.button !== 0 || !scene) return
+      space.setPointerCapture(event.pointerId)
+      let x = event.clientX
+      space.onpointermove = move => {
+        scene?.turn(index, (move.clientX - x) * Math.PI * 2 / pitch)
+        x = move.clientX
       }
-    },
-    { root: street, rootMargin: '0px 400px' },
-  )
-
-  const plot = (house: VillageHouse) => {
-    const canvas = make('canvas', { role: 'img', 'aria-label': `${house.name}, a gingerbread house` })
-    canvas.dataset.id = house.id
+      space.onlostpointercapture = () => { space.onpointermove = null }
+    })
     const trouble = make('p', { role: 'alert', hidden: true })
-    const explain = (error: unknown) => {
-      trouble.hidden = false
-      trouble.textContent = error instanceof Error && 'body' in error ? error.message : SANTA.villageBroke
-    }
     const bring = make('button', { type: 'button', class: 'bring' }, SANTA.bring)
     bring.addEventListener('click', async () => {
       trouble.hidden = true
@@ -67,44 +114,47 @@ export async function openVillage(root: HTMLElement, { session, leave, brought }
       } catch (error) {
         bring.disabled = false
         bring.textContent = SANTA.bring
-        explain(error)
+        trouble.hidden = false
+        trouble.textContent = error instanceof Error && 'body' in error ? error.message : SANTA.villageBroke
       }
     })
-    const report = make('button', { type: 'button', class: 'link' }, SANTA.report)
-    report.addEventListener('click', async () => {
-      trouble.hidden = true
-      report.disabled = true
-      try {
-        await session.report(house.id)
-        report.replaceWith(make('p', { role: 'status' }, SANTA.reported))
-      } catch (error) {
-        report.disabled = false
-        explain(error)
-      }
-    })
-    const item = make('li', { class: 'plot' }, canvas, make('div', { class: 'tag paper' }, make('h3', {}, house.name), make('p', { class: 'by' }, SANTA.by(house.by)), bring, report, trouble))
-    near.observe(canvas)
-    return item
+    const tag = make('div', { class: 'tag paper' }, make('h3', {}, house.name), make('p', { class: 'by' }, SANTA.by(house.by)), bring, trouble)
+    return make('li', { class: 'plot' }, space, tag)
   }
 
-  const walk = async (after?: string): Promise<void> => {
+  async function walk(after?: string) {
     try {
-      const { houses, next } = await session.village(after)
-      street.append(...houses.map(plot))
-      if (!street.children.length) street.append(make('li', { class: 'nobody sign paper' }, SANTA.villageEmpty))
-      if (next) {
+      const page = await session.village(after)
+      if (!night.isConnected) return
+      const items = page.houses.map(plot)
+      street.append(...items)
+      if (!street.children.length) street.append(make('li', { class: 'nobody paper' }, SANTA.villageEmpty))
+      if (page.next) {
         const more = make('li', { class: 'more' }, make('button', { type: 'button', class: 'red-pill' }, SANTA.villageMore))
         more.addEventListener('click', () => {
           more.remove()
-          void walk(next)
+          void walk(page.next)
         })
         street.append(more)
       }
+      if (after) items[0]?.querySelector('button')?.focus()
+      align()
     } catch (error) {
-      street.append(make('li', { class: 'nobody sign paper' }, error instanceof Error && 'body' in error ? error.message : SANTA.villageBroke))
+      street.append(make('li', { class: 'nobody paper' }, error instanceof Error && 'body' in error ? error.message : SANTA.villageBroke))
     }
   }
   await walk()
+  if (!firstHouse || !night.isConnected) return
+  size.observe(firstHouse)
+  size.observe(night)
+  try {
+    const { lightVillage } = await import('./village-scene.ts')
+    if (!night.isConnected || root.hidden) return
+    scene = lightVillage(canvas, session, houses, noPicture)
+    align()
+  } catch {
+    noPicture()
+  }
 }
 
 /** The slip for the two names. */

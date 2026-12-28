@@ -146,7 +146,12 @@ export class LeafView implements Leaf {
         this.remember('mine', text)
         this.down()
       },
-      says: (bit) => {
+      says: (bit, paragraph) => {
+        if (paragraph) {
+          line = null
+          all += ' '
+          unread += ' '
+        }
         this.flush = flush
         if (!line) speak().append((line = make('p')))
         line.append(bit)

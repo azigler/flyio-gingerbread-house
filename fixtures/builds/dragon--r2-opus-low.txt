@@ -1,0 +1,56 @@
+Ho ho ho, hush now, tiptoe closer: she has eaten a whole tray of cinnamon stars and dozed off around her treasure! Mind the tail, my dear, and whatever you do, don't jingle the coins.
+---
+{"id":"body","shape":"tube","of":"gingerbread","pattern":"scales","path":[[-19,5,4],[-18.5,5,-5],[-13,5,-14],[0,5,-19],[12,5,-15],[18.5,4.8,-6]],"thick":10,"end":0.85}
+{"id":"neck","shape":"tube","of":"gingerbread","pattern":"scales","path":[[-19,5,2],[-16.5,4.9,11],[-11,4.4,17.5],[-5,3.9,20.5],[1,3.7,21.5]],"thick":10,"end":0.65}
+{"id":"keep","shape":"cylinder","of":"shortbread","pattern":"bricks","at":[0,8.7,0],"size":[7,23,7]}
+{"id":"wing left","shape":"cutout","of":"icing","color":"#1f9d62","piped":true,"at":[-11,8.5,-14.5],"outline":[[1,0],[0,10],[-5,24],[-7.5,17],[-12,18],[-12,11],[-16,8],[-10,4],[-5,0]],"thick":1.2}
+{"id":"wing right","shape":"cutout","of":"icing","color":"#1f9d62","piped":true,"at":[11,8.5,-14.5],"outline":[[-1,0],[0,10],[5,24],[7.5,17],[12,18],[12,11],[16,8],[10,4],[5,0]],"thick":1.2}
+{"make":"head","shape":"ball","of":"gingerbread","at":[0,0,0],"size":[8.5,7,7.5]}
+{"make":"head","shape":"box","round":1,"of":"gingerbread","at":[5,0,0],"size":[8.5,4.2,5.6]}
+{"make":"head","shape":"ball","of":"gingerbread","at":[8,3.2,1.5],"size":[2,1.8,1.8],"many":{"mirror":"z"}}
+{"make":"head","shape":"tube","of":"licorice","path":[[0.2,4.4,3.6],[1.6,3.4,3.7],[3,4.3,3.1]],"thick":0.6}
+{"make":"head","shape":"tube","of":"white icing","path":[[2.2,2.4,3.3],[4,1.4,3],[6.5,1.2,2.9],[8.8,1.9,2.7]],"thick":0.5}
+{"make":"head","shape":"tube","of":"white chocolate","path":[[-1.5,5,2.5],[-4.5,7.5,3.8],[-8,8.6,4.2]],"thick":1.8,"end":0.2}
+{"make":"head","shape":"tube","of":"white chocolate","path":[[-1.5,5,-2.5],[-4.5,7.5,-3.8],[-8,8.6,-4.2]],"thick":1.8,"end":0.2}
+{"make":"head","shape":"ball","of":"icing","color":"#f28ba8","at":[3,2,2.6],"size":[1.8,1.4,1]}
+{"id":"head","use":"head","at":[2,0,21.5],"turn":-15}
+{"id":"hill","shape":"lathe","of":"dark gingerbread","pattern":"stones","at":[0,0,0],"profile":[[14,0],[13.6,3],[12.7,6],[12,9],[0,9]]}
+{"id":"haunch","shape":"ball","of":"gingerbread","pattern":"scales","at":[18.7,0,-5],"size":[10.5,11,13]}
+{"id":"tail","shape":"tube","of":"gingerbread","pattern":"scales","path":[[18.5,4,-6],[20.5,3.6,2],[20.5,2.6,10],[18.5,1.8,16],[16,2.4,19.5],[15,6.5,20]],"thick":7.5,"end":0.18}
+{"id":"tail spade","shape":"cutout","of":"icing","color":"#1f9d62","piped":true,"at":[15,6,20],"outline":[[0,0],[2.6,1],[1.4,2.6],[0,5.5],[-1.4,2.6],[-2.6,1]],"thick":1}
+{"id":"castle walls","shape":"box","of":"gingerbread","pattern":"bricks","piped":true,"at":[0,8.7,0],"size":[12.6,8,12.6]}
+{"id":"corner towers","shape":"cylinder","of":"shortbread","pattern":"bricks","at":[6.3,8.7,6.3],"size":[4.6,14,4.6],"many":{"mirror":"xz"}}
+{"id":"corner roofs","shape":"cone","of":"icing","color":"#c8283c","pattern":"shingles","at":[6.3,22.4,6.3],"size":[6.2,8,6.2],"many":{"mirror":"xz"}}
+{"id":"keep crown","shape":"cylinder","of":"gingerbread","at":[0,29.8,0],"size":[8.6,2.2,8.6]}
+{"id":"keep roof","shape":"cone","of":"icing","color":"#c8283c","pattern":"shingles","at":[0,31.7,0],"size":[10,12,10]}
+{"id":"keep star","shape":"star","of":"gold leaf","at":[0,42.9,0],"size":[4,4,1],"glow":0.4}
+{"id":"courtyard gold","shape":"dome","of":"gold leaf","at":[0,16.3,0],"size":[11.6,5.5,11.6],"glow":0.25}
+{"id":"courtyard coins","shape":"chocolate button","of":"gold leaf","at":[0,19.2,0],"size":[1.7,0.6,1.7],"many":{"ring":12,"radius":4.4,"rock":15}}
+{"id":"battlements front and back","shape":"box","of":"gingerbread","at":[0,16.4,0],"size":[1.2,1.6,1.1],"many":{"grid":[4,1,2],"step":[2.1,0,11.8]}}
+{"id":"battlements sides","shape":"box","of":"gingerbread","at":[0,16.4,0],"size":[1.1,1.6,1.2],"many":{"grid":[2,1,4],"step":[11.8,0,2.1]}}
+{"id":"gate glow","shape":"box","of":"candy glass","color":"#ffc93c","at":[0,8.7,6.1],"size":[4,5,0.8],"glow":0.9}
+{"id":"gate","shape":"arch","of":"dark gingerbread","piped":true,"at":[0,8.7,6.6],"size":[5.6,6.6,1.2],"thick":1.1}
+{"id":"river of gold","shape":"tube","of":"gold leaf","path":[[0,9.7,6.6],[0.3,9.2,10],[0,6.5,12.6],[-0.4,3,14],[0,1,15.5]],"thick":4,"glow":0.2}
+{"id":"spilled coins","shape":"chocolate button","of":"gold leaf","size":[1.9,0.6,1.9],"many":{"spots":[[-3,8.9,9],[3,8.9,9.5],[-4.5,8.9,10],[4.7,8.9,9.3],[1,11,8.5],[-0.8,11,9.5],[3,0,16],[5,0,16.4],[4,0.5,16.2],[14,0,23],[-3,0,25.5],[-1,0,26],[-2,0.5,25.7]],"rock":15}}
+{"id":"jewels","shape":"gumdrop","of":"gumdrop","color":"#8e44c9","size":[1.6,1.6,1.6],"many":{"spots":[[-1.6,11,8.4],[2.6,8.8,11],[-2.8,8.8,11],[6,0,17],[3,0,26],[0,21.2,4]]}}
+{"id":"keep windows","shape":"window","at":[0,23.5,3.3],"size":[2.4,3.8,0.8]}
+{"id":"tower windows","shape":"window","at":[6.3,17.5,8.4],"size":[1.5,2.7,0.8],"many":{"mirror":"x"}}
+{"id":"keep pearls","shape":"sugar pearl","at":[0,31.6,0],"size":[0.9,0.9,0.9],"many":{"ring":20,"radius":4.7}}
+{"id":"tower pearls","shape":"gumdrop","of":"gumdrop","color":"#ffc93c","at":[6.3,29.8,6.3],"size":[1.5,1.7,1.5],"many":{"mirror":"xz"}}
+{"id":"spines body","shape":"cone","of":"icing","color":"#1f9d62","size":[2.6,4,2.6],"many":{"along":[[-19,9.6,3],[-18.5,9.6,-5],[-13,9.6,-14],[0,9.4,-19],[12,9.1,-15],[17,9.5,-8]],"count":17}}
+{"id":"spines neck","shape":"cone","of":"icing","color":"#1f9d62","size":[2.4,3.6,2.4],"many":{"along":[[-18,9.5,7],[-16,9.1,11.8],[-11,8.1,17.5],[-6,7.1,20.2]],"count":6,"grow":0.95}}
+{"id":"spines tail","shape":"cone","of":"icing","color":"#1f9d62","size":[1.9,2.8,1.9],"many":{"along":[[20.3,6.2,3],[20.5,4.4,9],[19,2.9,15]],"count":6,"grow":0.9}}
+{"id":"wing bones left","shape":"tube","of":"gingerbread","path":[[-11,8.5,-13.8],[-11.3,18.5,-13.8],[-15.8,32,-13.8]],"thick":1.6,"end":0.3}
+{"id":"wing bones right","shape":"tube","of":"gingerbread","path":[[11,8.5,-13.8],[11.3,18.5,-13.8],[15.8,32,-13.8]],"thick":1.6,"end":0.3}
+{"id":"wing finger left","shape":"tube","of":"gingerbread","path":[[-11.3,18,-13.8],[-17,22,-13.8],[-22.5,26,-13.8]],"thick":1.2,"end":0.3}
+{"id":"wing finger right","shape":"tube","of":"gingerbread","path":[[11.3,18,-13.8],[17,22,-13.8],[22.5,26,-13.8]],"thick":1.2,"end":0.3}
+{"id":"front paw","shape":"ball","of":"gingerbread","at":[-14,0,20.5],"size":[6,4,6]}
+{"id":"front claws","shape":"cone","of":"white chocolate","size":[1.2,2,1.2],"turn":[70,0,0],"many":{"spots":[[-15.8,0.1,23],[-14,0.1,23.6],[-12.2,0.1,23.2]]}}
+{"id":"hind paw","shape":"ball","of":"gingerbread","at":[23,0,3],"size":[4.6,3.6,7]}
+{"id":"flank pearls","shape":"peppermint","size":[1.7,1.7,1.7],"many":{"along":[[-23.4,5,2],[-21.3,5,11],[-15.2,4.8,20]],"count":6}}
+{"id":"snore puffs","shape":"marshmallow","size":[1.8,1.6,1.8],"many":{"spots":[[12.2,5.5,24],[13,8.5,23],[12.5,12,22.5],[14,15.5,22]],"grow":1.2}}
+{"id":"tiptoeing thief","shape":"ginger person","at":[8.3,4,23.2],"size":[3.4,4.8,1]}
+{"id":"his stolen coin","shape":"cylinder","of":"gold leaf","at":[8.3,8.5,23.2],"size":[3.8,0.8,3.8],"turn":[8,0,10],"glow":0.3}
+{"id":"nightcap trim","shape":"ring","of":"marshmallow","at":[1.6,5.7,21.5],"size":[6.4,1.6,6.4]}
+{"id":"nightcap pompom","shape":"ball","of":"marshmallow","at":[-4.4,8.3,23.6],"size":[2.8,2.8,2.8]}
+{"id":"the dragon's nightcap","shape":"tube","of":"icing","color":"#c8283c","path":[[1.6,6.2,21.5],[1.2,9.3,21.5],[-1.2,11.6,22.3],[-4.2,10.2,23.5]],"thick":5.4,"end":0.25}

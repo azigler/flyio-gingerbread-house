@@ -12,7 +12,7 @@ function lathe(profile: Profile, sides: number) {
 
 // Duplicate the edges of each dark stripe so its color stays crisp when small.
 // The colored sectors continue from the swirl down the edge of the disk.
-function peppermint() {
+export function peppermint() {
   const rings = [
     { radius: 0, y: 0, turn: 0, normal: [0, -1] },
     { radius: 0.45, y: 0, turn: -0.19, normal: [0.55, -0.85] },
@@ -185,7 +185,7 @@ export function applyGroup2({ register, candy, icing }: PartTools) {
   })
 }
 
-function knot() {
+export function knot() {
   // One path crosses at the center to form the three openings. Height at
   // each crossing gives the strand space to go under the next pass.
   const shape = piping([
@@ -211,7 +211,7 @@ function candyButton() {
   ])
 }
 
-function cinnamonStick() {
+export function cinnamonStick() {
   const bark = new THREE.CylinderGeometry(0.46, 0.49, 0.985, 10, 1, true).translate(0, 0.493, 0)
   const roll: [number, number, number][] = []
   for (let step = 0; step <= 12; step++) {

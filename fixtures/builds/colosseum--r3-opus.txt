@@ -1,0 +1,55 @@
+Ho ho ho, the greatest arena in Rome, baked fresh and already nibbled on one side, just as history left it! Mind the lion, he has only come for the crumbs.
+---
+{"id":"arena_floor","shape":"cylinder","of":"shortbread","at":[0,0,0],"size":[50,1.2,44]}
+{"make":"bay","shape":"cutout","of":"gingerbread","outline":[[-2.9,0],[2.9,0],[2.9,7],[-2.9,7]],"holes":[[[-1.6,0.6],[1.6,0.6],[1.6,4],[1.1,5.1],[0,5.7],[-1.1,5.1],[-1.6,4]]],"thick":2,"at":[0,0,0]}
+{"id":"tier1","use":"bay","at":[0,1,0],"many":{"ring":24,"radius":21.5}}
+{"id":"tier2","use":"bay","at":[0,8,0],"many":{"ring":24,"radius":21.3}}
+{"id":"tier3","use":"bay","at":[0,15,0],"many":{"ring":15,"radius":21.1,"arc":210,"from":75}}
+{"make":"attic","shape":"cutout","of":"gingerbread","outline":[[-2.9,0],[2.9,0],[2.9,7.5],[-2.9,7.5]],"holes":[[[-0.7,2.6],[0.7,2.6],[0.7,4.4],[-0.7,4.4]]],"thick":2,"at":[0,0,0]}
+{"id":"tier4","use":"attic","at":[0,22,0],"many":{"ring":13,"radius":21,"arc":180,"from":90}}
+{"id":"seats_low","shape":"lathe","of":"dark gingerbread","at":[0,1,0],"profile":[[12,0],[12,2.5],[13.6,2.5],[13.6,4.2],[15.2,4.2],[15.2,5.9],[16.8,5.9],[16.8,7.6],[18.4,7.6],[18.4,9.3],[20.6,9.3],[20.6,0]]}
+{"id":"sand","shape":"cylinder","of":"caramel","at":[0,1,0],"size":[24.4,0.6,24.4]}
+{"id":"cornice1","shape":"ring","of":"icing","color":"#fff3dc","at":[0,7.5,0],"size":[45.6,1,45.6]}
+{"id":"cornice2","shape":"ring","of":"icing","color":"#fff3dc","at":[0,14.5,0],"size":[45.4,1,45.4]}
+{"make":"ledge","shape":"box","of":"icing","color":"#fff3dc","at":[0,0,0],"size":[5.9,0.9,2.9],"round":1}
+{"id":"cornice3","use":"ledge","at":[0,21.5,0],"many":{"ring":15,"radius":21.2,"arc":210,"from":75}}
+{"id":"cornice4","use":"ledge","at":[0,29.1,0],"many":{"ring":13,"radius":21,"arc":180,"from":90}}
+{"make":"column","shape":"cylinder","of":"shortbread","at":[0,0,0],"size":[0.9,6.2,0.9],"top":0.85}
+{"make":"column","shape":"box","of":"icing","color":"#ffd9a0","at":[0,5.8,0],"size":[1.3,0.6,1.3],"round":1}
+{"id":"columns1","use":"column","at":[0,1.1,0],"turn":0,"many":{"ring":24,"radius":22.5,"from":7.5}}
+{"id":"columns2","use":"column","at":[0,8.1,0],"many":{"ring":24,"radius":22.3,"from":7.5}}
+{"id":"columns3","use":"column","at":[0,15.1,0],"many":{"ring":14,"radius":22.1,"arc":195,"from":82.5}}
+{"id":"pilasters","use":"column","at":[0,22.4,0],"many":{"ring":12,"radius":22,"arc":165,"from":97.5}}
+{"id":"top_pearls","shape":"sugar pearl","of":"candy","color":"#e8a33d","at":[0,29.8,0],"size":[1,1,1],"many":{"ring":37,"radius":21.4,"arc":180,"from":90}}
+{"make":"brokenwall","shape":"cutout","of":"dark gingerbread","outline":[[-2.9,0],[2.9,0],[2.9,2],[1.8,2.7],[1.2,4.2],[-0.2,4.6],[-0.9,6.1],[-2.9,7]],"thick":2,"at":[0,0,0],"pattern":"bricks"}
+{"id":"break_right","use":"brokenwall","at":[0,14.8,0],"many":{"ring":1,"radius":21.1,"from":60}}
+{"id":"rubble_top","shape":"box","of":"gingerbread","at":[0,14.6,0],"size":[2.4,1.5,2],"round":1,"many":{"ring":9,"radius":21.2,"arc":100,"from":-50,"rock":25}}
+{"id":"inner_ring","shape":"lathe","of":"gingerbread","at":[0,9.8,0],"profile":[[18.2,0],[18.2,1.8],[19.2,1.8],[19.2,3.6],[20.4,3.6],[20.4,0]],"pattern":"bricks"}
+{"id":"seat_icing1","shape":"ring","of":"icing","color":"#fff3dc","at":[0,3.3,0],"size":[25,0.5,25]}
+{"id":"seat_icing2","shape":"ring","of":"icing","color":"#e88b6a","at":[0,6.7,0],"size":[31.4,0.5,31.4]}
+{"id":"seat_icing3","shape":"ring","of":"icing","color":"#fff3dc","at":[0,10.1,0],"size":[37.8,0.5,37.8]}
+{"id":"hypogeum","shape":"box","of":"dark gingerbread","at":[0,1.3,-2.5],"size":[1,2.2,14],"pattern":"bricks","many":{"grid":[6,1,1],"step":[2.6,0,0]}}
+{"id":"hypo_spine","shape":"box","of":"chocolate","at":[0,1.3,-2.5],"size":[15,1.7,1.4]}
+{"id":"stage","shape":"cylinder","of":"wafer","at":[0,2.9,7],"size":[13,0.7,7],"pattern":"planks"}
+{"id":"stage_legs","shape":"cinnamon stick","of":"gingerbread","at":[0,1.3,7],"size":[0.8,1.9,0.8],"many":{"grid":[3,1,2],"step":[4,0,3]}}
+{"id":"arch_glow","shape":"ball","of":"candy glass","color":"#ffb347","glow":0.8,"at":[0,2,0],"size":[1.5,2,1.5],"many":{"ring":24,"radius":21.4}}
+{"id":"arch_glow2","shape":"ball","of":"candy glass","color":"#ff9340","glow":0.7,"at":[0,8.6,0],"size":[1.4,1.8,1.4],"many":{"ring":24,"radius":21.2}}
+{"id":"snow_break","shape":"ball","of":"sugar snow","at":[0,15.8,0],"size":[2.6,0.9,2],"many":{"ring":8,"radius":21.2,"arc":88,"from":-44}}
+{"id":"fallen_blocks","shape":"box","of":"gingerbread","size":[2.2,1.5,1.8],"round":1,"many":{"spots":[[15,0,20.5],[18,0,18],[12.5,0,23],[21,0,15]],"rock":35}}
+{"id":"fallen_column","shape":"cylinder","of":"shortbread","at":[7.5,-2,24.7],"size":[1.4,5.4,1.4],"turn":[0,0,90]}
+{"id":"pines","shape":"pine tree","of":"icing","color":"#4f8a4b","size":[3,6,3],"many":{"spots":[[-24.5,0,9],[-21.5,0,14.5],[25,0,7]]}}
+{"id":"path","shape":"chocolate button","of":"chocolate","size":[1.6,0.5,1.6],"many":{"along":[[-4,0,23.5],[-5,0,27]],"count":3}}
+{"id":"gladiator","shape":"ginger person","of":"gingerbread","at":[-3.2,3.5,7],"size":[3,4.4,1]}
+{"id":"gladiator_shield","shape":"peppermint","of":"candy","color":"#d5303e","at":[-1.7,4.3,7.9],"size":[1.8,1.8,0.6]}
+{"id":"spectators","shape":"gumdrop","of":"gumdrop","color":"#d94a4a","at":[0,8.4,0],"size":[1.2,1.5,1.2],"many":{"ring":15,"radius":16,"arc":170,"from":95}}
+{"id":"spectators2","shape":"gumdrop","of":"gumdrop","color":"#58a868","at":[0,5,0],"size":[1.1,1.4,1.1],"many":{"ring":11,"radius":14.4,"arc":160,"from":100}}
+{"make":"lion","shape":"ball","of":"caramel","at":[0,0.8,-1],"size":[2.2,2.2,3.6]}
+{"make":"lion","shape":"cylinder","of":"caramel","at":[0,0,-1],"size":[0.7,1.4,0.7],"many":{"grid":[2,1,2],"step":[1.2,0,2]}}
+{"make":"lion","shape":"ball","of":"chocolate","at":[0,1.3,0.7],"size":[3.2,3.2,1.6]}
+{"make":"lion","shape":"ball","of":"caramel","at":[0,1.9,1.1],"size":[2,2,1.6]}
+{"make":"lion","shape":"sugar pearl","of":"licorice","at":[0.45,3,1.7],"size":[0.35,0.35,0.35],"many":{"mirror":"x"}}
+{"make":"lion","shape":"gumdrop","of":"licorice","at":[0,2.5,1.75],"size":[0.6,0.45,0.5]}
+{"make":"lion","shape":"tube","of":"caramel","path":[[0,2,-2.6],[0.6,3,-3.6],[0.2,4.2,-3.3]],"thick":0.4}
+{"id":"arena_lion","use":"lion","at":[2.8,3.5,7],"turn":-25}
+{"id":"escaped_lion","use":"lion","at":[13,15.7,16.8],"turn":38,"scale":1.35}
+{"id":"stolen_lollipop","shape":"lollipop","of":"candy","color":"#ff4f7b","at":[16,15.6,14.6],"size":[2.6,6,0.8],"turn":[0,38,-12]}

@@ -2,22 +2,25 @@
 //
 // The rule for `rev`: a part that fits (mine + 1) is played. A part from before is skipped, because the house on the
 // table has it. Any gap means that something happened elsewhere: the house is fetched and loaded whole.
-import type { Answer, Piece, Side, State } from '../rules/types.ts'
+import type { Side } from '../rules/types.ts'
+import { apply, count, empty } from '../sculpt/index.ts'
+import type { Op, State2 } from '../sculpt/types.ts'
 import type { HouseReply, SayLine, SetOut, SetOutReply, Trouble, VillageOne, VillagePage } from '../server/wire.ts'
 import { GUEST_HEADER } from '../server/wire.ts'
 import { SANTA } from './lines.ts'
 
 export interface Kitchen {
-  load(state: State): void
-  play(answer: Answer): void
+  load(state: State2): void
+  play(op: Op, state: State2): void
+  settled(): Promise<void>
+  picture(): Promise<string>
   stop(): void
-  show(where: Side | { id: string }): void
 }
 
 /** One exchange on the leaf: what the person said, and what Santa says to it. */
 export interface Note {
   heard(words: string): void
-  says(bit: string): void
+  says(bit: string, paragraph?: boolean): void
   /** A whole sentence of Santa outside of the stream: a closing line or some trouble. */
   adds(line: string): void
   slept(seconds: number): void
@@ -46,6 +49,7 @@ export interface Tools {
   store: Store
   kitchen: Kitchen
   leaf: Leaf
+  hidden?: () => boolean
   now?: () => number
   /** Silence of the server that counts as a break, in milliseconds. */
   patience?: number
@@ -86,7 +90,11 @@ export async function* lines(body: ReadableStream<Uint8Array>): AsyncGenerator<S
 
 interface Turn {
   stopper: AbortController
+  look: AbortController
   sent: boolean
+  changed?: boolean
+  looking?: boolean
+  posted?: boolean
   turned?: boolean
 }
 
@@ -95,7 +103,8 @@ export class Session {
   rev = -1
   private view: Side = 'front'
   open = true
-  readonly pieces = new Map<string, Piece>()
+  private saved = empty()
+  pieces = 0
   private readonly guest: string
   private readonly tools: Tools
   private readonly now: () => number
@@ -152,8 +161,8 @@ export class Session {
   }
 
   /** What stands on the table, for a kitchen that starts late or has lost its memory. */
-  state(): State {
-    return { v: 1, wishes: [], pieces: [...this.pieces.values()], sees: this.sees }
+  state(): State2 {
+    return { ...this.saved, sees: this.sees }
   }
 
   // ---- the server
@@ -200,12 +209,12 @@ export class Session {
   private take(reply: HouseReply): void {
     this.id = reply.id
     this.rev = reply.rev
-    this.pieces.clear()
-    for (const piece of reply.state.pieces) this.pieces.set(piece.id, piece)
+    this.saved = reply.state
+    this.pieces = count(this.saved.board)
     if (!this.turns[0]?.turned) this.view = reply.state.sees
     this.tools.store.setItem(KEYS.house, reply.id)
     this.tools.kitchen.load(this.state())
-    this.tools.leaf.count(this.pieces.size)
+    this.tools.leaf.count(this.pieces)
     this.setOpen(reply.open, reply.line)
   }
 
@@ -277,8 +286,9 @@ export class Session {
 
   /** A second wish waits until Santa has finished the first. */
   say(what: Blob | string): Promise<void> {
+    this.skipLook()
     const note = this.tools.leaf.note(typeof what === 'string' ? what : undefined)
-    const turn = { stopper: new AbortController(), sent: false }
+    const turn: Turn = { look: new AbortController(), stopper: new AbortController(), sent: false }
     this.turns.push(turn)
     this.tools.leaf.working(true)
     const mine = this.queue.then(() => this.turn(what, note, turn))
@@ -290,16 +300,22 @@ export class Session {
     return this.queue
   }
 
+  private watch(controller: AbortController) {
+    const patience = this.tools.patience ?? 45_000
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const stop = () => clearTimeout(timer)
+    function reset() {
+      stop()
+      timer = setTimeout(() => controller.abort('silence'), patience)
+    }
+    return { reset, stop }
+  }
+
   private async turn(what: Blob | string, note: Note, turn: Turn): Promise<void> {
     const { stopper } = turn
     if (stopper.signal.aborted) return
     this.read++ // An earlier wake cannot declare this turn’s house missing.
-    const patience = this.tools.patience ?? 45_000
-    let watch: ReturnType<typeof setTimeout> | undefined
-    const alive = () => {
-      clearTimeout(watch)
-      watch = setTimeout(() => stopper.abort('silence'), patience)
-    }
+    const watch = this.watch(stopper)
     let ended = false
     let started = false
     try {
@@ -310,7 +326,7 @@ export class Session {
         if (stopper.signal.aborted) return
       }
       turn.sent = true
-      alive()
+      watch.reset()
       const typed = typeof what === 'string'
       const res = await this.ask(`/api/houses/${encodeURIComponent(this.id ?? '')}/say`, {
         method: 'POST',
@@ -320,17 +336,15 @@ export class Session {
           : { body: what, headers: { 'content-type': what.type || 'audio/webm', 'x-sees': this.sees } }),
       })
       if (!res.body) throw new Error('no body')
-      const before = new Map(this.pieces)
-      let show: string | undefined
       for await (const line of lines(res.body)) {
-        alive()
-        started = true
+        watch.reset()
+        if (line.t === 'heard' || line.t === 'part') started = true
         this.last = this.now()
-        await this.line(line, note)
-        if (line.t === 'part' && line.order.op === 'show' && line.answer.status === 'placed') show = line.order.id
+        await this.line(line, note, turn)
         if (line.t === 'done') {
-          this.finishView(before, show)
           ended = true
+          watch.stop()
+          if (line.look && line.rev === this.rev) await this.look(turn, note)
           break
         }
       }
@@ -349,7 +363,7 @@ export class Session {
         return
       }
     } finally {
-      clearTimeout(watch)
+      watch.stop()
     }
     if (!ended) {
       // The stream broke. What the server has kept is the truth, and it goes on the table whole.
@@ -360,31 +374,49 @@ export class Session {
     if (this.id) this.tools.store.setItem(KEYS.news, `${this.id} ${this.rev}`)
   }
 
-  // Count each changed piece once, even across repairs and reloads.
-  private finishView(before: Map<string, Piece>, show?: string): void {
-    const target = show && this.pieces.get(show)
-    if (target) {
-      this.view = target.side
-      this.tools.kitchen.show({ id: target.id })
-      return
-    }
-    if (this.turns[0]?.turned) return
-    const counts: Record<Side, number> = { front: 0, left: 0, right: 0, back: 0 }
-    for (const [id, piece] of this.pieces) {
-      const prior = before.get(id)
-      if (prior !== piece && JSON.stringify(prior) !== JSON.stringify(piece)) counts[piece.side]++
-      before.delete(id)
-    }
-    for (const removed of before.values()) counts[removed.side]++
-    // Keep the visitor's view in a tie, and face front on an empty board.
-    let best = this.sees
-    for (const side of Object.keys(counts) as Side[]) if (counts[side] > counts[best]) best = side
-    if (!counts[best]) return
-    this.view = this.pieces.size ? best : 'front'
-    this.tools.kitchen.show(this.sees)
+  /** A new wish never waits for a photograph, even if the scene has stopped drawing. */
+  skipLook(): void {
+    this.turns.at(-1)?.look.abort()
   }
 
-  private async line(line: SayLine, note: Note): Promise<void> {
+  private async look(turn: Turn, note: Note): Promise<void> {
+    const { kitchen, hidden } = this.tools
+    const { signal } = turn.look
+    if (signal.aborted || hidden?.() || !this.id) return
+    turn.looking = true
+    const rev = this.rev
+    const stopped = new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }))
+    const watch = this.watch(turn.look)
+    try {
+      await Promise.race([kitchen.settled(), stopped])
+      if (signal.aborted || hidden?.()) return
+      const picture = await Promise.race([kitchen.picture(), stopped])
+      if (!picture || picture.length > 400_000 || signal.aborted || hidden?.() || rev !== this.rev) return
+      turn.posted = true
+      watch.reset()
+      const reply = await this.ask(`/api/houses/${encodeURIComponent(this.id)}/look`, {
+        method: 'POST', signal, body: JSON.stringify({ rev, picture }),
+      })
+      if (!reply.body) throw new Error('no body')
+      let paragraph = true
+      for await (const line of lines(reply.body)) {
+        if (signal.aborted) return
+        watch.reset()
+        await this.line(line, note, turn, paragraph)
+        if (line.t === 'say' && line.text) paragraph = false
+        if (line.t === 'done') return
+      }
+      await this.fetchHouse()
+    } catch (error) {
+      // A picture is optional. Only an interrupted repair could have changed the board.
+      if (turn.posted && !signal.aborted && !(error instanceof Sorry)) await this.fetchHouse().catch(() => {})
+    } finally {
+      watch.stop()
+      if (signal.reason === 'silence') await this.fetchHouse().catch(() => {})
+    }
+  }
+
+  private async line(line: SayLine, note: Note, turn: Turn, paragraph = false): Promise<void> {
     switch (line.t) {
       case 'heard':
         if (line.slept) note.slept(line.slept)
@@ -392,44 +424,44 @@ export class Session {
         if (line.rev !== this.rev) await this.fetchHouse()
         return
       case 'say':
-        note.says(line.text)
+        if (line.text) note.says(line.text, paragraph)
         if (line.rev > this.rev) await this.fetchHouse()
         return
       case 'part':
-        return this.part(line.rev, line.answer)
+        await this.part(line.rev, line.op, !turn.changed && !turn.looking)
+        if (line.op.op !== 'show') turn.changed = line.op.op !== 'undo'
+        return
       case 'done':
-        if (line.rev !== this.rev) await this.fetchHouse()
+        if (line.rev !== this.rev || line.pieces !== this.pieces) await this.fetchHouse()
         if (line.line) note.adds(line.line)
         this.setOpen(line.open)
-        this.tools.leaf.count(this.pieces.size)
+        this.tools.leaf.count(this.pieces)
     }
   }
 
-  private async part(rev: number, answer: Answer): Promise<void> {
-    const { kitchen, leaf } = this.tools
-    if (answer.status === 'refused' || answer.op === 'show') {
-      // A show may count as a change: the server keeps the side that the person sees.
-      if (answer.status === 'placed' && rev === this.rev + 1) this.rev = rev
-      if (rev > this.rev) await this.fetchHouse()
-      if (answer.status === 'refused') kitchen.play(answer)
-      return
-    }
-    if (rev <= this.rev) return
-    if (rev > this.rev + 1) return this.fetchHouse()
+  private async part(rev: number, op: Op, newWish: boolean): Promise<void> {
+    // A show keeps the current revision. Every edit advances it once.
+    const next = this.rev + Number(op.op !== 'show')
+    if (rev < next) return
+    if (rev > next) return this.fetchHouse()
+    const { state, answer } = apply(this.state(), op, newWish)
+    if (!answer.ok) return this.fetchHouse()
     this.rev = rev
-    for (const id of answer.gone) this.pieces.delete(id)
-    for (const piece of [...answer.moved, ...answer.pieces]) this.pieces.set(piece.id, piece)
-    kitchen.play(answer)
-    const part = answer.pieces[0]?.part
-    if (part) leaf.landing(part)
-    leaf.count(this.pieces.size)
+    this.saved = state
+    this.pieces = answer.pieces
+    const { kitchen, leaf } = this.tools
+    kitchen.play(op, state)
+    if (op.op === 'add' || op.op === 'change') leaf.landing('of' in op.body ? op.body.of : 'next bit')
+    leaf.count(this.pieces)
   }
 
   /** "That's plenty": the server ends the turn, and what it has kept lands at once. */
   async stop(): Promise<void> {
     const turn = this.turns[0]
     if (!turn) return
+    turn.look.abort()
     this.tools.kitchen.stop()
+    if (turn.looking && !turn.posted) return
     if (!turn.sent || !this.id) return turn.stopper.abort('stopped')
     await this.ask(`/api/houses/${encodeURIComponent(this.id)}/stop`, { method: 'POST' }).catch(() => {})
     this.tools.kitchen.stop()
@@ -443,11 +475,6 @@ export class Session {
 
   neighbour(id: string): Promise<VillageOne> {
     return this.json(`/api/village/${encodeURIComponent(id)}`)
-  }
-
-  async report(id: string): Promise<void> {
-    const reply = await this.json<{ ok: boolean }>(`/api/village/${encodeURIComponent(id)}/report`, { method: 'POST' })
-    if (reply.ok !== true) throw new Error('report failed')
   }
 
   setOut(name: string, by: string): Promise<SetOutReply> {
@@ -470,7 +497,7 @@ export class Session {
     const kept = this.cupboard().filter((id) => id !== reply.id)
     // An untouched village copy belongs to the village. After a revision it is the visitor's remix.
     // Before the first good answer nobody knows what stands on the board: keep that house too.
-    if (save && this.id && (this.pieces.size || this.rev < 0) && this.copy !== `${this.id} ${this.rev}`) kept.unshift(this.id)
+    if (save && this.id && (this.pieces || this.rev < 0) && this.copy !== `${this.id} ${this.rev}`) kept.unshift(this.id)
     else if (this.id) store.removeItem(`ginger.name.${this.id}`)
     for (const id of kept.splice(5)) store.removeItem(`ginger.name.${id}`)
     if (kept.length) store.setItem(KEYS.before, kept.join(' '))
@@ -484,6 +511,7 @@ export class Session {
 
   /** Serialize board changes with wishes. Leave the board and cupboard alone until the new house arrives. */
   private move(load: () => Promise<HouseReply>, copy: boolean): Promise<void> {
+    this.turns[0]?.look.abort()
     this.turns[0]?.stopper.abort('another house')
     this.moving++
     const moved = this.queue.then(async () => {

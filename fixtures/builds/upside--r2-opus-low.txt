@@ -1,0 +1,64 @@
+Ho ho ho, hold on to your hat, because in this city the chimneys point at your boots and the laundry hangs up! I baked it at the North Pole on a very dizzy Tuesday.
+---
+{"id":"cloud","shape":"ball","of":"marshmallow","at":[0,38,0],"size":[33,17,31]}
+{"id":"puffs","shape":"ball","of":"white icing","at":[0,38.3,0],"size":[17,13,17],"many":{"ring":8,"radius":15.5,"grow":0.97}}
+{"id":"ground","shape":"lathe","of":"gingerbread","at":[0,37,0],"profile":[[0,0],[22.5,0],[24,1],[24,2.5],[21,3.5],[0,3.5]]}
+{"id":"tower_low","shape":"box","of":"gingerbread","at":[0,22.8,0],"size":[11,14.5,11],"piped":true}
+{"id":"tower_mid","shape":"box","of":"dark gingerbread","at":[0,14.8,0],"size":[8,8.5,8],"piped":true}
+{"id":"tower_high","shape":"box","of":"gingerbread","at":[0,9.8,0],"size":[5,5.5,5],"piped":true}
+{"id":"tower_spire","shape":"cone","of":"candy","color":"#e23b4e","at":[0,3.3,0],"size":[3.4,7,3.4],"turn":[180,0,0]}
+{"id":"rim_puffs","shape":"ball","of":"shortbread","at":[0,38,0],"size":[8.5,6.5,7],"many":{"ring":16,"radius":23,"rock":12}}
+{"id":"rim_snow","shape":"dome","of":"icing","color":"#a9dcf5","at":[0,41.3,0],"size":[8.8,3.7,7.4],"many":{"ring":16,"radius":23}}
+{"id":"pink_puffs","shape":"ball","of":"marshmallow","color":"#ffc4d6","at":[0,46,0],"size":[11,8.5,11],"many":{"ring":5,"radius":9,"from":20}}
+{"id":"tower_win_low","shape":"window","at":[0,28.8,0],"size":[1.9,2.8,0.8],"many":{"grid":[3,3,2],"step":[3.2,4.4,11]}}
+{"id":"tower_win_side","shape":"window","at":[0,28.8,0],"size":[1.9,2.8,0.8],"turn":90,"many":{"grid":[2,3,3],"step":[11,4.4,3.2]}}
+{"id":"tower_win_mid","shape":"window","at":[0,17.7,0],"size":[1.7,2.4,0.8],"many":{"grid":[2,2,2],"step":[3.2,3.6,8]}}
+{"id":"tower_win_high","shape":"window","at":[0,11.3,0],"size":[2,2.6,0.8],"many":{"grid":[1,1,2],"step":[1,1,5]}}
+{"id":"tower_gumdrops","shape":"gumdrop","of":"gumdrop","color":"#ffc928","at":[4.7,21.2,4.7],"size":[1.6,2,1.6],"turn":[180,0,0],"many":{"mirror":"xz"}}
+{"make":"clocktower","shape":"box","of":"gingerbread","at":[0,12,0],"size":[5.5,12,5.5],"pattern":"bricks","piped":true}
+{"make":"clocktower","shape":"box","of":"dark gingerbread","at":[0,6.8,0],"size":[7.5,5.8,7.5],"piped":true}
+{"make":"clocktower","shape":"pyramid","of":"icing","color":"#1fa39a","at":[0,0,0],"size":[7.8,7,7.8],"turn":[180,0,0],"pattern":"shingles"}
+{"make":"clocktower","shape":"cylinder","of":"white icing","at":[0,9.3,3.8],"size":[4.8,0.8,4.8],"turn":[90,0,0]}
+{"make":"clocktower","shape":"ring","of":"gold leaf","at":[0,9.4,4.1],"size":[5.2,0.6,5.2],"turn":[90,0,0]}
+{"make":"clocktower","shape":"cutout","of":"chocolate","at":[0,9.7,4.4],"outline":[[-0.25,0.25],[-0.25,-1.9],[0.25,-1.9],[0.25,-0.25],[1.4,-0.25],[1.4,0.25]],"thick":0.4}
+{"make":"clocktower","shape":"window","at":[0,17.2,2.75],"size":[1.6,3,0.8],"many":{"grid":[2,2,1],"step":[2.4,5,1]}}
+{"id":"big_clock","use":"clocktower","at":[-13,13.3,6]}
+{"make":"cathedral","shape":"box","of":"gingerbread","at":[0,14,0],"size":[13,7,11],"piped":true}
+{"make":"cathedral","shape":"cylinder","of":"shortbread","at":[0,10.5,0],"size":[10,4,10]}
+{"make":"cathedral","shape":"dome","of":"icing","color":"#e23b4e","at":[0,4.3,0],"size":[12,6.5,12],"turn":[180,0,0]}
+{"make":"cathedral","shape":"cylinder","of":"dark gingerbread","at":[0,2.5,0],"size":[2.8,2.6,2.8]}
+{"make":"cathedral","shape":"cone","of":"gold leaf","at":[0,0,0],"size":[3,3,3],"turn":[180,0,0]}
+{"make":"cathedral","shape":"candy cane","at":[0,10.5,0],"size":[0.9,4,0.9],"turn":[0,0,180],"many":{"ring":12,"radius":5.2}}
+{"make":"cathedral","shape":"sugar pearl","at":[0,10.1,0],"size":[0.9,0.9,0.9],"many":{"ring":24,"radius":5.9}}
+{"make":"cathedral","shape":"door","at":[0,16.4,5.5],"size":[2.8,4.5,0.9],"turn":[0,0,180]}
+{"make":"cathedral","shape":"window","at":[4,16,5.5],"size":[2,3.5,0.8],"turn":[0,0,180],"many":{"mirror":"x"}}
+{"id":"cathedral","use":"cathedral","at":[14,16.3,3]}
+{"make":"block","shape":"box","of":"wafer","at":[0,3,0],"size":[6,17,6],"pattern":"waffle","piped":true}
+{"make":"block","shape":"box","of":"chocolate","at":[0,0,0],"size":[4,3.3,4],"piped":true}
+{"make":"block","shape":"window","at":[0,10,0],"size":[1.5,2.2,0.8],"many":{"grid":[2,4,2],"step":[2.6,3.8,6]}}
+{"id":"block_left","use":"block","at":[-10,17.3,-11]}
+{"id":"block_right","use":"block","at":[9,17.3,-12]}
+{"id":"round_tower","shape":"cylinder","of":"dark gingerbread","at":[18,21,-8],"size":[6,16.3,6],"pattern":"stones"}
+{"id":"round_onion","shape":"onion","of":"icing","color":"#1fa39a","at":[18,13.3,-8],"size":[7.4,8.4,7.4],"turn":[180,0,0]}
+{"make":"house","shape":"box","of":"gingerbread","at":[0,3.5,0],"size":[5,5,5],"piped":true}
+{"make":"house","shape":"wedge","of":"chocolate","at":[0,0,0],"size":[6.2,4,5.8],"turn":[0,0,180],"pattern":"shingles","piped":true}
+{"make":"house","shape":"box","of":"dark gingerbread","at":[1.8,-0.3,0.5],"size":[1.1,3.3,1.1],"pattern":"bricks"}
+{"make":"house","shape":"door","at":[-1,5.3,2.5],"size":[1.6,3.2,0.7],"turn":[0,0,180]}
+{"make":"house","shape":"window","at":[1.2,5.5,2.5],"size":[1.5,1.7,0.7]}
+{"id":"houses","use":"house","many":{"spots":[[-4,28.8,14],[4,28.8,14],[-19,28.8,-1]]}}
+{"make":"car","shape":"box","of":"candy","color":"#ffc928","round":1,"at":[0,0.9,0],"size":[4,1.4,2]}
+{"make":"car","shape":"box","of":"candy glass","color":"#a9dcf5","round":1,"at":[0,0,0],"size":[2.2,1.2,1.8]}
+{"make":"car","shape":"cylinder","of":"licorice","at":[1.2,1.8,1],"size":[1.2,0.5,1.2],"turn":[90,0,0],"many":{"mirror":"xz"}}
+{"id":"traffic","use":"car","many":{"spots":[[-8,34.5,19],[8,34.5,19]]}}
+{"id":"street_trees","shape":"pine tree","at":[0,0,0],"size":[3,5.3,3],"turn":[180,0,0],"many":{"spots":[[-9.6,32,14],[10,32,13.5],[0,32,19],[15.5,32,13],[-18,32,10]]}}
+{"id":"rim_pearls","shape":"gumdrop","of":"gumdrop","color":"#e23b4e","at":[0,35.9,0],"size":[1.3,1.5,1.3],"turn":[180,0,0],"many":{"ring":36,"radius":22}}
+{"id":"laundry_left","shape":"tube","of":"white icing","path":[[-9.4,22,6],[-7,23.6,5.5],[-3.8,18,3.8]],"thick":0.4}
+{"id":"laundry_right","shape":"tube","of":"white icing","path":[[3.8,18,3.8],[6.7,25,4.5],[9.3,28,3.5]],"thick":0.4}
+{"id":"commuter","shape":"ginger person","at":[-13,32.9,15.5],"size":[3,4.4,0.9],"turn":[0,0,180]}
+{"id":"snow_hill","shape":"dome","of":"sugar snow","at":[0,0,-6],"size":[30,2.4,20]}
+{"id":"ground_pines","shape":"pine tree","at":[0,0,0],"size":[4,7,4],"many":{"spots":[[-22,0,-6],[-19,0,-13],[22,0,-5],[18,0,-14]]}}
+{"id":"path","shape":"chocolate button","at":[0,0,0],"size":[2.2,0.6,2.2],"many":{"along":[[-15,0,19],[-5,0,14],[5,0,15],[14,0,20]],"count":10}}
+{"id":"stargazer","shape":"ginger person","at":[-9,0,11],"size":[4.6,6.8,1.2],"turn":[-12,15,0]}
+{"id":"telescope_leg","shape":"cinnamon stick","at":[-5.3,0,11],"size":[0.8,4.2,0.8]}
+{"id":"telescope","shape":"tube","of":"gold leaf","path":[[-6.8,3.6,11],[-5.3,4.3,11],[-2.6,6.4,10.5]],"thick":1.2}
+{"id":"headstand_snowman","shape":"snowman","at":[9,0,11],"size":[5.5,8.5,5.5],"turn":[0,0,180]}

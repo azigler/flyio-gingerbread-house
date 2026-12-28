@@ -1,0 +1,42 @@
+Ho, ho, ho! Nine candy-bright crowns rise over Saint Basil’s gingerbread walls, and a tiny snowman is already ringing the bells.
+---
+{"id":"cathedral-base","shape":"cylinder","sides":8,"of":"dark gingerbread","at":[0,0,0],"size":[44,3,44],"piped":true}
+{"id":"central-tower","shape":"cylinder","sides":8,"of":"gingerbread","at":[0,2.5,0],"size":[12,25,12],"pattern":"bricks","piped":true}
+{"id":"central-tent","shape":"cone","of":"dark gingerbread","at":[0,26.8,0],"size":[13,17,13],"piped":true}
+{"id":"cardinal-chapels","shape":"cylinder","sides":8,"of":"gingerbread","at":[0,2.5,0],"size":[11,18,11],"pattern":"bricks","piped":true,"many":{"ring":4,"radius":14}}
+{"id":"diagonal-chapels","shape":"cylinder","sides":8,"of":"dark gingerbread","at":[0,2.5,0],"size":[9,13,9],"pattern":"bricks","piped":true,"many":{"ring":4,"radius":14,"from":45}}
+{"id":"cardinal-cornices","shape":"cylinder","sides":8,"of":"shortbread","at":[0,19.8,0],"size":[12,1.5,12],"piped":true,"many":{"ring":4,"radius":14}}
+{"id":"diagonal-cornices","shape":"cylinder","sides":8,"of":"shortbread","at":[0,14.8,0],"size":[10,1.5,10],"piped":true,"many":{"ring":4,"radius":14,"from":45}}
+{"id":"tall-drums","shape":"cylinder","sides":8,"of":"gingerbread","at":[0,20.8,0],"size":[7,4.2,7],"piped":true,"many":{"ring":4,"radius":14}}
+{"id":"short-drums","shape":"cylinder","sides":8,"of":"gingerbread","at":[0,15.8,0],"size":[6,3.2,6],"piped":true,"many":{"ring":4,"radius":14,"from":45}}
+{"id":"front-crown","shape":"onion","of":"gingerbread","at":[0,24.5,14],"size":[12,12,12],"piped":true}
+{"id":"right-crown","shape":"onion","of":"gingerbread","at":[14,24.5,0],"size":[12,13,12],"piped":true}
+{"id":"left-crown","shape":"onion","of":"gingerbread","at":[-14,24.5,0],"size":[12,11,12],"piped":true}
+{"id":"rear-crown","shape":"onion","of":"gingerbread","at":[0,24.5,-14],"size":[12,13,12],"piped":true}
+{"id":"small-crowns","shape":"onion","of":"gingerbread","at":[0,18.5,0],"size":[10,10,10],"piped":true,"many":{"ring":4,"radius":14,"from":45}}
+{"id":"central-crown","shape":"onion","of":"shortbread","at":[0,43.2,0],"size":[4.8,5.6,4.8],"piped":true}
+{"id":"front-raspberry-swirl","shape":"tube","of":"icing","color":"#c92d4e","at":[0,24.5,14],"thick":1.3,"end":0.4,"path":[[0,0.8,2],[3,2,2],[4,3.8,3.6],[1,5.3,5.7],[-3.5,6.8,4],[-4.4,8,0],[-1.8,9.7,-1],[0,11.6,0]]}
+{"id":"front-vanilla-swirl","shape":"tube","of":"icing","at":[0,24.5,14],"thick":0.9,"end":0.3,"path":[[-1.8,1.5,2],[0.3,3.5,5.3],[-2.4,5.2,5.2],[-5,6.5,2],[-4,8.3,-1.5],[-1,10,-1.5],[0,11.7,0]]}
+{"id":"right-mint-ribs","shape":"tube","of":"icing","color":"#17856a","at":[14,24.5,0],"thick":1.1,"end":0.35,"path":[[0,0.8,2],[0,3,4.7],[0,5.5,5.8],[0,8,4.2],[0,11,1.6],[0,12.7,0]],"many":{"ring":8,"radius":0}}
+{"id":"left-berry-ribs","shape":"tube","of":"icing","color":"#c92d4e","at":[-14,24.5,0],"thick":1.15,"end":0.35,"path":[[0,0.7,2],[0,2.7,4.8],[0,4.6,5.8],[0,7,4.1],[0,9.6,1.3],[0,10.7,0]],"many":{"ring":8,"radius":0}}
+{"id":"rear-saffron-ribs","shape":"tube","of":"icing","color":"#edaa32","at":[0,24.5,-14],"thick":1.1,"end":0.35,"path":[[0,0.8,2],[0,3,4.7],[0,5.5,5.8],[0,8,4.2],[0,11,1.6],[0,12.7,0]],"many":{"ring":8,"radius":0}}
+{"id":"small-gold-belts","shape":"ring","of":"icing","color":"#edaa32","at":[0,22,0],"size":[10,0.8,10],"many":{"ring":4,"radius":14,"from":45}}
+{"id":"small-mint-belts","shape":"ring","of":"icing","color":"#17856a","at":[0,23.5,0],"size":[9.4,0.8,9.4],"many":{"ring":4,"radius":14,"from":45}}
+{"id":"tent-snow-ribs","shape":"tube","of":"icing","at":[0,26.8,0],"thick":0.55,"end":0.25,"path":[[0,0.3,6.2],[0,6,4.1],[0,12,1.8],[0,16.7,0.1]],"many":{"ring":8,"radius":0}}
+{"id":"central-frieze","shape":"cylinder","sides":8,"of":"gingerbread","at":[0,24.7,0],"size":[13,1.7,13],"piped":true}
+{"id":"arched-chapel-trim","shape":"arch","of":"icing","at":[0,7,18.9],"size":[4,8,1.4],"thick":0.55,"many":{"ring":4,"radius":0}}
+{"id":"cardinal-windows","shape":"window","of":"candy glass","color":"#edaa32","glow":0.8,"at":[0,10,0],"size":[2.5,4.5,1.4],"many":{"ring":4,"radius":19}}
+{"id":"diagonal-windows","shape":"window","of":"candy glass","color":"#edaa32","glow":0.8,"at":[0,7,0],"size":[2,4,1.4],"many":{"ring":4,"radius":18,"from":45}}
+{"id":"entry","shape":"door","of":"dark gingerbread","at":[0,2.5,19],"size":[4,5.8,1.6],"piped":true}
+{"id":"top-step","shape":"box","of":"shortbread","at":[0,1.5,20],"size":[6,1.4,3.1],"piped":true}
+{"id":"middle-step","shape":"box","of":"shortbread","at":[0,0.7,21.5],"size":[7,1.3,3.5],"piped":true}
+{"id":"bottom-step","shape":"box","of":"gingerbread","at":[0,0,23],"size":[8,1.2,3.5],"piped":true}
+{"id":"front-cornice-pearls","shape":"sugar pearl","of":"white chocolate","size":[0.7,0.7,0.7],"many":{"along":[[-4,20.6,17.6],[-2,20.6,19.1],[2,20.6,19.1],[4,20.6,17.6]],"count":12}}
+{"id":"small-spire-pearls","shape":"sugar pearl","of":"candy","color":"#edaa32","at":[0,28.1,0],"size":[1,1,1],"many":{"ring":4,"radius":14,"from":45}}
+{"id":"large-spire-gumdrops","shape":"gumdrop","of":"gumdrop","color":"#edaa32","size":[1.4,1.5,1.4],"many":{"spots":[[0,36,14],[14,37,0],[-14,35,0],[0,37,-14]]}}
+{"id":"cross-upright","shape":"cinnamon stick","of":"cinnamon stick","at":[0,48.2,0],"size":[0.65,4,0.65]}
+{"id":"cross-bar","shape":"cinnamon stick","of":"cinnamon stick","at":[0,50,0],"size":[0.65,3.3,0.65],"turn":[0,0,90]}
+{"id":"snowman-bellringer","shape":"snowman","of":"marshmallow","at":[8,0,22],"size":[3,4.7,3],"piped":true}
+{"id":"bellringer-sash","shape":"ring","of":"licorice","at":[8,2.8,22],"size":[2.3,0.5,2.3]}
+{"id":"snowmans-bell-hat","shape":"lathe","of":"caramel","at":[8,4.2,22],"profile":[[1.65,0],[1.7,0.3],[1.2,0.5],[0.85,1.3],[0.4,1.65],[0.25,1.8]]}
+{"id":"bell-hat-emergency-pull-yanks-his-own-nose","shape":"tube","of":"licorice","at":[8,0,22],"thick":0.38,"path":[[0,5.9,0],[1.4,5.6,0.5],[1.45,4.3,1.3],[0.7,3.7,1.7],[0,3.9,1.45]]}

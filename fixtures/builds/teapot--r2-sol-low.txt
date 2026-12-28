@@ -1,0 +1,40 @@
+Ho ho ho! I’ll tip a giant gingerbread teapot to show the little house tucked inside, while its spout pours a chocolate waterfall into the snow.
+---
+{"id":"tilted-pot","shape":"lathe","of":"gingerbread","at":[-6,4,0],"turn":[0,0,-22],"profile":[[0,0],[7,0],[11,1.5],[15,5],[16.5,10],[16,15],[13,20],[9,23],[8,25],[0,25]],"pattern":"waffle"}
+{"id":"loop-handle","shape":"tube","of":"dark gingerbread","path":[[-17,22,0],[-25,23,0],[-27,18,0],[-25,11,0],[-20,8,0],[-16,10,0]],"thick":3.3}
+{"id":"swept-spout","shape":"tube","of":"gingerbread","path":[[6,17,0],[12,17,0],[17,18,0],[21,21,0],[24,20,0],[25,17,0]],"thick":6,"end":3.5}
+{"id":"house-in-pot","shape":"box","of":"dark gingerbread","at":[-6,9,13.7],"size":[12,8,4],"pattern":"planks","piped":true}
+{"id":"house-roof","shape":"wedge","of":"gingerbread","at":[-6,16.5,13.8],"size":[14,5.7,5.2],"pattern":"shingles","piped":true}
+{"id":"chocolate-falls","shape":"tube","of":"chocolate","path":[[25,17.2,0],[25.8,15,0],[25,12,0.6],[24,8,1.4],[23,4,2.2],[22,0.65,3.4]],"thick":3.6,"end":4.5}
+{"id":"biscuit-prop","shape":"wedge","of":"dark gingerbread","at":[-10,0,0],"size":[17,7,15],"pattern":"waffle","piped":true}
+{"id":"cocoa-pool","shape":"ball","of":"chocolate","at":[21,0,3.5],"size":[11,1.25,10]}
+{"id":"inset-alcove","shape":"cutout","of":"chocolate","color":"#502823","at":[-6,7.9,13.3],"outline":[[-8,0],[8,0],[9,5],[8,10],[5,14],[0,16],[-5,14],[-8,10],[-9,5]],"thick":1.1,"smooth":true}
+{"id":"alcove-piping","shape":"tube","of":"icing","color":"#267f79","path":[[-14,8,13.9],[-15,13,13.9],[-14,18,13.9],[-11,22,13.9],[-6,24,13.9],[-1,22,13.9],[2,18,13.9],[3,13,13.9],[2,8,13.9]],"thick":0.9}
+{"id":"alcove-sill","shape":"box","of":"shortbread","at":[-6,8,14.2],"size":[16,1.4,6],"round":0.6,"piped":true}
+{"id":"tilted-lid","shape":"lathe","of":"dark gingerbread","at":[-0.75,26.6,0],"turn":[0,0,-22],"profile":[[0,0],[9,0],[9.6,0.6],[9.4,1.3],[7,2],[4,3],[0,3.2]],"piped":true}
+{"id":"lid-knob","shape":"gumdrop","of":"gumdrop","color":"#c34050","at":[0.85,29.2,0],"size":[3.8,3.8,3.8],"turn":[0,0,-22]}
+{"id":"spout-lip","shape":"ring","of":"icing","color":"#267f79","at":[25,16.8,0],"size":[4.1,0.85,4.1],"turn":[0,0,-16]}
+{"id":"handle-stripe","shape":"tube","of":"icing","color":"#c34050","path":[[-17,22,1.45],[-25,23,1.45],[-27,18,1.45],[-25,11,1.45],[-20,8,1.45]],"thick":0.62}
+{"id":"pot-belly-swoop","shape":"tube","of":"icing","color":"#267f79","path":[[-20,13,7],[-17,9,9],[-12,6.8,10],[-5,5.8,11],[2,7,11],[7,10,9],[9,14,8]],"thick":0.8}
+{"id":"belly-beads","shape":"sugar pearl","of":"candy","color":"#fff3cd","size":[0.7,0.7,0.7],"many":{"along":[[-17,9,9.3],[-12,6.8,10.3],[-5,5.8,11.3],[2,7,11.3],[7,10,9.3]],"count":17}}
+{"id":"roof-ridge","shape":"tube","of":"icing","path":[[-6,21.95,11.3],[-6,22,14],[-6,21.9,16.5]],"thick":0.85}
+{"id":"chimney","shape":"box","of":"gingerbread","at":[-3.7,19.7,13.2],"size":[2,4.5,2],"pattern":"bricks","piped":true}
+{"id":"chimney-cap","shape":"box","of":"icing","at":[-3.7,23.8,13.2],"size":[2.5,0.7,2.5],"round":0.3}
+{"id":"little-door","shape":"door","of":"candy","color":"#267f79","at":[-6,9.2,15.65],"size":[2.9,4.6,0.65],"piped":true}
+{"id":"lit-windows","shape":"window","of":"candy glass","color":"#ffb64e","size":[2.5,2.9,0.7],"glow":0.85,"piped":true,"many":{"spots":[[-10,12.2,15.65],[-2,12.2,15.65],[-6,17.25,16.2]]}}
+{"id":"window-boxes","shape":"box","of":"shortbread","size":[3,0.75,1.3],"piped":true,"many":{"spots":[[-10,11.85,16.1],[-2,11.85,16.1]]}}
+{"id":"window-box-berries","shape":"gumdrop","of":"gumdrop","color":"#c34050","size":[0.65,0.85,0.65],"many":{"spots":[[-10.8,12.45,16.5],[-10,12.45,16.5],[-9.2,12.45,16.5],[-2.8,12.45,16.5],[-2,12.45,16.5],[-1.2,12.45,16.5]]}}
+{"id":"porch-step","shape":"box","of":"wafer","at":[-6,8.9,16.5],"size":[4.3,0.65,1.3],"piped":true}
+{"id":"almond-colored-ripple","shape":"tube","of":"caramel","path":[[17.8,0.65,2.8],[18.4,0.9,5.5],[21.5,1.15,7],[24.5,0.9,6.2],[25.8,0.65,4.8]],"thick":0.35}
+{"id":"waterfall-ribbons","shape":"tube","of":"caramel","path":[[25,16.8,1.65],[25.8,15,1.7],[25,12,2.3],[24,8,3.1],[23,4,3.9],[22,0.9,5.2]],"thick":0.45}
+{"id":"landing-splashes","shape":"tube","of":"chocolate","path":[[22.2,0.55,4.1],[20.1,1.1,5],[19.2,2.9,6.1],[18.9,3.4,6.8]],"thick":1.4,"end":0.35}
+{"id":"cocoa-foam","shape":"marshmallow","of":"marshmallow","size":[1.2,0.8,1.05],"many":{"spots":[[17.8,0.35,1.3],[18.1,0.45,6.3],[20,0.4,7.1],[24.4,0.45,6.7],[26,0.3,3.4]]}}
+{"id":"front-garden-path","shape":"chocolate button","of":"white chocolate","size":[2.8,0.5,1.75],"many":{"spots":[[-6,0,18],[-5,0,20],[-3.7,0,22],[-1.8,0,24]]}}
+{"id":"peppermint-shrubs","shape":"gumdrop","of":"gumdrop","color":"#267f79","size":[2.2,2.1,2.2],"many":{"spots":[[-13,0,17],[-10,0,19],[1,0,18],[3.5,0,17]]}}
+{"id":"garden-sweets","shape":"peppermint","of":"candy","color":"#c34050","size":[1.1,1.1,0.45],"many":{"spots":[[-13,0.6,17.9],[-10,0.6,19.9],[1,0.6,18.9],[3.5,0.6,17.9]]}}
+{"id":"tiny-teacup","shape":"lathe","of":"shortbread","at":[14,0,8],"profile":[[0,0],[1.25,0],[1.25,0.45],[1.8,0.85],[2.4,1.7],[2.6,2.7],[2.2,2.7],[2,1.7],[1.4,0.8],[0,0.8]],"piped":true}
+{"id":"teacup-handle","shape":"tube","of":"shortbread","path":[[11.8,2.2,8],[10.6,2.45,8],[10.2,1.8,8],[10.8,1,8],[12.2,0.95,8]],"thick":0.55}
+{"id":"cocoa-in-cup","shape":"cylinder","of":"chocolate","at":[14,2.05,8],"size":[4.2,0.4,4.2]}
+{"id":"wafer-diving-board","shape":"box","of":"wafer","at":[14,2.45,9.3],"size":[1.45,0.5,4.8],"turn":[-7,0,0],"pattern":"waffle","piped":true}
+{"id":"gingerbread-diver-in-a-peppermint-floatie","shape":"ginger person","of":"gingerbread","at":[14,2.7,8.1],"size":[2.1,3.2,0.85],"turn":[0,0,-24],"piped":true}
+{"id":"divers-candy-floatie","shape":"ring","of":"icing","color":"#c34050","at":[14,3.82,8.1],"size":[2.8,0.65,2.5],"turn":[0,0,-24],"piped":true}

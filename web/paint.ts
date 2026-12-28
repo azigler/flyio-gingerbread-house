@@ -1,4 +1,4 @@
-// Paints a house from its pieces on a plain 2D canvas: for the village, and for a browser without 3D.
+// Paints a house from its pieces on a plain 2D canvas: for old houses in a browser without 3D.
 import type { Piece, Quat, Vec3 } from '../rules/types.ts'
 import { ICING, type Kind, lookOf, tinted } from './looks.ts'
 

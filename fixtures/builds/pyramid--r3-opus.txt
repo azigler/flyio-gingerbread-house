@@ -1,0 +1,58 @@
+Ho ho ho, off to the desert we go, where the sand is brown sugar and the Sphinx has been guarding the biscuit tin for four thousand years!
+---
+{"id":"khafre","shape":"pyramid","of":"gingerbread","pattern":"bricks","at":[-1,0.8,-9],"size":[25,24,25]}
+{"id":"khufu","shape":"pyramid","of":"gingerbread","pattern":"bricks","at":[14,0.8,-7],"size":[21,20,21]}
+{"id":"menkaure","shape":"pyramid","of":"dark gingerbread","pattern":"bricks","at":[-17,0.8,-5],"size":[14,12,14]}
+{"id":"sphinxbody","shape":"box","round":1,"of":"shortbread","at":[-3,1.8,12],"size":[17,6,7.5]}
+{"id":"sphinxhead","shape":"ball","of":"shortbread","at":[7,8.2,12],"size":[5.6,7,5.6]}
+{"id":"desert","shape":"cylinder","of":"shortbread","color":"#e8bd72","at":[0,0,0],"size":[54,1,54]}
+{"id":"plinth","shape":"box","of":"dark gingerbread","pattern":"bricks","piped":true,"at":[2,0.8,12],"size":[31,1.3,11]}
+{"id":"chest","shape":"box","round":1,"of":"shortbread","at":[5.5,1.8,12],"size":[5.5,7.8,7]}
+{"id":"haunch","shape":"ball","of":"shortbread","at":[-8.5,1.8,12],"size":[8,7,9.4]}
+{"id":"paws","shape":"box","round":1,"of":"shortbread","at":[10.5,1.8,12],"size":[12,2.4,2.6],"many":{"spots":[[10.5,1.8,14.4],[10.5,1.8,9.6]]}}
+{"id":"hindpaws","shape":"box","round":1,"of":"shortbread","size":[8,1.9,2],"many":{"spots":[[-5,1.8,16.2],[-5,1.8,7.8]]}}
+{"id":"toes","shape":"ball","of":"white chocolate","size":[1.1,1.3,0.9],"many":{"spots":[[16.4,1.9,13.6],[16.4,1.9,14.4],[16.4,1.9,15.2],[16.4,1.9,8.8],[16.4,1.9,9.6],[16.4,1.9,10.4]]}}
+{"id":"nemes","shape":"cutout","of":"gingerbread","smooth":true,"thick":2.6,"outline":[[-4.8,0],[-4.6,3],[-3.6,6.5],[-2,8.4],[0,8.9],[2,8.4],[3.6,6.5],[4.6,3],[4.8,0],[2.5,-0.6],[0,0],[-2.5,-0.6]],"at":[5.8,7.3,12],"turn":[0,90,0]}
+{"id":"nemescap","shape":"dome","of":"gingerbread","at":[6.6,13,12],"size":[6.2,3.4,6.4]}
+{"id":"lappets","shape":"box","round":1,"of":"icing","color":"#2166b5","size":[1.2,6,1.7],"many":{"spots":[[7.9,5.4,15.1],[7.9,5.4,8.9]]}}
+{"id":"lappetgold","shape":"box","of":"gold leaf","size":[1.4,0.5,1.9],"many":{"spots":[[7.9,6,15.1],[7.9,7.2,15.1],[7.9,8.4,15.1],[7.9,9.6,15.1],[7.9,6,8.9],[7.9,7.2,8.9],[7.9,8.4,8.9],[7.9,9.6,8.9]]}}
+{"id":"stripe1","shape":"tube","of":"icing","color":"#2166b5","thick":0.6,"path":[[7.2,8.6,16.5],[7.2,11,16],[7.3,13.6,15.1],[7.2,15.6,13.6],[7.2,16.4,12],[7.2,15.6,10.4],[7.3,13.6,8.9],[7.2,11,8],[7.2,8.6,7.5]]}
+{"id":"stripe2","shape":"tube","of":"icing","color":"#2166b5","thick":0.6,"path":[[4.5,8.6,16.5],[4.5,11,16],[4.5,13.6,15.1],[4.7,15.6,13.6],[4.7,16.4,12],[4.7,15.6,10.4],[4.5,13.6,8.9],[4.5,11,8],[4.5,8.6,7.5]]}
+{"id":"browband","shape":"tube","of":"gold leaf","thick":0.7,"path":[[8.2,13.6,14.7],[9.3,13.8,13.6],[9.7,13.9,12],[9.3,13.8,10.4],[8.2,13.6,9.3]]}
+{"id":"cobra","shape":"tube","of":"gold leaf","thick":0.7,"end":0.4,"path":[[9.6,13.7,12],[10.3,14.6,12],[9.9,15.5,12],[10.6,16.2,12]]}
+{"id":"eyes","shape":"ball","of":"icing","color":"#ffffff","size":[0.7,0.9,1.3],"many":{"spots":[[9.4,11.9,13.2],[9.4,11.9,10.8]]}}
+{"id":"pupils","shape":"ball","of":"licorice","size":[0.5,0.6,0.6],"many":{"spots":[[9.7,12,13.2],[9.7,12,10.8]]}}
+{"id":"brokennose","shape":"box","round":1,"of":"dark gingerbread","at":[9.7,10.7,12],"size":[0.6,1.2,1]}
+{"id":"smile","shape":"tube","of":"icing","color":"#a83a32","thick":0.4,"path":[[9.1,10.1,13.4],[9.6,9.7,12.6],[9.7,9.6,12],[9.6,9.7,11.4],[9.1,10.1,10.6]]}
+{"id":"tail","shape":"tube","of":"shortbread","thick":1.1,"end":0.7,"path":[[-12,3,12],[-13,2.5,14.5],[-11,2.6,16.8],[-8,3.7,16.9],[-6.5,5,16.1]]}
+{"id":"tailtip","shape":"gumdrop","of":"gumdrop","color":"#2166b5","at":[-6.4,4.6,16.1],"size":[1.5,1.6,1.5]}
+{"id":"bodylayers","shape":"tube","of":"caramel","thick":0.35,"path":[[-5,5.8,15.8],[-1,5.6,15.8],[3,5.8,15.7]],"many":{"spots":[[0,0,0],[0,-1.3,0]]}}
+{"id":"stela","shape":"box","of":"chocolate","piped":true,"at":[9,1.8,12],"size":[0.8,4,1.9]}
+{"id":"khafrecap","shape":"pyramid","of":"icing","color":"#fff6e0","at":[-1,18.1,-9],"size":[7.2,6.9,7.2]}
+{"id":"capdrips","shape":"ball","of":"icing","color":"#fff6e0","size":[1.3,2.2,0.9],"many":{"along":[[-4,17,-5.3],[2,17,-5.3]],"count":5}}
+{"id":"khufugold","shape":"pyramid","of":"gold leaf","at":[14,18,-7],"size":[3.2,3.1,3.2]}
+{"id":"menkauregold","shape":"pyramid","of":"gold leaf","at":[-17,10.7,-5],"size":[2.6,2.4,2.6]}
+{"id":"khafrepearlsL","shape":"sugar pearl","of":"icing","size":[0.7,0.7,0.7],"many":{"along":[[-13.3,1.1,3.3],[-4.6,17.6,-5.4]],"count":19}}
+{"id":"khafrepearlsR","shape":"sugar pearl","of":"icing","size":[0.7,0.7,0.7],"many":{"along":[[11.3,1.1,3.3],[2.6,17.6,-5.4]],"count":19}}
+{"id":"khufupearls","shape":"sugar pearl","of":"icing","size":[0.7,0.7,0.7],"many":{"along":[[24.3,1.1,3.3],[15.5,17.8,-5.5]],"count":19}}
+{"id":"menkaurepearls","shape":"sugar pearl","of":"icing","size":[0.6,0.6,0.6],"many":{"along":[[-23.8,1.1,1.8],[-18.2,10.7,-3.8]],"count":13}}
+{"id":"khufudoor","shape":"door","of":"chocolate","at":[17,0.9,3.2],"size":[2.2,3.2,1]}
+{"id":"queens","shape":"pyramid","of":"dark gingerbread","pattern":"bricks","piped":true,"size":[4.4,4,4.4],"many":{"spots":[[-22.5,0.8,5],[-17.5,0.8,5.5],[-12.7,0.8,5.8]]}}
+{"id":"queentips","shape":"gumdrop","of":"gumdrop","color":"#e8792b","size":[1.1,1.2,1.1],"many":{"spots":[[-22.5,4.3,5],[-17.5,4.3,5.5],[-12.7,4.3,5.8]]}}
+{"make":"palm","shape":"tube","of":"cinnamon stick","thick":0.9,"end":0.6,"path":[[0,0,0],[0.4,3,0],[1.2,6,0]]}
+{"make":"palm","shape":"tube","of":"icing","color":"#3f9b45","thick":0.8,"end":0.2,"path":[[0,0,0],[1.5,0.9,0],[3.2,-0.9,0]],"at":[1.2,6,0],"many":{"ring":7,"radius":0.1}}
+{"make":"palm","shape":"ball","of":"chocolate","at":[1.2,5.1,0],"size":[1,1,1],"many":{"ring":3,"radius":0.6}}
+{"id":"palms","use":"palm","at":[0,0,0],"many":{"spots":[[-19,0.8,12],[21.5,0.8,8],[-16.5,0.8,15.5]]}}
+{"id":"oasis","shape":"cylinder","of":"candy glass","color":"#35b5d8","at":[-20,0.7,14.2],"size":[5,0.5,3.6]}
+{"make":"camel","shape":"ball","of":"caramel","at":[0,2,0],"size":[4,2,1.7]}
+{"make":"camel","shape":"ball","of":"caramel","size":[1.5,1.8,1.3],"many":{"spots":[[-0.8,3.1,0],[0.8,3.1,0]]}}
+{"make":"camel","shape":"cylinder","of":"caramel","at":[0,0,0],"size":[0.5,2.7,0.5],"many":{"spots":[[-1.3,0,0.4],[1.3,0,0.4],[-1.3,0,-0.4],[1.3,0,-0.4]]}}
+{"make":"camel","shape":"tube","of":"caramel","thick":0.8,"path":[[1.6,3,0],[2.6,3,0],[2.9,4.4,0],[3.1,5.2,0]]}
+{"make":"camel","shape":"ball","of":"caramel","at":[3.5,4.8,0],"size":[1.8,1,1]}
+{"id":"camels","use":"camel","at":[0,0,0],"many":{"spots":[[-8,0.9,21.5],[-1,0.9,22.5],[6,0.9,21.5]]}}
+{"id":"sun","shape":"lollipop","of":"candy","color":"#ffb21c","at":[-20,0.8,-13],"size":[8,25,1.5]}
+{"id":"archaeologist","shape":"ginger person","of":"gingerbread","at":[14,0.9,20.5],"size":[2.8,4,1]}
+{"id":"lostnose","shape":"gumdrop","of":"gumdrop","color":"#e8412f","at":[16.8,0.9,20.3],"size":[2,2,2]}
+{"id":"santahat","shape":"cone","of":"icing","color":"#d3202b","at":[6.3,16.5,12],"size":[3.8,4.4,3.8],"turn":[0,0,12]}
+{"id":"hatbrim","shape":"ring","of":"marshmallow","at":[6.4,16,12],"size":[4.6,1.1,4.6]}
+{"id":"hatpompom","shape":"marshmallow","of":"marshmallow","at":[5.8,20.2,12],"size":[1.5,1.5,1.5]}
