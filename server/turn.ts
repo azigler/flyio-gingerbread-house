@@ -2,7 +2,7 @@ import { apply, count, read } from '../sculpt/index.ts'
 import type { State2 } from '../sculpt/types.ts'
 import { complete, EmptyJar, listen, sol, type Gateway } from '../agent/connectors.ts'
 import { readOrders, unsafe } from '../agent/orders.ts'
-import { flour, mixer, oven, prompt, stepBack } from '../agent/santa.ts'
+import { flour, mixer, oven, prompt, stepBack, tooMany } from '../agent/santa.ts'
 import type { Saved, Store } from './store.ts'
 import type { LookRequest, SayLine, SayText } from './wire.ts'
 
@@ -39,6 +39,7 @@ export async function turn(store: Store, gateway: Gateway, saved: Saved, wish: W
   }
 
   try {
+    if (store.limited(address)) { line = tooMany; return }
     if (!store.model(address)) { line = flour; return }
     let text = ''
     if ('audio' in wish) {
@@ -78,7 +79,10 @@ export async function turn(store: Store, gateway: Gateway, saved: Saved, wish: W
     }
     if (refused > (placed + refused) / 4) line = "I'm sorry, I couldn't get it all to stick!"
   } catch (error) {
-    if (!signal.aborted) line = error instanceof EmptyJar ? flour : listening ? mixer : oven
+    if (!signal.aborted) {
+      if (error instanceof EmptyJar) line = store.limited(address) ? tooMany : flour
+      else line = listening ? mixer : oven
+    }
   } finally {
     const open = !!store.model(address)
     send({ t: 'done', rev: saved.rev, pieces: count(saved.state.board), refused,

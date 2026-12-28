@@ -121,7 +121,7 @@ test('usage survives restart and the address share resets at Pacific midnight', 
   const dir = scratch()
   const file = join(dir, 'houses.sqlite')
   let time = Date.parse('2026-12-31T07:59:00Z')
-  const costs = [3, 13, 0.09, 7.91]
+  const costs = [3, 0.10, 0.09, 0.10]
   const models: string[] = []
   const gateway: Gateway = async (...args) => {
     const { model, max_tokens, reasoning } = JSON.parse(String(args[1]))
@@ -132,6 +132,7 @@ test('usage survives restart and the address share resets at Pacific midnight', 
   }
   const start = () => kitchen(gateway, new Store(file, () => time))
   let k = start()
+  k.store.db.exec("INSERT INTO calls VALUES('prior','other',12900000000)")
   t.after(() => { k.store.db.close(); rmSync(dir, { recursive: true }) })
   const path = await k.create()
   const say = () => k.call(path + '/say', { text: 'A dragon?' })
@@ -141,6 +142,7 @@ test('usage survives restart and the address share resets at Pacific midnight', 
   assert.equal((await done(await say())).open, true)
   time += 60_000
   assert.equal((await done(await say())).open, true)
+  k.store.db.exec("INSERT INTO calls VALUES('today','other',7760000000)")
   assert.equal((await done(await say())).line, flour)
   assert.deepEqual(models, [opus, sol, opus, sol])
   assert.equal((await say()).status, 403)
@@ -810,4 +812,52 @@ test('a lost Opus reservation hands the wish to Sol', async t => {
   const end = await done(await call(await create() + '/say', { text: 'snow' }))
   assert.equal(end.rev, 1)
   assert.equal(store.db.prepare('SELECT model FROM calls').get()?.model, sol)
+})
+
+test('four dollars stops wishes before transcription but leaves the house and village open', async () => {
+  const models: string[] = []
+  const { call, store } = kitchen(async (...args) => {
+    models.push(args[0] === 'deepgram' ? args[0] : JSON.parse(String(args[1])).model)
+    return fakes()(...args)
+  })
+  const house = villageHouse(store).id
+  const path = 'houses/' + house
+  store.reserve(opus, '127.0.0.1')!(3)
+  store.reserve(sol, '127.0.0.1')!(1)
+  for (const response of [await call(path + '/say', { text: 'snow' }),
+    await call(path + '/say', new Uint8Array([1]), { 'content-type': 'audio/webm' })]) {
+    assert.equal(response.status, 429)
+    assert.deepEqual(await response.json(), { error: 'too_many', line: "You've kept my rolling pin busy! Give me a little while to catch up." })
+  }
+  assert.equal((await (await call(path)).json()).open, true)
+  const entry = await (await call('village', { house, name: 'Snow', by: 'Tilly' })).json()
+  assert.deepEqual(entry.changed, [])
+  assert.equal((await call('village/' + entry.id)).status, 200)
+  assert.deepEqual(models, [haiku, haiku])
+  assert.equal((await done(await call(path + '/say', { text: 'snow' }, { 'fly-client-ip': '192.0.2.1' }))).rev, 1)
+})
+
+test('a lost Opus call can use up the address share before Sol takes over', async () => {
+  const { call, create, store } = kitchen(async () => { throw Error('offline') })
+  store.reserve(sol, '127.0.0.1')!(3.5)
+  const end = await done(await call(await create() + '/say', { text: 'snow' }))
+  assert.match(end.line!, /rolling pin/)
+  assert.equal(end.open, true)
+  assert.equal(store.db.prepare('SELECT count(*) n FROM calls').get()?.n, 2)
+})
+
+test('a waiting wish checks the address share again before it starts', async t => {
+  const hold = suspended(fakeReply)
+  const { call, create, store } = kitchen(hold.gateway)
+  t.after(() => hold.release())
+  const path = await create() + '/say'
+  const first = await call(path, { text: 'snow' })
+  const waiting = await call(path, { text: 'more' })
+  store.reserve(sol, '127.0.0.1')!(3.85)
+  hold.release()
+  assert.equal((await done(first)).rev, 1)
+  const end = await done(waiting)
+  assert.match(end.line!, /rolling pin/)
+  assert.equal(end.open, true)
+  assert.equal(end.rev, 1)
 })

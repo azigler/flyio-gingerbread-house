@@ -196,3 +196,22 @@ for (const migrate of [false, true]) test('rollback accepts three call values ' 
   assert.equal(reopened.model('b'), opus)
   assert.equal(reopened.db.prepare('SELECT sum(cost) n FROM calls').get()?.n, migrate ? 3_050_000_000 : 50_000_000)
 })
+
+test('the four dollar share counts every model and holds money until settlement', t => {
+  let now = Date.parse('2026-12-28T07:59:00Z')
+  const store = new Store(':memory:', () => now)
+  t.after(() => store.db.close())
+  store.reserve(opus, 'a')!(2)
+  store.reserve(sol, 'a')!(1.85)
+  assert.equal(store.reserve(opus, 'a'), null)
+  assert.equal(store.model('a'), sol)
+  const settle = store.reserve(sol, 'a')!
+  assert.equal(store.reserve(sol, 'a'), null)
+  assert.ok(store.reserve(sol, 'b'))
+  settle(0)
+  store.reserve(haiku, 'a')!(0.001)
+  assert.equal(store.reserve(sol, 'a'), null)
+  now += 60_000
+  assert.equal(store.model('a'), opus)
+  assert.ok(store.reserve(opus, 'a'))
+})

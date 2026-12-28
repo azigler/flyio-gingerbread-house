@@ -1,7 +1,7 @@
 import { isIP } from 'node:net'
 import { complete, type Gateway } from '../agent/connectors.ts'
 import { unsafe } from '../agent/orders.ts'
-import { flour, oven } from '../agent/santa.ts'
+import { flour, oven, tooMany } from '../agent/santa.ts'
 import { Queue } from './queue.ts'
 import { count, empty } from '../sculpt/index.ts'
 import type { Saved, Store } from './store.ts'
@@ -17,7 +17,7 @@ const errors: Record<Trouble['error'], [number, string]> = {
   too_big: [413, "That's a bit much for my ears. Could you say it in one breath?"],
   too_long: [400, "I'm running out of paper! Would you make that a little shorter?"],
   closed: [403, flour],
-  too_many: [429, "You've kept my rolling pin busy! Give me a little while to catch up."],
+  too_many: [429, tooMany],
 }
 
 function trouble(error: Trouble['error']) {
@@ -199,6 +199,7 @@ export function bakery(store: Store, gateway: Gateway, wake = (): number | undef
       if (!audio && [...body.text].length > 500) return trouble('too_long')
       wish = audio && bytes.length ? { audio: bytes, type, sees } : { text: body.text ?? '', sees }
     }
+    if (store.limited(address)) return trouble('too_many')
     if (!store.model(address)) return trouble('closed')
     if (queue.full(address) || !store.admit(address, 'turn')) return trouble('too_many')
     const controller = new AbortController()

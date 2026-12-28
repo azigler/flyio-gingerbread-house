@@ -23,7 +23,7 @@ It was built for [Hack-mas 2026](https://fly.io/hackmas), Fly.io's holiday hacka
 
 Santa needs two services, Deepgram for his ears and OpenRouter for his brain, and the Sprite reaches both through [Sprites connectors](https://docs.sprites.dev/connectors). Each connector holds its own key, so the Sprite never sees one, and there isn't a key anywhere in this repo or on the machine.
 
-Baking costs real money, so Santa has a jar with 24 dollars in it. Before each call, the server sets money aside and puts the change back afterwards. Each day, from midnight Pacific time, Santa can spend 3 dollars on Opus for one visitor address and 6 dollars for everyone together. If the next call won't fit either share, or if fewer than 8 dollars remain in the jar, Sol takes over. When the jar runs out, Santa tells you he's out of flour. You can still wander around the village.
+Baking costs real money, so Santa has a jar with 24 dollars in it. Before each call, the server sets money aside and puts the change back afterwards. Each day, from midnight Pacific time, Santa can spend 3 dollars on Opus for one visitor address and 6 dollars for everyone together. If the next call won't fit either share, or if fewer than 8 dollars remain in the jar, Sol takes over. Each address gets 4 dollars a day across all models. When the next wish won't fit, you can still visit the village and put your house on display. Santa still checks both names on its tag. When the jar runs out, Santa tells you he's out of flour. You can still wander around the village.
 
 ## The red door
 

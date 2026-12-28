@@ -86,11 +86,19 @@ export class Store {
 
   day() { return pacific.format(this.now()) }
 
+  limited(address: string, model: Model = sol, day = this.day()) {
+    // Name checks may still run. Their cost counts toward the next wish.
+    if (model === haiku) return false
+    if (model === opus && !this.db.prepare(`SELECT ${share} AS available`).get({ address, day })!.available) return true
+    const row = this.db.prepare(`SELECT total(cost) AS spent FROM call_addresses
+      JOIN calls ON calls.rowid = call_id WHERE address = ? AND day = ?`).get(address, day)!
+    return Number(row.spent) + prices[model] > 4 * dollar
+  }
+
   model(address = '', names = false): Model | null {
     const left = Number(this.db.prepare(`SELECT ${remaining} AS left`).get()!.left)
     if (names) return left >= prices[haiku] ? haiku : null
-    if (left >= 8 * dollar && this.db.prepare(`SELECT ${share} AS available`).get({ address, day: this.day() })!.available)
-      return opus
+    if (left >= 8 * dollar && !this.limited(address, opus)) return opus
     return left >= prices[sol] ? sol : null
   }
 
@@ -98,7 +106,7 @@ export class Store {
     const price = prices[model]
     const row = this.write(() => {
       const day = this.day()
-      if (model === opus && !this.db.prepare(`SELECT ${share} AS available`).get({ address, day })!.available) return
+      if (this.limited(address, model, day)) return
       const row = this.db.prepare(`INSERT INTO calls(day,model,cost)
         SELECT ?,?,? WHERE ${remaining} >= ? RETURNING rowid`)
         .get(day, model, price, model === opus ? 8 * dollar : price)
