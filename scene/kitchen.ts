@@ -1,54 +1,23 @@
 import * as THREE from 'three'
-import { getPart } from '../rules/parts.ts'
-import type { Answer, Piece, Refusal, Side, State } from '../rules/types.ts'
+import type { Side } from '../rules/types.ts'
+import { empty } from '../sculpt/index.ts'
+import type { State2 } from '../sculpt/types.ts'
 import { createCocoa } from './cocoa.ts'
 import { createContact } from './contact.ts'
-import { isBoardSnow } from './drifts.ts'
-import { type CameraPose, fitHouse, frontAngle, houseBounds } from './framing.ts'
+import { type CameraPose, fitSculpture, frontAngle } from './framing.ts'
 import { initialGovernor, minRatio, nextLevel, slowMs, typicalFrame, type Governor } from './governor.ts'
-import { createPiping, isTowerIcing } from './icing.ts'
-import { finishPastry } from './materials.ts'
-import { createPartBatches } from './parts/batches.ts'
-import { createParts } from './parts.ts'
+import { materialTint } from './legacy.ts'
 import { createPowder } from './powder.ts'
+import { createShow } from './show.ts'
 import { createSnow } from './snow.ts'
 import { CLOTH_SINK, CLOTH_Y, createStage } from './stage.ts'
 import type { Scene } from './types.ts'
 
 const sides: Side[] = ['front', 'right', 'back', 'left']
-const slotSeconds = .35
-// The parts of one row come down together in about this time, however many they are.
-const rowSeconds = .9
-const ghostSeconds = .15
-const cameraSeconds = 1.2
-const empty: State = { v: 1, wishes: [], pieces: [], sees: 'front' }
-const structural = new Set(['wall', 'plain wall', 'gable wall', 'roof slope', 'ginger shingles', 'almond slices', 'chocolate squares', 'wheat thatch', 'candy button tiles'])
+const cameraSeconds = .72
 const clamp = (x: number) => THREE.MathUtils.clamp(x, 0, 1)
 const ease = (x: number) => { const t = clamp(x); return t * t * (3 - 2 * t) }
 const angleDelta = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
-const pantryTints = new Map([
-  ['red icing', '#ee5761'], ['pink icing', '#ff91ae'], ['green icing', '#96c78c'],
-  ['chocolate', '#935e49'], ['white chocolate', '#ffe4bd'], ['royal icing', '#ffffff'],
-])
-function materialTint(name?: string) {
-  const label = name?.trim().toLowerCase() ?? ''
-  return pantryTints.get(label) ?? (/^#[0-9a-f]{6}$/.test(label) ? label : '#ffffff')
-}
-
-type Flight = {
-  kind: 'drop' | 'slide'
-  piece: Piece
-  model: THREE.Group
-  ghost?: THREE.Group
-  from: THREE.Vector3
-  fromSize: THREE.Vector3
-  fromTurn: THREE.Quaternion
-  at: number
-  impact: number
-  end: number
-  puffed: boolean
-}
-
 type Sample = { at: number; ms: number; js: number; submit: number }
 interface Readout {
   readonly partsDrawn: number
@@ -71,59 +40,41 @@ const emberSeconds = 1 / 6
 export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWeak = false) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' })
   const stage = createStage(forceWeak)
-  const parts = finishPastry(createParts())
-  const piping = createPiping(stage.board, parts.royalIcing, name => parts.prototype(name, false)[0]?.geometry)
   const cocoa = createCocoa(CLOTH_Y, CLOTH_SINK)
   const snow = createSnow(stage.board, materialTint)
   const contact = createContact(stage.board, snow.geometry)
   const powder = createPowder()
-  const ghostMaterial = new THREE.MeshBasicMaterial({
-    color: '#f8cea1', transparent: true, opacity: 0, depthWrite: false, toneMapped: false,
-  })
-  const ghostTint = ghostMaterial.clone()
-  const ghostShard = new THREE.IcosahedronGeometry(.64, 0)
-  const nudge = new THREE.Mesh(ghostShard, ghostTint)
-  nudge.visible = false
-  stage.board.add(powder.points, nudge)
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)')
+  const showtime = createShow(stage.board, powder, () => calm.matches, pieces => {
+    snow.refresh(pieces)
+    contact.redraw(pieces)
+  }, id => show({ id }), () => THREE.MathUtils.clamp(
+    canvas.height / (2 * stage.halfFovTangent * (framed?.distance ?? 102)), 6, 22))
+  stage.board.add(powder.points)
   stage.world.add(cocoa.group)
   renderer.toneMapping = THREE.NeutralToneMapping
+  renderer.localClippingEnabled = true
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap
   renderer.info.autoReset = false
   renderer.setClearColor(0, 0)
 
-  const desired = new Map<string, Piece>()
-  const landed = new Map<string, Piece>()
-  const airborne = new Map<string, Flight>()
-  const queue: { at: number; run: (when: number) => void }[] = []
-  let pendingView: Side | { id: string } | undefined
-  const batches = createPartBatches(stage.board, definitionFor, materialTint)
-  const slides = createPartBatches(stage.board, definitionFor, materialTint)
   const samples: Sample[] = []
-  const position = new THREE.Vector3()
-  const scale = new THREE.Vector3()
-  const quat = new THREE.Quaternion()
   const ratios: number[] = []
-  const tint = new THREE.Color()
-  const textureBytes = parts.textureBytes + cocoa.textureBytes + contact.textureBytes + snow.textureBytes
-  let nextSlot = 0
+  let pendingView: Side | { id: string } | undefined
   let clock = 0
   let stamp = 0
   let frame: number | undefined
   let warmed = false
   let disposed = false
   let contextLost = false
-  let contactDirty = true
-  let frameBoundsDirty = true
+  let bounds = showtime.bounds
   let snapCamera = true
   let aspect = 1
   let emptyPose = stage.layout(1, 1).empty
   let home = { from: emptyPose, to: emptyPose, at: 0 }
-  let landedFit: ReturnType<typeof fitHouse> | undefined
+  let fit = fitSculpture(bounds, aspect, stage.halfFovTangent, emptyPose)
   let framed: CameraPose | undefined
-  let focus: { from: number; at: number } | undefined
-  let wasSliding = false
-  let wasDense: boolean | undefined
   let calls = 0
   let triangles = 0
   let maxRatio = Math.min(window.devicePixelRatio || 1, 1.65)
@@ -140,243 +91,45 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
   let onSide: ((side: Side) => void) | undefined
   let shown: Side = 'front'
   let rotation = { from: frontAngle, to: frontAngle, at: 0, duration: .48 }
-  let bump: { where: THREE.Vector3; at: number; puffed: boolean } | undefined
 
   function orient(at: number) {
+    if (calm.matches) return rotation.to
     return THREE.MathUtils.lerp(rotation.from, rotation.to, ease((at - rotation.at) / rotation.duration))
   }
 
-  function turn(to: Side, at: number) {
-    if (drag) return
-    const from = orient(at)
-    const delta = angleDelta(from, frontAngle - sides.indexOf(to) * Math.PI / 2)
-    const duration = Math.max(.76, Math.abs(delta) / 1.52)
-    rotation = { from, to: from + delta, at, duration }
-    shown = to
-  }
-
-  function definitionFor(piece: Piece, preview = false) {
-    const kind = getPart(piece.part)?.kind
-    const parent = landed.get(piece.on) ?? desired.get(piece.on)
-    if (piece.part === 'red icing' && piece.face === 'top') return parts.redOnTop
-    const onRoof = parent && getPart(parent.part)?.kind === 'roof'
-    if (kind === 'drip' && onRoof && piece.face === 'top') return parts.dripOnRoof
-    const pipe = kind === 'cone' || (preview && kind === 'roof' && !onRoof)
-    return parts.prototype(piece.part, pipe)
-  }
-
-  function modelFor(piece: Piece, ghost = false) {
-    const group = new THREE.Group()
-    for (const { geometry, material } of definitionFor(piece, true)) {
-      const surface = ghost ? ghostMaterial.clone() : material.clone()
-      if (!ghost && surface instanceof THREE.MeshStandardMaterial) surface.color.multiply(tint.set(materialTint(piece.material)))
-      surface.transparent = true
-      surface.depthWrite = !ghost
-      const mesh = new THREE.Mesh(geometry, surface)
-      mesh.castShadow = !ghost
-      mesh.receiveShadow = !ghost
-      group.add(mesh)
-    }
-    group.position.fromArray(piece.pos)
-    group.quaternion.fromArray(piece.quat)
-    group.scale.fromArray(piece.size)
-    stage.board.add(group)
-    return group
-  }
-
-  function opacity(group: THREE.Group, alpha: number) {
-    group.visible = alpha > .002
-    for (const mesh of group.children as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]) {
-      mesh.material.opacity = alpha
-      mesh.castShadow = group.visible && mesh.receiveShadow && alpha > .75
-    }
-  }
-
-  function releaseModel(group?: THREE.Group) {
-    if (!group) return
-    group.removeFromParent()
-    for (const mesh of group.children as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]) mesh.material.dispose()
-  }
-
-  function finish(id: string) {
-    const flight = airborne.get(id)
-    if (!flight) return
-    releaseModel(flight.model)
-    releaseModel(flight.ghost)
-    airborne.delete(id)
-    if (flight.kind === 'slide' && isBoardSnow(flight.piece)) contactDirty = true
-    frameBoundsDirty = true
-  }
-
-  function start(piece: Piece, at: number, kind: Flight['kind']) {
-    const previous = airborne.get(piece.id)?.model
-    const older = landed.get(piece.id)
-    const from = previous?.position.clone() ?? new THREE.Vector3().fromArray(older?.pos ?? piece.pos)
-    const fromSize = previous?.scale.clone() ?? new THREE.Vector3().fromArray(older?.size ?? piece.size)
-    const fromTurn = previous?.quaternion.clone() ?? new THREE.Quaternion().fromArray(older?.quat ?? piece.quat)
-    finish(piece.id)
-    if (landed.delete(piece.id)) contactDirty = true
-    frameBoundsDirty = true
-    const heavy = structural.has(piece.part)
-    const impact = at + (heavy ? .95 : .70)
-    const end = at + (kind === 'slide' ? .32 : heavy ? 1.20 : .90)
-    const model = kind === 'slide' ? new THREE.Group() : modelFor(piece)
-    const ghost = kind === 'drop' ? modelFor(piece, true) : undefined
-    airborne.set(piece.id, { kind, piece, model, ghost, from, fromSize, fromTurn, at, impact, end, puffed: false })
-  }
-
-  function finishView(time: number) {
-    if (!pendingView || drag || queue.length || airborne.size) return
+  function finishView() {
+    if (!pendingView || drag || showtime.busy()) return
     const where = pendingView
     pendingView = undefined
-    if (typeof where === 'string') turn(where, time)
-    else {
-      const piece = landed.get(where.id)
-      if (piece) focusPart(piece, time)
+    let goal: number
+    if (typeof where === 'string') {
+      shown = where
+      goal = frontAngle - sides.indexOf(where) * Math.PI / 2
+    } else {
+      const p = showtime.find(where.id)
+      if (!p) return
+      goal = -Math.atan2(p.x, p.z)
     }
+    const from = orient(clock)
+    const delta = angleDelta(from, goal)
+    rotation = { from, to: from + delta, at: clock, duration: Math.max(.76, Math.abs(delta) / 1.52) }
   }
 
-  function updateFlights(time: number) {
-    for (const [id, flight] of airborne) {
-      const { piece, model, ghost, at, impact, end } = flight
-      if (flight.kind === 'drop' && time >= impact && !flight.puffed) {
-        flight.puffed = true
-        powder.puff(impact, position.fromArray(piece.pos), Math.min(7, 1.4 + piece.size[0] * .17))
-      }
-      if (time >= end) {
-        finish(id)
-        landed.set(id, piece)
-        contactDirty = frameBoundsDirty = true
-        continue
-      }
-      if (flight.kind === 'slide') {
-        const p = ease((time - at) / (end - at))
-        model.position.lerpVectors(flight.from, position.fromArray(piece.pos), p)
-        model.quaternion.copy(flight.fromTurn).slerp(quat.fromArray(piece.quat), p)
-        model.scale.lerpVectors(flight.fromSize, scale.fromArray(piece.size), p)
-        continue
-      }
-      const falling = clamp((time - at - ghostSeconds) / (impact - at - ghostSeconds))
-      const settle = clamp((time - impact) / (end - impact))
-      const arc = 1 - falling
-      model.position.set(
-        piece.pos[0] + 4.4 * arc ** 2,
-        piece.pos[1] + (8.2 + Math.min(8, piece.size[1] * .34)) * (1 - falling ** 2) + .38 * Math.sin(Math.PI * settle) * (1 - settle),
-        piece.pos[2] - 3.5 * Math.sin(arc * Math.PI / 2),
-      )
-      model.quaternion.fromArray(piece.quat)
-      model.rotateZ(-.12 * arc)
-      opacity(model, ease((time - at - ghostSeconds) / .16))
-      if (ghost) opacity(ghost, .34 * ease((time - at) / .09) * (1 - ease((time - at - ghostSeconds) / .17)))
-    }
-  }
-
-  function updateBump(time: number) {
-    if (!bump) return
-    const age = time - bump.at
-    if (age >= .24 && !bump.puffed) {
-      powder.puff(bump.at + .24, bump.where, 2)
-      bump.puffed = true
-    }
-    const p = clamp(age / .30)
-    nudge.position.copy(bump.where)
-    nudge.position.y += Math.sin(Math.PI * p) * .9
-    nudge.rotation.z = -.35 + p * .7
-    ghostTint.opacity = .52 * Math.sin(Math.PI * p)
-    nudge.visible = p > 0 && p < 1
-    if (p === 1) bump = undefined
-  }
-
-  function refuse(answer: Refusal) {
-    const at = Math.max(nextSlot, clock)
-    const blocker = answer.by ? desired.get(answer.by) : undefined
-    queue.push({ at, run(when) {
-      const where = blocker ? new THREE.Vector3().fromArray(blocker.pos) : new THREE.Vector3(0, 0, 16)
-      if (blocker) {
-        where.y += Math.min(blocker.size[1] * .43, 8)
-        where.z += 1.2
-      }
-      bump = { where, at: when, puffed: false }
-    } })
-    nextSlot = at + slotSeconds
-  }
-
-  function play(answer: Answer) {
+  function show(where: Side | { id: string }) {
+    pendingView = where
+    finishView()
     scheduleFrame()
-    if (answer.status === 'refused') {
-      refuse(answer)
-      return
-    }
-    const at = Math.max(nextSlot, clock)
-    for (const id of answer.gone) desired.delete(id)
-    for (const piece of [...answer.moved, ...answer.pieces]) desired.set(piece.id, piece)
-    if (answer.op === 'show' && answer.id) return show({ id: answer.id })
-    // A second wish can arrive during the previous turn. Hold the
-    // current angle until all its pieces have landed too.
-    if (!drag && clock < rotation.at + rotation.duration && rotation.from !== rotation.to) {
-      pendingView ??= shown
-      const angle = orient(clock)
-      rotation = { ...rotation, from: angle, to: angle }
-    }
-    queue.push({ at, run(when) {
-      for (const id of answer.gone) {
-        finish(id)
-        if (landed.delete(id)) contactDirty = frameBoundsDirty = true
-      }
-      for (const piece of answer.moved) start(piece, when, 'slide')
-    } })
-    const step = Math.min(slotSeconds, rowSeconds / Math.max(1, answer.pieces.length))
-    answer.pieces.forEach((piece, i) => queue.push({
-      at: at + i * step,
-      run(when) { start(piece, when, 'drop') },
-    }))
-    nextSlot = at + Math.max(slotSeconds, answer.pieces.length * step)
-    for (const refusal of answer.refused ?? []) refuse(refusal)
   }
 
-  function stop() {
-    scheduleFrame()
-    for (const id of airborne.keys()) finish(id)
-    queue.length = 0
-    nextSlot = clock
-    powder.clear()
-    nudge.visible = false
-    bump = undefined
-    landed.clear()
-    for (const [id, piece] of desired) landed.set(id, piece)
-    contactDirty = frameBoundsDirty = true
-    stage.key.shadow.needsUpdate = true
-  }
-
-  function load(state: State) {
+  function load(state: State2) {
     pendingView = undefined
-    desired.clear()
-    for (const piece of state.pieces) desired.set(piece.id, piece)
-    stop()
+    showtime.stop(state)
     snapCamera = true
-    focus = undefined
     shown = state.sees
     const angle = frontAngle - sides.indexOf(shown) * Math.PI / 2
     rotation = { from: angle, to: angle, at: clock, duration: .48 }
     stage.board.rotation.y = angle
-  }
-
-  function show(where: Side | { id: string }) {
     scheduleFrame()
-    pendingView = where
-    finishView(clock)
-  }
-
-  function focusPart(piece: Piece, at: number) {
-    turn(piece.side, at)
-    focus = { from: zoomAt(at), at }
-  }
-
-  function zoomAt(time: number) {
-    if (!focus) return 0
-    const age = time - focus.at
-    return THREE.MathUtils.lerp(focus.from, 1, ease(age / cameraSeconds)) *
-      (1 - ease((age - 1.75) / cameraSeconds))
   }
 
   function homeAt(time: number): CameraPose {
@@ -388,27 +141,18 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
   }
 
   function frameCamera(time: number) {
-    const tangent = stage.halfFovTangent
-    if (frameBoundsDirty) {
-      frameBoundsDirty = false
-      landedFit = fitHouse(houseBounds(landed.values(), definitionFor), aspect, tangent, emptyPose)
-      // Start moving for a drop's destination while the piece is still in the air.
-      const pending = [...airborne.values()].map(({ piece }) => piece)
-      const target = pending.length
-        ? fitHouse(houseBounds([...landed.values(), ...pending], definitionFor), aspect, tangent, emptyPose).home
-        : landedFit.home
-      const change = Math.max(Math.abs(target.distance / home.to.distance - 1),
-        Math.abs(target.aim - home.to.aim) / (2 * tangent * home.to.distance))
-      if (snapCamera) home = { from: target, to: target, at: time }
-      else if (change > .08) home = { from: homeAt(time), to: target, at: time }
+    if (bounds !== showtime.bounds || snapCamera) {
+      bounds = showtime.bounds
+      fit = fitSculpture(bounds, aspect, stage.halfFovTangent, emptyPose)
+      const target = fit.home
+      if (snapCamera || calm.matches) home = { from: target, to: target, at: time }
+      else if (Math.abs(target.distance - home.to.distance) > .5 || Math.abs(target.aim - home.to.aim) > .3) {
+        home = { from: framed ?? homeAt(time), to: target, at: time }
+      }
       snapCamera = false
     }
     const pose = homeAt(time)
-    pose.distance *= 1 - .09 * zoomAt(time)
-    if (focus && time - focus.at >= 1.75 + cameraSeconds) focus = undefined
-    // A rapid series of drops can outrun the ease. Keep the settled geometry
-    // inside the frame even before the camera reaches its new resting pose.
-    pose.distance = Math.max(pose.distance, landedFit?.safeDistance(pose.aim) ?? 0)
+    if (!showtime.inAir) pose.distance = Math.max(pose.distance, fit.safeDistance(pose.aim))
     if (framed && Math.abs(pose.aim - framed.aim) < 1e-5 && Math.abs(pose.distance - framed.distance) < 1e-5) return
     framed = pose
     stage.frame(pose, aspect, canvas.height, emptyPose.distance)
@@ -427,7 +171,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
     if (aspect !== w / h || emptyPose.distance !== layout.empty.distance || emptyPose.aim !== layout.empty.aim) {
       aspect = w / h
       emptyPose = layout.empty
-      frameBoundsDirty = snapCamera = true
+      snapCamera = true
     }
     framed = undefined
     const landscape = window.matchMedia('(orientation: landscape)').matches
@@ -449,7 +193,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
     governor = nextLevel(governor, typical, ratio)
     if (governor.level !== before) {
       stage.setWeak(governor.level === 'weak')
-      contactDirty = true
+      stage.key.shadow.needsUpdate = true
     }
     // A slow device can be CPU-bound. Don't let an inconclusive resolution
     // probe keep it bouncing back to full resolution before it reaches weak.
@@ -498,59 +242,18 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
     const started = performance.now()
     clock = time
     renderer.info.reset()
-    let keyMoves = airborne.size > 0
-    while (queue[0] && queue[0].at <= time + 1e-6) {
-      const job = queue.shift()!
-      updateFlights(job.at)
-      updateBump(job.at)
-      job.run(job.at)
-      keyMoves = true
-    }
-    updateFlights(time)
-    finishView(time)
-    updateBump(time)
+    const moving = showtime.update(time)
+    finishView()
     powder.update(time)
     const angle = orient(time)
-    if (Math.abs(stage.board.rotation.y - angle) > .00001) {
-      stage.board.rotation.y = angle
-      keyMoves = true
-    }
-    const moving: Piece[] = []
-    const movingDrifts: Piece[] = []
-    for (const { kind, model, piece } of airborne.values()) {
-      if (kind !== 'slide') continue
-      const poses = isBoardSnow(piece) ? movingDrifts : moving
-      poses.push({ ...piece, pos: model.position.toArray(), size: model.scale.toArray(), quat: model.quaternion.toArray() })
-    }
-    const sliding = moving.length > 0
-    // A single rules answer can reseat most of a house. Budget both opaque
-    // batches together while keeping sliding parts out of the contact bake.
-    const visible = contactDirty || sliding !== wasSliding || sliding
-      ? [...landed.values()].filter(piece => !isBoardSnow(piece) && !isTowerIcing(piece, landed))
-      : []
-    const dense = sliding ? batches.exceedsTriangleBudget([...visible, ...moving]) : undefined
-    if (sliding !== wasSliding || dense !== wasDense) contactDirty = true
-    if (contactDirty) {
-      batches.update(visible, sliding || governor.level === 'weak', dense)
-      piping.refresh(landed)
-    }
-    if (movingDrifts.length > 0) snow.refresh([...landed.values(), ...movingDrifts])
-    else if (contactDirty) snow.refresh(landed.values())
-    if (sliding || wasSliding) slides.update(moving, sliding, dense)
-    wasSliding = sliding
-    wasDense = dense
-    if (keyMoves || contactDirty) stage.key.shadow.needsUpdate = true
+    if (moving || Math.abs(stage.board.rotation.y - angle) > .00001) stage.key.shadow.needsUpdate = true
+    stage.board.rotation.y = angle
     frameCamera(time)
-    parts.update(time)
     // Fade out the extra flakes and steam before dropping their geometry.
     extra = clamp(extra + (governor.level === 'weak' ? -1 : 1) * Math.min(.2, dt * 2))
     stage.update(time, extra)
     cocoa.update(time, extra)
     const submittedAt = performance.now()
-    if (contactDirty) {
-      contact.redraw(landed.values())
-      contactDirty = false
-    }
     renderer.render(stage.world, stage.camera)
     const submit = performance.now() - submittedAt
     const js = submittedAt - started
@@ -592,8 +295,7 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
     paint(clock + dt, dt)
     const turning = rotation.from !== rotation.to && clock < rotation.at + rotation.duration
     const framing = home.from !== home.to && clock < home.at + cameraSeconds
-    if (governor.level === 'normal' || extra > 0 || queue.length || airborne.size
-      || bump || powder.points.visible || focus || turning || framing) {
+    if (governor.level === 'normal' || extra > 0 || showtime.busy() || powder.points.visible || turning || framing) {
       scheduleFrame()
     } else {
       // Rest between single frames, so that the fire goes on burning: a still
@@ -643,41 +345,44 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
     if (old !== side) onSide?.(side)
   }
 
-  function releaseGpuResources() {
-    const geometries = new Set<THREE.BufferGeometry>()
-    const materials = new Set<THREE.Material>()
-    stage.world.traverse(object => {
-      if (object instanceof THREE.InstancedMesh) object.dispose()
-      if (!(object instanceof THREE.Mesh || object instanceof THREE.Points)) return
-      geometries.add(object.geometry)
-      for (const material of [object.material].flat()) materials.add(material)
-    })
-    // Include the warmed pantry and the shared fallback for unknown saved parts.
-    for (const { geometry, material } of [...parts.dripOnRoof, ...parts.redOnTop]) {
-      geometries.add(geometry)
-      materials.add(material)
-    }
-    for (const part of [...parts.keys, '']) {
-      for (const { geometry, material } of [...parts.prototype(part), ...parts.prototype(part, false)]) {
-        geometries.add(geometry)
-        materials.add(material)
+  async function picture() {
+    await showtime.settled()
+    if (disposed || contextLost) throw new Error('The kitchen is still warming up.')
+    const photo = document.createElement('canvas')
+    photo.width = 896
+    photo.height = 448
+    const ctx = photo.getContext('2d')!
+    const angle = stage.board.rotation.y
+    const layout = stage.layout(448, 448)
+    const pose = fitSculpture(showtime.bounds, 1, stage.halfFovTangent, layout.empty).home
+    const visible = powder.points.visible
+    try {
+      powder.points.visible = false
+      renderer.setPixelRatio(1)
+      renderer.setSize(448, 448, false)
+      stage.frame(pose, 1, 448, layout.empty.distance)
+      cocoa.frame(stage.camera)
+      for (const [i, yaw] of [frontAngle, Math.PI * .78].entries()) {
+        stage.board.rotation.y = yaw
+        stage.key.shadow.needsUpdate = true
+        renderer.render(stage.world, stage.camera)
+        ctx.drawImage(canvas, 448 * i, 0)
       }
+    } finally {
+      powder.points.visible = visible
+      stage.board.rotation.y = angle
+      stage.key.shadow.needsUpdate = true
+      resize()
+      frameCamera(clock)
+      renderer.render(stage.world, stage.camera)
     }
-    const textures = new Set<THREE.Texture>()
-    for (const material of materials) {
-      for (const value of Object.values(material)) {
-        if (value instanceof THREE.Texture) textures.add(value)
-      }
-      if (material instanceof THREE.ShaderMaterial) {
-        for (const { value } of Object.values(material.uniforms)) {
-          if (value instanceof THREE.Texture) textures.add(value)
-        }
-      }
-      material.dispose()
-    }
-    for (const geometry of geometries) geometry.dispose()
-    for (const texture of textures) texture.dispose()
-    stage.key.shadow.dispose()
+    let quality = .88
+    let data: string
+    do {
+      data = photo.toDataURL('image/jpeg', quality).split(',')[1]!
+      quality -= .12
+    } while (data.length > 300000 && quality > 0)
+    return data
   }
 
   function lose(event: Event) {
@@ -685,13 +390,10 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
     contextLost = true
     pauseFrames()
     canvas.dataset.sceneState = 'lost'
-    // Release the renderer's old bindings while WebGL is still lost.
-    // The CPU-side geometry and textures can be uploaded again on restoration.
-    releaseGpuResources()
   }
+
   function restore() {
     contextLost = false
-    contactDirty = true
     stage.key.shadow.needsUpdate = true
     canvas.dataset.sceneState = warmed ? 'ready' : 'warming'
     scheduleFrame()
@@ -709,16 +411,24 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
   resize()
 
   const api: Scene & Readout = {
-    play, stop, load, show, resize,
-    onSide(tell) { onSide = tell },
-    get partsDrawn() {
-      return landed.size + [...airborne.values()].filter(({ model, ghost }) => model.visible || ghost?.visible).length
+    load, show, resize, picture,
+    play(op, state) {
+      showtime.play(op, state)
+      scheduleFrame()
     },
-    get partsInAir() { return [...airborne.values()].filter((flight) => flight.kind === 'drop').length },
-    get partsQueued() { return queue.length },
+    stop() {
+      showtime.stop()
+      scheduleFrame()
+    },
+    onSide(tell) { onSide = tell },
+    onLand: showtime.onLand,
+    settled: showtime.settled,
+    get partsDrawn() { return showtime.count },
+    get partsInAir() { return showtime.inAir },
+    get partsQueued() { return showtime.queued },
     get calls() { return calls },
     get triangles() { return triangles },
-    get textureBytes() { return textureBytes + stage.textureBytes },
+    get textureBytes() { return showtime.textureBytes + stage.textureBytes + cocoa.textureBytes + contact.textureBytes + snow.textureBytes },
     get pixelRatio() { return ratio },
     get level() { return governor.level },
     get view() {
@@ -748,16 +458,9 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
       canvas.removeEventListener('webglcontextlost', lose)
       canvas.removeEventListener('webglcontextrestored', restore)
       if (window.scene === api) delete window.scene
-      for (const id of airborne.keys()) finish(id)
-      batches.dispose()
-      slides.dispose()
-      piping.dispose()
-      nudge.geometry.dispose()
-      ghostTint.dispose()
-      ghostMaterial.dispose()
+      showtime.dispose()
       contact.dispose()
       snow.dispose()
-      parts.dispose()
       cocoa.dispose()
       powder.dispose()
       stage.dispose()
@@ -765,63 +468,10 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
     },
   }
   window.scene = api
-  load(empty)
-
-  async function warm() {
-    if (disposed) return
-    const warmSet = new THREE.Group()
-    const copies: THREE.Material[] = []
-    for (const part of parts.keys) {
-      for (const { geometry, material } of parts.prototype(part)) {
-        const instanced = new THREE.InstancedMesh(geometry, material, 1)
-        instanced.setMatrixAt(0, new THREE.Matrix4())
-        instanced.setColorAt(0, tint.set('#ffffff'))
-        instanced.frustumCulled = false
-        instanced.receiveShadow = instanced.castShadow = true
-        warmSet.add(instanced)
-        const fading = material.clone()
-        fading.transparent = true
-        fading.opacity = .55
-        const mesh = new THREE.Mesh(geometry, fading)
-        mesh.frustumCulled = false
-        mesh.castShadow = mesh.receiveShadow = true
-        copies.push(fading)
-        warmSet.add(mesh)
-      }
-    }
-    const sugar = new THREE.Mesh(ghostShard, ghostMaterial)
-    sugar.frustumCulled = false
-    warmSet.add(sugar)
-    stage.board.add(warmSet)
-    frameCamera(clock)
-    if (renderer.extensions.has('KHR_parallel_shader_compile')) {
-      await renderer.compileAsync(stage.world, stage.camera)
-    } else {
-      renderer.compile(stage.world, stage.camera)
-    }
-    if (disposed) {
-      for (const material of copies) material.dispose()
-      for (const object of warmSet.children) if (object instanceof THREE.InstancedMesh) object.dispose()
-      return
-    }
-    if (!document.hidden && !contextLost) {
-      powder.puff(0, position.set(0, 0, 0), 1.4)
-      powder.update(.16)
-      const tiny = new THREE.WebGLRenderTarget(16, 16)
-      renderer.setRenderTarget(tiny)
-      renderer.render(stage.world, stage.camera)
-      renderer.setRenderTarget(null)
-      tiny.dispose()
-      powder.clear()
-    }
-    warmSet.removeFromParent()
-    for (const object of warmSet.children) if (object instanceof THREE.InstancedMesh) object.dispose()
-    for (const material of copies) material.dispose()
-    warmed = true
-    paint(0, 0)
-    if (!contextLost) canvas.dataset.sceneState = 'ready'
-    scheduleFrame()
-  }
-
-  return { scene: api, ready: warm(), paint, resetClock() { clock = nextSlot = 0; samples.length = 0 } }
+  load(empty())
+  warmed = true
+  paint(0, 0)
+  canvas.dataset.sceneState = 'ready'
+  scheduleFrame()
+  return { scene: api, ready: Promise.resolve(), paint, resetClock() { clock = 0; samples.length = 0 } }
 }

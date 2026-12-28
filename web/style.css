@@ -269,74 +269,149 @@ dialog .wrong { margin-top: 12px; color: var(--red-edge); }
   z-index: 10;
   inset: 0;
   overflow-y: auto;
-  display: flex;
-  flex-direction: column;
   color: var(--cream);
-  background:
-    radial-gradient(3px 3px at 12% 9%, #fff, transparent), radial-gradient(4px 4px at 31% 24%, #ffffffc0, transparent), radial-gradient(3px 3px at 48% 7%, #ffffffd0, transparent),
-    radial-gradient(5px 5px at 66% 19%, #ffffff90, transparent), radial-gradient(3px 3px at 83% 11%, #fff, transparent), radial-gradient(4px 4px at 93% 33%, #ffffffa0, transparent), radial-gradient(4px 4px at 6% 38%, #ffffff90, transparent),
-    linear-gradient(#17315f, #2f62a8 260px, #7fa3d3 470px);
+  background: #101f46;
   animation: dusk .4s;
 }
 @keyframes dusk { from { opacity: 0; } }
-#village > header { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 12px 12px 4px; }
-.sign { max-width: 520px; padding: 12px 18px 14px; color: var(--ink); transform: rotate(-.6deg); box-shadow: 0 6px 16px rgb(10 16 40 / .4); }
-.sign h2 { color: var(--green); font-size: 1.75rem; }
-.sign p { margin-top: 4px; line-height: 1.3; }
-#village .home { order: -1; align-self: flex-end; }
+.night {
+  min-height: 100%;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(ellipse 65% 38% at 65% 64%, #ffc5a5a3, transparent),
+    linear-gradient(#0c1b41, #244982 32%, #86a9d9 59%, #ecdeea 70%, #94afdc 90%, #6882b5);
+}
+.night canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#village header {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 4px;
+  padding: max(18px, env(safe-area-inset-top)) 16px 0;
+  text-shadow: 0 2px 5px #10214e;
+}
+#village h2 { outline: none; font-size: clamp(1.4rem, 7vw, 2.125rem); }
+#village header p { flex-basis: 100%; line-height: 1.3; text-wrap: pretty; }
 .red-pill { min-height: 48px; padding: 0 22px; border-radius: 24px; font: 1.0625rem var(--title); color: var(--cream); background: var(--red); box-shadow: inset 0 0 0 4px var(--red), inset 0 0 0 5.5px rgb(251 240 217 / .6), 0 4px 0 var(--red-edge); }
 .red-pill:hover { background: #ad2824; }
-/* The tallest tag sets the second row. Give the sky what is left. Below
-   its minimum the whole village scrolls vertically, the street sideways. */
+#village .home { min-height: 44px; padding: 0 14px; font-size: .9375rem; }
+#village :focus-visible { outline-color: var(--cream); }
+#village .bring:focus-visible { outline-color: var(--pen); }
 .street {
-  --sky: 206px;
-  --string: 56px;
+  --string: clamp(26px, 5vh, 52px);
   flex: 1 0 auto;
   list-style: none;
-  padding: 0 12px max(18px, env(safe-area-inset-bottom));
+  padding: 0 7% max(28px, env(safe-area-inset-bottom));
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: min(286px, 80vw);
-  grid-template-rows: minmax(128px, 1fr) auto;
-  column-gap: 14px;
+  grid-auto-columns: 100%;
+  grid-template-rows: minmax(200px, 1fr) auto;
+  justify-content: safe center;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x proximity;
-  background: linear-gradient(transparent calc(var(--sky) - 48px), #eef1f8 calc(var(--sky) - 47px), #dfe6f3 calc(var(--sky) + 6px), #b9c6de calc(var(--sky) + 20px), #20100b calc(var(--sky) + 21px), #38190f calc(var(--sky) + 37px), #2a120b);
   scrollbar-width: thin;
-  scrollbar-color: #a5764f transparent;
+  scrollbar-color: #385585 transparent;
+  outline-offset: -4px;
+  position: relative;
 }
-.street > li { grid-row: 1 / -1; }
-.plot { position: relative; scroll-snap-align: center; display: grid; grid-template-rows: subgrid; }
-/* Keep the old bitmap's aspect ratio out of the next grid measurement. */
-.plot canvas { position: absolute; grid-row: 1 / 2; inset: 0; width: 100%; height: 100%; }
-.tag { grid-row: 2; position: relative; margin-top: var(--string); display: flex; flex-direction: column; align-items: flex-start; padding: 30px 16px 8px; color: var(--ink); box-shadow: 0 6px 14px rgb(0 0 0 / .45); }
-.plot:nth-child(odd) .tag { transform: rotate(-.7deg); }
-.plot:nth-child(even) .tag { transform: rotate(.6deg); }
-.tag::before { content: ''; position: absolute; left: 50%; top: 9px; width: 13px; height: 13px; margin-left: -6px; border-radius: 50%; background: #2a120b; }
-.tag::after { content: ''; position: absolute; left: 50%; top: calc(16px - var(--string)); width: 2.5px; height: var(--string); margin-left: -1px; background: #b3342f; }
-.tag h3 { color: var(--green); font-size: 1.25rem; overflow-wrap: anywhere; }
-.tag .by { font-style: italic; color: var(--ink-soft); margin: 3px 0 12px; overflow-wrap: anywhere; }
+.street > li { grid-row: 1 / -1; scroll-snap-align: center; }
+.plot { display: grid; grid-template-rows: subgrid; min-width: 0; }
+.house { cursor: grab; user-select: none; }
+.house:active { cursor: grabbing; }
+.tag {
+  grid-row: 2;
+  position: relative;
+  margin: var(--string) auto 0;
+  width: min(91%, 344px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 30px 16px 16px;
+  color: var(--ink);
+  border-radius: 28px 28px 6px 6px;
+  box-shadow: inset 0 0 0 6px #fff5de55, inset 0 0 0 7px #a7895b73, 0 2px #b79b71, 0 9px 14px -4px #132c6273;
+}
+.plot:nth-child(odd) .tag { transform: rotate(-1deg); }
+.plot:nth-child(even) .tag { transform: rotate(.9deg); }
+.tag::before { content: ''; position: absolute; left: 50%; top: 13px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #453529; box-shadow: 0 0 0 3px #c79449, 0 0 0 4px #886234; }
+.tag::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% - 19px);
+  width: 4px;
+  height: calc(20px + var(--string));
+  margin-left: -2px;
+  border-radius: 2px;
+  background: repeating-linear-gradient(45deg, #ae2424 0 4px, #fff7e7 4px 7px);
+  box-shadow: 1px 1px 2px #47201470;
+}
+.tag h3 { color: var(--green); font-size: 1.375rem; overflow-wrap: anywhere; max-width: 100%; }
+.tag .by { font: 1.25rem/1.2 var(--hand); color: var(--pen); margin: 4px 0 12px; overflow-wrap: anywhere; max-width: 100%; }
 .bring { margin-top: auto; min-height: 46px; width: 100%; padding: 4px 10px; border: 2px solid var(--red); border-radius: 23px; font: 1rem/1.1 var(--title); color: var(--red); text-wrap: balance; }
 .bring:hover { background: var(--red); color: var(--cream); }
-.tag .link { font-size: 1rem; }
-.more { align-self: center; }
-.nobody { align-self: center; margin: 60px auto 20px; }
-
-@media (max-width: 899px) and (max-height: 730px) {
-  .street { --string: 36px; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
-  .tag { padding: 24px 12px 4px; }
-  .tag h3 { font-size: 1.125rem; }
-  .tag .by { margin: 2px 0 4px; line-height: 1.15; }
-  #village > header { position: relative; padding-top: 8px; }
-  #village .sign { padding: 6px 12px 10px; }
-  .sign h2 { font-size: 1.5rem; min-height: 48px; display: flex; align-items: center; margin-right: 184px; }
-  .sign p { font-size: 1rem; line-height: 1.2; text-wrap: balance; }
-  #village .home { position: absolute; right: 20px; top: 12px; font-size: 1rem; padding: 0 12px; }
+.more, .nobody { place-self: center; }
+.nobody { color: var(--ink); padding: 20px; }
+.step {
+  position: absolute;
+  z-index: 1;
+  top: 48%;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid #fff7df99;
+  background: #122e5ac9;
 }
-@media (max-width: 899px) and (max-height: 625px) {
-  .street { grid-template-rows: minmax(112px, 1fr) auto; }
-  .sign .welcome { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.step:hover { background: #122e5a; }
+.step::before { content: ''; display: block; margin-left: 13px; width: 12px; height: 12px; transform: rotate(45deg); border: solid var(--cream); border-width: 3px 3px 0 0; }
+.step.back { left: 6px; transform: rotate(180deg); }
+.step.ahead { right: 6px; }
+.unlit .street { grid-template-rows: 0 auto; align-content: center; }
+.unlit .house { visibility: hidden; }
+.unlit .tag::after { display: none; }
+.unlit .step { top: auto; bottom: 12px; }
+
+@media (min-width: 720px) {
+  #village header { flex-direction: column; padding: 28px 24px 0; gap: 8px; }
+  #village h2 { font-size: clamp(2.5rem, 4vw, 3.75rem); }
+  #village header p { flex-basis: auto; font-size: 1.1875rem; text-align: center; max-width: 68ch; text-wrap: balance; }
+  #village .home { position: absolute; top: 28px; right: 24px; padding: 0 20px; font-size: 1.0625rem; }
+  .night::before {
+    content: '';
+    position: absolute;
+    left: 9%;
+    top: 6%;
+    width: clamp(48px, 5vw, 84px);
+    aspect-ratio: 1;
+    background: radial-gradient(circle at 60% 30%, #fffef4, #ffe8b9);
+    border-radius: 50%;
+    box-shadow: 0 0 24px #ffe8b99c, 0 0 84px 24px #e1eaff55;
+  }
+  .street { padding-inline: 3%; grid-auto-columns: 50%; }
+  .step.back { left: 16px; }
+  .step.ahead { right: 16px; }
+}
+@media (min-width: 1080px) {
+  .street { grid-auto-columns: calc(100% / 3); }
+}
+@media (hover: hover) {
+  .street { scroll-snap-type: none; }
+}
+@media (max-height: 730px), (max-width: 359px) {
+  #village header { padding-top: 10px; gap: 8px; }
+  #village .home { top: 10px; padding: 0 10px; font-size: .875rem; }
+  #village header p { font-size: 1rem; }
+  #village .welcome { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .street { padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+  .tag { padding: 26px 12px 12px; }
+  .tag h3 { font-size: 1.125rem; }
+  .tag .by { margin: 2px 0 6px; font-size: 1.0625rem; }
 }
 
 /* ---- a phone on its side: the table left, the leaf right */
@@ -429,11 +504,6 @@ dialog .wrong { margin-top: 12px; color: var(--red-edge); }
   [data-card='1'] .arrow { left: -104px; top: 120px; transform: rotate(-14deg); }
   [data-card='2'] .arrow { left: 40px; bottom: -80px; transform: rotate(-62deg); }
 
-  #village { background-size: auto; }
-  #village > header { flex-direction: row; justify-content: space-between; padding: 24px 40px 0; }
-  #village .home { order: 0; align-self: flex-start; }
-  .street { --string: 76px; padding-inline: 32px; column-gap: 18px; grid-auto-columns: 262px; }
-  .tag { min-height: 236px; }
 }
 @media (min-width: 900px) and (hover: hover) {
   #space { display: block; margin-top: 8px; font-style: italic; font-size: 1rem; color: var(--ink-soft); text-align: center; }
