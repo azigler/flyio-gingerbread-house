@@ -76,15 +76,15 @@ function diameter(look: Look) {
   return Math.max(3, ...(look.profile ?? look.outline ?? []).map(([x, y]) => Math.max(Math.abs(x * 2), Math.abs(y))))
 }
 
-function segments(thing: Thing, detail: Detail) {
+function segments(thing: Thing, detail: Detail, pixelsPerCm: number) {
   const scale = new T.Matrix4().fromArray(thing.matrix).getMaxScaleOnAxis()
-  const pixels = diameter(thing.look) * scale * (detail === 'village' ? 2 : 14)
+  const pixels = diameter(thing.look) * scale * pixelsPerCm
   return T.MathUtils.clamp(Math.round(1.8 * Math.sqrt(pixels) / 4) * 4, 8, detail === 'village' ? 12 : 36)
 }
 
 // One indexed mesh for opaque layers, another for glass. Bake reflection into
 // winding as well as vertices. Three's instance matrices cannot reflect.
-function merge(slices: Slice[], glass: boolean) {
+function merge(slices: Slice[], material: T.MeshStandardMaterial) {
   let vertices = 0, indices = 0
   for (const { layer: { geometry: g } } of slices) {
     vertices += g.getAttribute('position').count
@@ -142,14 +142,29 @@ function merge(slices: Slice[], glass: boolean) {
   }
   rest.set(position.array)
   g.setIndex(new T.BufferAttribute(index, 1))
-  const mesh = new T.Mesh(g, pastry(glass))
+  const mesh = new T.Mesh(g, material)
   mesh.receiveShadow = true
-  mesh.castShadow = !glass
+  mesh.castShadow = !material.transparent
   mesh.frustumCulled = false
   return mesh
 }
 
-export function sculpture(board: Board, detail: Detail, budget: number, cache: Cache = new Map()) {
+export function bakery() {
+  const cache: Cache = new Map()
+  const solid = pastry(false), glass = pastry(true)
+  return {
+    cache, solid, glass,
+    dispose() {
+      cache.clear()
+      solid.dispose()
+      glass.dispose()
+    },
+  }
+}
+
+export function sculpture(board: Board, detail: Detail, budget: number, kitchen: ReturnType<typeof bakery>,
+  pixelsPerCm = detail === 'village' ? 2 : 14) {
+  const { cache } = kitchen
   const group = new T.Group()
   const copies = new Map<string, Copy[]>()
   const solid: Slice[] = [], clear: Slice[] = []
@@ -166,7 +181,7 @@ export function sculpture(board: Board, detail: Detail, budget: number, cache: C
         line.push(copy)
       }
       copy.count++
-      return { copy, look, matrix: new T.Matrix4().fromArray(matrix), n: segments(thing, detail) }
+      return { copy, look, matrix: new T.Matrix4().fromArray(matrix), n: segments(thing, detail, pixelsPerCm) }
     })
   })
   let triangles = 0
@@ -200,17 +215,14 @@ export function sculpture(board: Board, detail: Detail, budget: number, cache: C
   }
   for (const [key, entry] of cache) if (!used.has(entry)) cache.delete(key)
   const meshes: ReturnType<typeof merge>[] = []
-  if (solid.length) meshes.push(merge(solid, false))
-  if (clear.length) meshes.push(merge(clear, true))
+  if (solid.length) meshes.push(merge(solid, kitchen.solid))
+  if (clear.length) meshes.push(merge(clear, kitchen.glass))
   for (const mesh of meshes) group.add(mesh)
   return {
     group, triangles, copies, count: items.length,
     dispose() {
       group.removeFromParent()
-      for (const mesh of meshes) {
-        mesh.geometry.dispose()
-        mesh.material.dispose()
-      }
+      for (const mesh of meshes) mesh.geometry.dispose()
     },
   }
 }
@@ -220,11 +232,14 @@ export function model(state: State2, detail: Detail) {
   const old = state.board.old.length ? legacy(state.board.old, detail === 'village') : undefined
   if (old) group.add(old.group)
   const budget = detail === 'village' ? 26000 : 150000 - (old?.triangles ?? 0)
-  const fresh = sculpture(state.board, detail, budget)
+  const kitchen = bakery()
+  const fresh = sculpture(state.board, detail, budget, kitchen)
+  kitchen.cache.clear()
   group.add(fresh.group)
   return {
     group, triangles: fresh.triangles + (old?.triangles ?? 0),
     dispose() {
+      kitchen.dispose()
       old?.dispose()
       fresh.dispose()
       group.removeFromParent()

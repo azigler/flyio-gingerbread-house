@@ -133,6 +133,7 @@ const glaze = /* glsl */`
 
 export function pastry(glass: boolean) {
   const material = new T.MeshStandardMaterial({
+    clippingPlanes: [new T.Plane(new T.Vector3(0, 1, 0), 0)], clipShadows: true,
     vertexColors: true, transparent: glass, opacity: glass ? .74 : 1, depthWrite: !glass,
   })
   material.onBeforeCompile = shader => {
