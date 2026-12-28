@@ -194,3 +194,30 @@ test('the key stays put and opposite rims follow the room, with a still flame fo
   assert.equal(fire.intensity, intensity)
   stage.dispose()
 })
+
+test('sky and flakes stay inside the wall even when a tall viewport sees above it', async () => {
+  const stage = stageWithPictures()
+  await new Promise(resolve => setImmediate(resolve))
+  const { camera, world } = stage
+  const wall = mesh(world, 'wall')
+  const p = wall.geometry.parameters
+  for (const [w,h] of [[360,1080],[1920,640],[390,844]] as const) {
+    const empty = stage.layout(w,h).empty
+    for (const pose of [empty, { aim: 1, distance: 42 }, { aim: 33, distance: 155 }]) {
+      stage.frame(pose, w/h, h)
+      const top = wall.position.clone().add(new T.Vector3(0,p.height/2,0)).project(camera)
+      if (w === 360 && pose === empty) assert.ok(top.y < 1)
+      for (const name of ['outside','snow']) {
+        const plane = world.getObjectByName(name) as T.Mesh<T.PlaneGeometry,T.ShaderMaterial>
+        const crop = plane.material.uniforms.crop?.value ?? new T.Vector4(0,0,1,1)
+        const { width, height } = mesh(world, 'outside').geometry.parameters
+        for (const u of [crop.x,crop.z]) for (const v of [crop.y,crop.w]) {
+          const ray = plane.position.clone().add(new T.Vector3((u-.5)*width,(v-.5)*height,0)).sub(camera.position)
+          const hit = ray.multiplyScalar((wall.position.z-camera.position.z)/ray.z).add(camera.position).sub(wall.position)
+          assert.ok(Math.abs(hit.y) < p.height/2 && Math.abs(hit.x) < p.width/2, name+' at '+hit.toArray())
+        }
+      }
+    }
+  }
+  stage.dispose()
+})

@@ -1,6 +1,5 @@
 import * as THREE from 'three'
 
-
 export function randomStream(seed: number) {
   return () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
@@ -10,6 +9,7 @@ export function randomStream(seed: number) {
 
 type Layer = typeof import('../web/public/room/layers.json')['layers'][number]
 type Fire = typeof import('../web/public/room/fire.json')
+type Maps = Map<string, THREE.Texture<ImageBitmap>>
 type Scalar = { value: number }
 
 async function request(name: string, signal: AbortSignal) {
@@ -69,17 +69,19 @@ const vertexShader = `
 `
 
 // The studio supplied finished sRGB. Mix and blend in display space.
-function layer(p: Layer, order: number, maps: Map<string, THREE.Texture<ImageBitmap>>, heat: Scalar, fade: Scalar) {
+function layer(p: Layer, order: number, maps: Maps, heat: Scalar, fade: Scalar) {
   const border = p.name === 'wall' || p.name === 'outside' ? .055 : .018
+  const crop = { value: new THREE.Vector4(0, 0, 1, 1) }
   return standing(p.name, order, p, new THREE.ShaderMaterial({
     ...plain, vertexShader,
-    uniforms: { offMap: { value: maps.get(p.off) }, onMap: { value: maps.get(p.on) }, heat, fade, border: { value: border } },
+    uniforms: { offMap: { value: maps.get(p.off) }, onMap: { value: maps.get(p.on) }, heat, fade, crop, border: { value: border } },
     fragmentShader: `
       varying vec2 tex;
       uniform sampler2D onMap, offMap;
       uniform float heat, fade, border;
+      uniform vec4 crop;
       void main() {
-        vec2 edge = smoothstep(vec2(0.), vec2(border), min(tex, 1. - tex));
+        vec2 edge = smoothstep(vec2(0.), vec2(border), min(tex - crop.xy, crop.zw - tex));
         gl_FragColor = mix(texture2D(offMap, tex), texture2D(onMap, tex), heat);
         gl_FragColor.a *= edge.x * edge.y * fade;
       }
@@ -117,14 +119,17 @@ function snow(outside: Layer, wall: Layer, fade: Scalar, pixels: Scalar) {
   geo.setAttribute('position', new THREE.BufferAttribute(seeds, 3))
   const time = { value: 0 }, extra = { value: 1 }
   const mat = new THREE.ShaderMaterial({
-    ...plain, uniforms: { time, pixels, fade, extra },
+    ...plain, uniforms: { time, pixels, fade, extra, crop: { value: new THREE.Vector4() } },
     vertexShader: `
       uniform float time, pixels, fade, extra;
+      uniform vec4 crop;
       varying float alpha;
       void main() {
         float age = fract(position.y + time / mix(11.5,22.,position.z));
         float x = position.x + .008*sin(age * 6. + position.y*12.);
-        alpha = fade * smoothstep(0., .08, min(min(x,1.-x),min(age,1.-age))) * mix(.32,.81,position.z);
+        vec2 uvFlake = vec2(x, 1.-age);
+        vec2 edge = min(uvFlake - crop.xy, crop.zw - uvFlake);
+        alpha = fade * smoothstep(0., .08, min(edge.x, edge.y)) * mix(.32,.81,position.z);
         if (gl_VertexID >= ${half}) alpha *= extra;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(x-.5,.5-age,0.,1.);
         gl_PointSize = max(1.3, pixels * mix(.0023,.006,position.z));
@@ -151,7 +156,19 @@ function snow(outside: Layer, wall: Layer, fade: Scalar, pixels: Scalar) {
   } }
 }
 
-export function createRoom(maxSize = Infinity) {
+// Project the inside of the wall onto both outdoor planes. Otherwise the sky
+// peeks over the wall when the camera backs away in a tall window.
+function cropToWall(eye: THREE.Vector3, wall: Layer, outside: Layer, plane: THREE.Mesh | THREE.Points) {
+  const scale = (eye.z - plane.position.z) / (eye.z - wall.z)
+  const u = .5 + (eye.x + (wall.x - eye.x) * scale - outside.x) / outside.width
+  const v = .5 + (eye.y + (wall.y - eye.y) * scale - outside.y) / outside.height
+  const du = .44 * wall.width * scale / outside.width
+  const dv = .44 * wall.height * scale / outside.height
+  const crop: THREE.Vector4 = (plane.material as THREE.ShaderMaterial).uniforms.crop!.value
+  crop.set(Math.max(0, u-du), Math.max(0, v-dv), Math.min(1, u+du), Math.min(1, v+dv))
+}
+
+export function createRoom(maxSize = Infinity, eye = new THREE.Vector3()) {
   const room = new THREE.Group()
   const fade = { value: 0 }, heat = { value: 1 }, pixels = { value: 1 }
   const tile = new THREE.Vector2()
@@ -159,19 +176,25 @@ export function createRoom(maxSize = Infinity) {
   let pending: AbortController | undefined
   let current: ReturnType<typeof assemble> | undefined
 
-  function assemble(layers: Layer[], fire: Fire, maps: Map<string, THREE.Texture<ImageBitmap>>, weak: boolean) {
+  function assemble(layers: Layer[], fire: Fire, maps: Maps, weak: boolean) {
     const get = (name: string) => layers.find(p => p.name === name)!
     const outside = get('outside'), wall = get('wall')
     const drift = snow(outside, wall, fade, pixels)
+    const sky = layer(outside, -7, maps, heat, fade)
+    function frame() {
+      cropToWall(eye, wall, outside, sky)
+      cropToWall(eye, wall, outside, drift.flakes)
+    }
+    frame()
     const planes = [
-      dusk(fade), layer(outside, -7, maps, heat, fade), drift.flakes, layer(wall, -5, maps, heat, fade),
+      dusk(fade), sky, drift.flakes, layer(wall, -5, maps, heat, fade),
       flame(fire, maps.get(fire.sheet)!, tile, fade), layer(get('mantel'), -3, maps, heat, fade),
       layer(get('near'), -1, maps, heat, fade),
     ]
     const bytes = [...maps.values()].reduce((n, m) => n + m.image.width * m.image.height * 4, 0)
     const depth = Math.max(...layers.map(p => Math.hypot(p.z, p.y - p.height / 2)))
     const lighting = { hearth: fire.place, outside, heat, fade }
-    return { fire, lighting, drift, planes, bytes, depth, weak, dispose() {
+    return { fire, lighting, frame, drift, planes, bytes, depth, weak, dispose() {
       room.remove(...planes)
       for (const p of planes) {
         p.geometry.dispose()
@@ -214,7 +237,11 @@ export function createRoom(maxSize = Infinity) {
   }
 
   return {
-    room, load, pixels,
+    room, load,
+    frame(height: number) {
+      pixels.value = height
+      current?.frame()
+    },
     get depth() { return current?.depth ?? 0 },
     get textureBytes() { return current?.bytes ?? 0 },
     pause() { pending?.abort() },

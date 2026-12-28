@@ -77,7 +77,7 @@ function boardContact() {
 export function createStage(weak = false, maxSize = Infinity) {
   const world = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(35, 1, .5, 250)
-  const room = createRoom(maxSize)
+  const room = createRoom(maxSize, camera.position)
   world.add(room.room)
 
   const clothMaterial = createClothMaterial()
@@ -182,7 +182,7 @@ export function createStage(weak = false, maxSize = Infinity) {
       project(aspect)
       camera.lookAt(0, aim, 0)
       camera.updateMatrixWorld()
-      room.pixels.value = physicalHeight
+      room.frame(physicalHeight)
     },
     update(time: number, extra: number, calm: boolean) {
       project(camera.aspect)
