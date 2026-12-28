@@ -70,7 +70,6 @@ h1, h2, h3 { font-family: var(--title); font-weight: 400; line-height: 1.08; tex
   background: rgb(40 18 11 / .78);
   font-size: 1rem;
 }
-#sound ~ #turn-hint { max-width: calc(100% - 170px); left: calc(50% - 72px); }
 #turn-hint {
   position: absolute;
   top: max(10px, env(safe-area-inset-top));
@@ -552,4 +551,9 @@ dialog .wrong { margin-top: 12px; color: var(--red-edge); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; scroll-behavior: auto !important; }
+}
+
+/* Beside the sound button there is no room for the hint on a narrow table. */
+@media (max-width: 899px) {
+  #kitchen:has(#sound) #turn-hint { top: 58px; }
 }
