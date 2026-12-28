@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { frontAngle } from '../scene/framing.ts'
 import { model } from '../scene/model.ts'
 import { open } from '../sculpt/index.ts'
 import type { State2 } from '../sculpt/types.ts'
@@ -151,8 +152,8 @@ function bake(state: State2) {
   built.group.position.sub(new T.Vector3(centre.x, floor, centre.z))
   const pivot = new T.Group()
   pivot.add(built.group)
-  pivot.rotation.y = -.37
-  return { built, pivot, width: 2 * radius, height: Math.max(.01, box.max.y - floor) }
+  pivot.rotation.y = frontAngle
+  return { built, pivot, front: frontAngle, width: 2 * radius, height: Math.max(.01, box.max.y - floor) }
 }
 
 interface Plot {
@@ -190,6 +191,7 @@ export function lightVillage(canvas: HTMLCanvasElement, session: Session, houses
   const still = matchMedia('(prefers-reduced-motion: reduce)')
   let frame = 0
   let then = 0
+  let swing = 0
   let disposed = false
   let room = 1
 
@@ -202,6 +204,7 @@ export function lightVillage(canvas: HTMLCanvasElement, session: Session, houses
     if (disposed || document.hidden) return
     const dt = still.matches || !then ? 0 : Math.min(.08, (now - then) / 1000)
     then = now
+    swing += dt * .42
     // Only build one mesh per frame. Visible plots come before the neighbours.
     let next: Plot | undefined
     for (const plot of plots.values()) {
@@ -220,7 +223,8 @@ export function lightVillage(canvas: HTMLCanvasElement, session: Session, houses
     }
     for (const { snow, house } of plots.values()) {
       if (!snow.visible || !house) continue
-      house.pivot.rotation.y += dt * .21
+      // Swing around the side that its baker saw. A full turn would show the street its back.
+      house.pivot.rotation.y = house.front + .55 * Math.sin(swing)
       house.pivot.scale.setScalar(Math.min(.83 / house.width, room / (house.height * up + house.width * tilt / 2)))
     }
     fall(camera, dt)
@@ -278,7 +282,10 @@ export function lightVillage(canvas: HTMLCanvasElement, session: Session, houses
     },
     turn(index: number, angle: number) {
       const house = plots.get(index)?.house
-      if (house) house.pivot.rotation.y += angle
+      if (house) {
+        house.front += angle
+        house.pivot.rotation.y += angle
+      }
       wake()
     },
     dispose() {

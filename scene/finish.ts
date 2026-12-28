@@ -104,7 +104,8 @@ const glaze = /* glsl */`
       mix(vec3(1.), vec3(.54,.33,.22), min(1.,rim + detail.y));
     relief += .021*(fleck - 1.57*pore) + .045*toast;
   } else if (abs(finish-4.) < .4 || finish > 6.5) {
-    float sugar = hash(floor(cm.xy*9.)+floor(cm.z*9.)*vec2(7.,13.));
+    // From far away a crystal is smaller than a pixel. Its average keeps the village from flickering.
+    float sugar = mix(hash(floor(cm.xy*9.)+floor(cm.z*9.)*vec2(7.,13.)), .5, smoothstep(.09,.2,pixel));
     float glint = smoothstep(.88,.98,sugar);
     diffuseColor.rgb = mix(diffuseColor.rgb,vec3(1.),.21*glint);
     totalEmissiveRadiance += vec3(.59*glint*glint);

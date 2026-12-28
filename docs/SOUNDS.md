@@ -50,7 +50,7 @@ The stereo upright uses the CC0 VSCO 2 CE keys from Simon Dalzell and Versilian 
 - Date: 2007-04-17
 - Licence: “This audio file come from pdsounds.org and has been released into the public domain by its author.”
 - Source SHA256: `fa9e6939290d8a86097912b31571c0b50dc749c88dfc138a112e3df4f52e1c85`
-- The raw 0.36–0.88 s cut scored 6 real as “a very brief clink and rattle.” It stands in for icing, caramel, gumdrop, marshmallow, licorice, gold leaf and sugar snow. A cluster of pieces plays this contact once at a lower level.
+- The raw 0.36–0.88 s cut scored 6 real as “a very brief clink and rattle.” It stands in for icing, caramel, gumdrop, licorice, gold leaf and sugar snow. It also covers mixed clusters and serves as a fallback for marshmallow. A cluster of pieces plays this contact once at a lower level.
 
 ### Binging glass
 - Page: https://commons.wikimedia.org/wiki/File:Binging_glass.ogg
@@ -91,9 +91,43 @@ The stereo upright uses the CC0 VSCO 2 CE keys from Simon Dalzell and Versilian 
 
 The 151-second program is mono at 44.1 kHz, with a 180 Hz high-pass and 3.8 kHz low-pass and short fades at the two cut boundaries. Its integrated loudness is −32.0 LUFS, versus −25.6 for the piano before panning. Web Audio places it slightly right and substitutes eight short, low-passed fire cracks per hearth loop for the continuous fire bed while it plays.
 
+## Three-sound audition
+
+The blind listener heard 40 raw files in 10 calls. Gumdrop, licorice, icing and caramel use the public-domain splinter contact from `table.mp3`. Marshmallow uses the one blanket take selected below.
+
+| Piece | Audition candidate | Blind listener |
+| --- | --- | --- |
+| Gumdrop | Wuzzy's CC0 wooden die on wood, take 3 | “Small hard wooden or ceramic pieces (like dice, pebbles, or blocks) tumbling and bouncing to a stop.” The listener also heard an irritating, metallic clatter and scored it 4/10 for realism. |
+| Marshmallow | OwlishMedia's CC0 blanket movement, take 2 | “A soft rustle/scrape followed by a gentle chop or muffled tap in a room.” It scored 8/10 for realism. The other blanket takes lacked this soft contact, and the cloth steps sounded like sizzling. |
+| Icing | rubberduck's CC0 water, splash and slime pack, `slime_03.ogg` | “A pot of water or soup gently simmering and bubbling.” The mud and carton recordings also sounded like sizzling or simmering. |
+
+- Wooden die source: https://opengameart.org/content/wooden-dice-on-wodden-table-roll
+- Blanket source: https://opengameart.org/content/sound-effects-pack
+- Slime source: https://opengameart.org/content/40-cc0-water-splash-slime-sfx
+
+`three-sounds.mp3` plays gumdrop, marshmallow, icing and gingerbread in that order, three contacts per group. The second group plays the blanket with small shifts in pitch and level. Gumdrop and icing use the splinter, and gingerbread uses the peanut crack.
+
+## contact-takes.wav
+- SHA256: `bf10ebb4bbbc1f1cc1462a95d066cedd7ee41fd7825e351b763a83484305a0dd`
+
+The positions of the takes are in `contact-takes.json`. An empty list uses the original contact from `table.mp3`.
+
+### Marshmallow blanket
+
+- Page: https://opengameart.org/content/sound-effects-pack
+- Maker: OwlishMedia (owlstorm in the source filename)
+- Licence: CC0 1.0 Universal
+- Source: `Cloth, Rustle/320138__owlstorm__blanket-movement-2.wav` in the linked pack
+- Source SHA256: `797e3917079898e11c8597721d9747cd619fc61a59fb9bfaf0e253b72d68d65b`
+- The default 0.655–1.000 s cut includes the quiet lead-in and muffled tap. The cut uses an 8 ms fade-in and a 24 ms fade-out. Its active level matches the splinter reference before the edge fades.
+
+## Phone recordings
+
+From the `sound/` directory, run `python3 cut-takes.py <recording> gumdrop|marshmallow|icing` with one material. Leave at least 120 ms of quiet between contacts. The cutter uses FFmpeg to read M4A, WAV or MP3, selects up to four isolated contacts, matches the original soft contact's active level and fades the ends. It replaces the chosen material in the take table and asks who recorded the file, when, and whether they gave it under MIT. For a noninteractive import, supply `--name`, `--date YYYY-MM-DD` and `--mit`.
+
 ## Lab integration
 
-Copy `kitchen-sound.mjs`, `table.mp3`, `hearth.mp3`, `carol.mp3` and `gramophone.mp3` into Lab’s `web/`. Its existing `web/sound.ts` can keep calling `k.music()` or `k.music({ on })`. Use `k.music({ on: true, set: 'piano' })` for the upright and `set: 'gramophone'` for the records. The selected set persists through music toggles. Unlock resolves when the table decodes so landings can play while the beds load.
+Copy `kitchen-sound.mjs`, `table.mp3`, `hearth.mp3`, `carol.mp3`, `gramophone.mp3`, `contact-takes.json` and `contact-takes.wav` into Lab’s `web/`. Its existing `web/sound.ts` can keep calling `k.music()` or `k.music({ on })`. Use `k.music({ on: true, set: 'piano' })` for the upright and `set: 'gramophone'` for the records. The selected set persists through music toggles. Unlock waits for the table and the contact bank so landings can play while the beds load.
 
 ## Preview build
 
@@ -106,7 +140,7 @@ Run the browser harness with a scratch output directory as its argument. It rend
 | sound-A-piano.mp3 | 40 | 961,767 | −21.3 | −3.9 |
 | sound-room.mp3 | 120 | 2,881,453 | −26.4 | −4.6 |
 
-The four previews total 5,766,754 bytes. The live MP3s and module total 2,146,028 bytes, with this source sheet counted separately. A attenuates the contact bus by a further 8 dB, limits contacts to three per rolling second, and rounds each attack over 14 ms before the 950 Hz low-pass. The browser check exercised the instrumental bell key as a separate case because the first 40 seconds are from the vocal side.
+The four previews total 5,766,754 bytes. The 2.5 MB live bundle limit includes the take table, WAV and this source sheet. A attenuates the contact bus by a further 8 dB, limits contacts to three per rolling second, and rounds each attack over 14 ms before the 950 Hz low-pass. The browser check exercised the instrumental bell key as a separate case because the first 40 seconds are from the vocal side.
 
 ## Listening check
 

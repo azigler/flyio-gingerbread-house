@@ -3,6 +3,7 @@ import { registerHooks } from 'node:module'
 import test from 'node:test'
 import * as T from 'three'
 import { empty } from '../sculpt/index.ts'
+import { frontAngle } from './framing.ts'
 import type { Session } from '../web/session.ts'
 
 // Keep the real scene and geometry. Only the WebGL renderer needs a GPU.
@@ -21,12 +22,13 @@ const hooks = registerHooks({
 const { lightVillage } = await import('../web/village-scene.ts')
 hooks.deregister()
 
-function street() {
+function street(still = true) {
   const calls: string[] = []
   const frames: FrameRequestCallback[] = []
+  const turns: number[] = []
   Object.assign(globalThis, {
     document: new EventTarget(), devicePixelRatio: 1,
-    matchMedia: () => Object.assign(new EventTarget(), { matches: true }),
+    matchMedia: () => Object.assign(new EventTarget(), { matches: still }),
     requestAnimationFrame: (fn: FrameRequestCallback) => frames.push(fn),
     cancelAnimationFrame() {},
   })
@@ -38,7 +40,9 @@ function street() {
       render(scene: T.Scene) {
         let houses = 0
         scene.traverse(obj => {
-          if (obj instanceof T.Mesh && obj.geometry.hasAttribute('localCm')) houses++
+          if (!(obj instanceof T.Mesh && obj.geometry.hasAttribute('localCm'))) return
+          houses++
+          turns.push(new T.Euler().setFromQuaternion(obj.getWorldQuaternion(new T.Quaternion()), 'YXZ').y)
         })
         calls.push('draw ' + houses)
       },
@@ -62,7 +66,7 @@ function street() {
     },
   }
   const village = lightVillage(canvas as unknown as HTMLCanvasElement, session as Session, houses, () => calls.push('failed'))
-  return { village, calls, frames }
+  return { village, calls, frames, turns }
 }
 
 test('a failed bake is consumed once and the next house draws even with reduced motion', async () => {
@@ -79,4 +83,22 @@ test('leaving releases the village context after disposal without reporting a fa
   const { village, calls } = street()
   village.dispose()
   assert.deepEqual(calls, ['dispose', 'loss'])
+})
+
+test('a house swings around the side that its baker saw, and a hand can turn it further', async () => {
+  const { village, frames, turns } = street(false)
+  village.move([{ index: 0, x: 100, visible: true }], 200, 0, 300)
+  await Promise.resolve()
+  const minute = () => { for (let i = 0; i < 1200; i++) frames.shift()!((now += 50)) }
+  let now = 0
+  minute()
+  const off = turns.map(turn => turn - frontAngle)
+  assert.ok(Math.max(...off) > .5 && Math.min(...off) < -.5, 'it moves to both sides')
+  assert.ok(off.every(turn => Math.abs(turn) < .6), 'it never shows its back')
+  turns.length = 0
+  village.turn(0, 1)
+  minute()
+  const middle = (Math.max(...turns) + Math.min(...turns)) / 2
+  assert.ok(Math.abs(middle - frontAngle - 1) < .02, 'the hand moves the middle of the swing')
+  village.dispose()
 })

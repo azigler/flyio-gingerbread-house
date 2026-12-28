@@ -32,6 +32,7 @@ const materials = {
 const clips = {
   crack: [0, 0.29], soft: [1, 0.52], tap: [2, 0.38],
 };
+const recordedMaterials = ['gumdrop', 'marshmallow', 'icing'];
 // The filenames use written pitches. These are the sounding MIDI pitches.
 const bells = [[84, 3], [79, 4], [91, 5], [96, 6], [103, 7], [108, 8]];
 const assetsByName = {
@@ -157,6 +158,7 @@ export function createKitchenSound({ context, recordings = true, folder, random 
   const offline = typeof context?.startRendering === 'function';
   const levels = { ...defaults };
   const assets = new Map();
+  const contactTakes = new Map();
   const sources = new Set();
   const beds = new Map();
   const bedRequests = new Map();
@@ -261,6 +263,33 @@ export function createKitchenSound({ context, recordings = true, folder, random 
     return request.promise;
   }
 
+  function assetLocation(name, fallback) {
+    return folder ? new URL(name, new URL(folder, import.meta.url)) : fallback;
+  }
+
+  async function loadContactTakes() {
+    const manifest = await fetch(assetLocation('contact-takes.json',
+      new URL('./contact-takes.json', import.meta.url)));
+    if (!manifest.ok) return;
+    const takes = await manifest.json();
+    if (!recordedMaterials.some((of) => Array.isArray(takes?.[of]) && takes[of].length)) return;
+    const audio = await fetch(assetLocation('contact-takes.wav',
+      new URL('./contact-takes.wav', import.meta.url)));
+    if (!audio.ok) return;
+    const buffer = await ctx.decodeAudioData(await audio.arrayBuffer());
+    for (const of of recordedMaterials) {
+      if (!Array.isArray(takes[of])) continue;
+      const valid = takes[of].filter((clip) => {
+        if (!Array.isArray(clip) || clip.length !== 2) return false;
+        const [offset, length] = clip;
+        return Number.isFinite(offset) && offset >= 0 && Number.isFinite(length) &&
+          length > 0 && offset + length <= buffer.duration + 1 / buffer.sampleRate;
+      });
+      if (valid.length) contactTakes.set(of, valid);
+    }
+    assets.set('contact-takes', buffer);
+  }
+
   async function unlock() {
     if (!enabled) return;
     if (!ctx) {
@@ -299,8 +328,7 @@ export function createKitchenSound({ context, recordings = true, folder, random 
       for (const [name, url] of Object.entries(assetsByName)) {
         const request = previous.then(async () => {
           if (assets.has(name)) return;
-          const where = folder ? new URL(name + '.mp3', new URL(folder, import.meta.url)) : url;
-          const response = await fetch(where);
+          const response = await fetch(assetLocation(name + '.mp3', url));
           if (!response.ok) throw new Error('Kitchen audio: ' + response.status + ' ' + name);
           const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
           if (name === 'hearth') assets.set('slowHearth', slowHearth(buffer));
@@ -314,11 +342,14 @@ export function createKitchenSound({ context, recordings = true, folder, random 
         });
         previous = request.catch(() => {});
       }
+      if (!pending.has('contact-takes')) {
+        pending.set('contact-takes', loadContactTakes().catch(() => {}));
+      }
       loading = Promise.all(pending.values());
       loading.catch(() => {});
     }
     // Lab starts the room after unlock. Landings are usable while the beds load.
-    await pending.get('table');
+    await Promise.all([pending.get('table'), pending.get('contact-takes')]);
   }
 
   function play(buffer, output, at, { pan = 0, level = 1, loop = false, offset = 0,
@@ -459,9 +490,9 @@ export function createKitchenSound({ context, recordings = true, folder, random 
       musicSet === 'gramophone' ? 0.23 : 0, at);
   }
 
-  function take(clip, output, at, options) {
-    const table = assets.get('table');
-    if (table) play(table, output, at, { ...options, offset: clip[0], length: clip[1] });
+  function take(clip, output, at, options, bank = 'table') {
+    const buffer = assets.get(bank);
+    if (buffer) play(buffer, output, at, { ...options, offset: clip[0], length: clip[1] });
   }
 
   function duck(at, end) {
@@ -533,22 +564,27 @@ export function createKitchenSound({ context, recordings = true, folder, random 
   }
 
   function place(hit, count) {
-    const { at, kind, pan, weight, pitched } = hit;
+    const { at, of, kind, pan, weight, pitched } = hit;
     recent = recent.filter((past) => past.at > at - 1 || past.end > at);
     const limit = selection === 'kitchen' ? 3 : 4;
     if (recent.filter((past) => past.at > at - 1).length >= limit ||
         recent.filter((past) => past.end > at).length >= 2) return;
 
     const gathered = count > 1;
-    const contact = clips[gathered ? 'soft' : kind];
     const level = (0.7 + 0.4 * clamp(weight, 0, 1, 0.5)) * (gathered ? 0.68 : 1);
     if (pitched) stage += 1;
     const note = selection === 'musicbox' && notes && pitched && stage % 4 !== 0
       ? landingBell(at) : undefined;
-    const end = at + contact[1] + roomDelay;
-    const contactLevel = kind === 'tap' && !gathered ? level * db(-12) : level;
-    take(contact, graph.contacts, at, { pan, level: contactLevel,
-      attack: selection === 'kitchen' ? 0.014 : 0 });
+    const takes = contactTakes.get(of);
+    const contact = takes
+      ? takes[takes.length === 1 ? 0 : Math.floor(random() * takes.length)]
+      : clips[gathered ? 'soft' : kind];
+    const rate = takes ? 0.96 + 0.08 * random() : 1;
+    const variation = takes ? 0.94 + 0.12 * random() : 1;
+    const end = at + contact[1] / rate + roomDelay;
+    const contactLevel = kind === 'tap' && !gathered ? level * db(-12) : level * variation;
+    take(contact, graph.contacts, at, { pan, level: contactLevel, rate,
+      attack: selection === 'kitchen' ? 0.014 : 0 }, takes ? 'contact-takes' : 'table');
     if (note) take(note.clip, graph.chimes, note.when, { pan, level: note.level, rate: note.rate });
     recent.push({ at, end });
     duck(at, end);
@@ -556,7 +592,7 @@ export function createKitchenSound({ context, recordings = true, folder, random 
 
   function enqueue(of, { at, pan, weight, copies } = {}, pitched = true) {
     if (!ready() || !assets.has('table')) return;
-    const hit = { at: time(at, 0.11), kind: Object.hasOwn(materials, of) ? materials[of] : 'crack',
+    const hit = { at: time(at, 0.11), of, kind: Object.hasOwn(materials, of) ? materials[of] : 'crack',
       pan: clamp(pan, -1, 1, 0), weight, copies: clamp(copies, 1, 40, 1), pitched };
     const index = queue.findIndex((next) => next.at > hit.at);
     queue.splice(index < 0 ? queue.length : index, 0, hit);
@@ -576,7 +612,11 @@ export function createKitchenSound({ context, recordings = true, folder, random 
     while (queue[0]?.at < until) {
       const hit = queue.shift();
       let count = hit.copies;
-      while (queue[0]?.at < hit.at + gatherTime) count += queue.shift().copies;
+      while (queue[0]?.at < hit.at + gatherTime) {
+        const next = queue.shift();
+        count += next.copies;
+        if (next.of !== hit.of) hit.of = undefined;
+      }
       if (hit.at >= now() - 0.08) place({ ...hit, at: Math.max(now(), hit.at) }, count);
     }
   }

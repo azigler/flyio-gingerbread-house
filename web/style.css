@@ -170,7 +170,7 @@ h1, h2, h3 { font-family: var(--title); font-weight: 400; line-height: 1.08; tex
 #wave { position: absolute; left: 34px; right: 34px; bottom: 11px; width: calc(100% - 68px); height: 30px; opacity: 0; }
 [data-state='hearing'] #wave { opacity: 1; }
 [data-state='hearing'] svg { display: none; }
-[data-state='hearing'] #talk-says { transform: translateY(-14px); }
+[data-state='hearing'] #talk-says { transform: translateY(-14px); font-size: min(1.25rem, 5.1vw); white-space: nowrap; }
 #talk-says { transition: transform .2s var(--out); }
 
 /* ---- the typing line */
