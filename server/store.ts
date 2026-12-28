@@ -1,12 +1,15 @@
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
-import { haiku, sol } from '../agent/connectors.ts'
+import { haiku, opus, sol, type Model } from '../agent/connectors.ts'
 import type { Exchange } from '../agent/santa.ts'
 import type { State } from '../rules/types.ts'
 import type { VillageOne, VillagePage } from './wire.ts'
 
 const pacific = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Los_Angeles' })
 const dollar = 1_000_000_000
+const prices = { [opus]: 0.25 * dollar, [sol]: 0.05 * dollar, [haiku]: 0.005 * dollar }
+const remaining = `(SELECT ${24 * dollar} - total(cost) FROM calls)
+  - (SELECT round(total(seconds) * 0.0043 * ${dollar} / 60) FROM audio)`
 const dayMs = 86_400_000
 export type Saved = { id: string; rev: number; state: State; history: Exchange[]; wish: number }
 const summary = 'id,name,by,at,pieces'
@@ -50,33 +53,33 @@ export class Store {
 
   day() { return pacific.format(this.now()) }
 
-  model(cheap = false) {
-    const day = this.day()
-    const { total, today } = this.db.prepare(`SELECT total(cost) + round((SELECT total(seconds) FROM audio) * 0.0043 * ${dollar} / 60) total,
-      total(cost) FILTER (WHERE day=? AND model=?) today FROM calls`).get(day, sol)!
-    if (Number(total) >= (day < '2027-01-02' ? 16 : 24) * dollar) return null
-    return cheap || Number(today) >= 1.5 * dollar ? haiku : sol
+  model(names = false) {
+    const left = Number(this.db.prepare(`SELECT ${remaining} AS left`).get()!.left)
+    if (names) return left >= prices[haiku] ? haiku : null
+    if (left >= 8 * dollar) return opus
+    return left >= prices[sol] ? sol : null
   }
 
-  reserve(model: string) {
-    if (this.model(model === haiku) !== model) return null
-    const estimate = model === sol ? 0.03 : 0.005
-    const { lastInsertRowid } = this.db.prepare('INSERT INTO calls VALUES(?,?,?)')
-      .run(this.day(), model, estimate * dollar)
+  reserve(model: Model) {
+    // Check and debit in one SQLite write, even if two kitchens share the jar.
+    const price = prices[model]
+    const row = this.db.prepare(`INSERT INTO calls SELECT ?,?,? WHERE ${remaining} >= ? RETURNING rowid`)
+      .get(this.day(), model, price, model === opus ? 8 * dollar : price)
+    if (!row) return null
     return (cost: number) => {
-      this.db.prepare('UPDATE calls SET cost=? WHERE rowid=?').run(Math.round(cost * dollar), lastInsertRowid)
+      this.db.prepare('UPDATE calls SET cost=? WHERE rowid=?').run(Math.round(cost * dollar), row.rowid!)
     }
   }
 
   // Low-rate Opus may contain much more than the page's 30 seconds.
   recording(bytes: number) {
     const reserve = Math.max(30, bytes / 750)
-    const used = this.db.prepare('SELECT total(seconds) used FROM audio').get()!
-    if (!this.model() || Number(used.used) + reserve > 36_000) return null
-    const { lastInsertRowid } = this.db.prepare('INSERT INTO audio VALUES(?)').run(reserve)
+    const row = this.db.prepare(`INSERT INTO audio SELECT ? WHERE (SELECT total(seconds) FROM audio) + ? <= 36000
+      AND ${remaining} >= ? RETURNING rowid`).get(reserve, reserve, prices[sol] + Math.ceil(reserve * 0.0043 * dollar / 60))
+    if (!row) return null
     return (seconds: number) => {
       if (Number.isFinite(seconds) && seconds >= 0)
-        this.db.prepare('UPDATE audio SET seconds=? WHERE rowid=?').run(seconds, lastInsertRowid)
+        this.db.prepare('UPDATE audio SET seconds=? WHERE rowid=?').run(seconds, row.rowid!)
     }
   }
 

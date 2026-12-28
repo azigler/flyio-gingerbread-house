@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { haiku, opus, sol } from '../agent/connectors.ts'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
@@ -54,7 +54,8 @@ test('private houses expire after 60 days without an owner read or save', t => {
 })
 
 test('startup gives old houses the migration time only once and clears stale rows', t => {
-  const dir = mkdtempSync(join(tmpdir(), 'bakery-'))
+  mkdirSync('.scratch', { recursive: true })
+  const dir = mkdtempSync(join('.scratch', 'bakery-'))
   t.after(() => rmSync(dir, { recursive: true }))
   const path = join(dir, 'bakery.sqlite')
   const old = new DatabaseSync(path)
@@ -80,4 +81,27 @@ test('startup gives old houses the migration time only once and clears stale row
   const expired = open()
   assert.equal(expired.house('old', 'guest'), undefined)
   expired.db.close()
+})
+
+test('the last eight dollars, down to the last reservation, include calls still running', t => {
+  const store = new Store(':memory:', () => Date.parse('2026-12-27T12:00:00Z'))
+  t.after(() => store.db.close())
+  store.db.exec("INSERT INTO calls VALUES('2026-12-27','openai/gpt-6.2-sol',16000000000)")
+  assert.equal(store.model(), opus)
+  const pay = store.reserve(opus)!
+  assert.equal(store.model(), sol)
+  assert.equal(store.reserve(opus), null)
+  assert.equal(store.db.prepare('SELECT cost FROM calls WHERE model=?').get(opus)?.cost, 250_000_000)
+  pay(0.09)
+  assert.equal(store.db.prepare('SELECT cost FROM calls WHERE model=?').get(opus)?.cost, 90_000_000)
+  store.db.exec("INSERT INTO calls VALUES('2026-12-27','prior',7860000000)")
+  assert.equal(store.model(), sol)
+  const last = store.reserve(sol)!
+  assert.equal(store.model(), null)
+  assert.equal(store.reserve(sol), null)
+  assert.equal(store.reserve(haiku), null)
+  assert.equal(store.recording(100), null)
+  last(0.03)
+  assert.equal(store.model(), null)
+  assert.equal(store.model(true), haiku)
 })
