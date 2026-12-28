@@ -113,7 +113,19 @@ export function shape(look: Look, n: number): Layer[] {
     add(g)
     if (piped || shape === 'window' || shape === 'door') {
       for (const loop of [outer, ...face.holes.map(hole => hole.getPoints())]) {
-        pipe(loop.map(p => [p.x, p.y, depth / 2]), true, Math.min(.39, depth * .52, w * .14))
+        // Put guides near corners so the piping follows long straight edges.
+        const guides: Vec3[] = []
+        for (const [i, p] of loop.entries()) {
+          const q = loop[(i + 1) % loop.length]!
+          const distance = p.distanceTo(q)
+          guides.push([p.x, p.y, depth / 2])
+          if (distance < 1.3 || smooth) continue
+          for (const t of [.31 / distance, 1 - .31 / distance]) {
+            const v = p.clone().lerp(q, t)
+            guides.push([v.x, v.y, depth / 2])
+          }
+        }
+        pipe(guides, true, Math.min(.39, depth * .52, w * .14))
       }
     }
   }

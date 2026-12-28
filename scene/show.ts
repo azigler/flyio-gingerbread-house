@@ -4,7 +4,7 @@ import type { Op, State2 } from '../sculpt/types.ts'
 import type { Piece } from '../rules/types.ts'
 import { outline } from './framing.ts'
 import { legacy } from './legacy.ts'
-import { type Copy, sculpture } from './model.ts'
+import { bakery, type Copy, sculpture } from './model.ts'
 import type { createPowder } from './powder.ts'
 import type { Landing } from './types.ts'
 
@@ -52,14 +52,15 @@ function feet(copies: Map<string, Copy[]>) {
 }
 
 export function createShow(parent: T.Group, powder: ReturnType<typeof createPowder>, reduced: () => boolean,
-  redraw: (pieces: Piece[]) => void, focus: (id: string) => void) {
+  redraw: (pieces: Piece[]) => void, focus: (id: string) => void, pixelsPerCm = () => 14) {
   const queue: Cue[] = []
   const drops = new Map<string, Drop>()
   const waiters = new Set<() => void>()
-  const cache = new Map()
+  const kitchen = bakery()
   let current = empty(), last = current
   let old: ReturnType<typeof legacy> | undefined
-  let fresh = sculpture(current.board, 'table', 150000, cache)
+  let departing: ReturnType<typeof legacy> | undefined
+  let fresh = sculpture(current.board, 'table', 150000, kitchen)
   let bounds = outline(fresh.group)
   let next = 0, changed = false
   let transition: { cue: Cue; at: number; swapped: boolean } | undefined
@@ -74,13 +75,16 @@ export function createShow(parent: T.Group, powder: ReturnType<typeof createPowd
 
   function place(state: State2) {
     const board = state.board
-    if (board.old !== current.board.old) {
+    if (departing || board.old !== current.board.old) {
       old?.dispose()
       old = board.old.length ? legacy(board.old, false) : undefined
       if (old) parent.add(old.group)
     }
+    if (old) old.group.scale.setScalar(1)
+    departing?.dispose()
+    departing = undefined
     fresh.dispose()
-    fresh = sculpture(board, 'table', 150000 - (old?.triangles ?? 0), cache)
+    fresh = sculpture(board, 'table', 150000 - (old?.triangles ?? 0), kitchen, pixelsPerCm())
     parent.add(fresh.group)
     bounds = [...outline(fresh.group), ...old?.bounds.all ?? []]
     redraw([...board.old, ...feet(fresh.copies)])
@@ -105,6 +109,15 @@ export function createShow(parent: T.Group, powder: ReturnType<typeof createPowd
       return
     }
     if (op.op === 'undo' || op.op === 'clear' || op.op === 'remove') {
+      if (op.op !== 'undo' && old && current.board.old.length !== state.board.old.length) {
+        const stays = new Set(state.board.old.map(p => p.id))
+        const gone = current.board.old.filter(p => !stays.has(p.id))
+        departing = legacy(gone, false)
+        parent.add(departing.group)
+        old.dispose()
+        old = stays.size ? legacy(state.board.old, false) : undefined
+        if (old) parent.add(old.group)
+      }
       transition = { cue: { op, state }, at, swapped: false }
       next = at + .48
       return
@@ -162,7 +175,10 @@ export function createShow(parent: T.Group, powder: ReturnType<typeof createPowd
         if (cue.op.op === 'remove' && cue.op.id !== id) continue
         for (const copy of line) move(copy, t*t*10, t*1.3, 1 - ease(t))
       }
-      if (old && current.board.old.length !== cue.state.board.old.length) old.group.position.y = 2 * ease(t)
+      if (departing) {
+        departing.group.position.y = t * t * 10
+        departing.group.scale.setScalar(1 - ease(t))
+      }
     }
     if (t === 1) {
       if (!undo) place(cue.state)
@@ -173,12 +189,16 @@ export function createShow(parent: T.Group, powder: ReturnType<typeof createPowd
   function update(time: number) {
     old?.update(time)
     const moving = busy()
-    if (moving && reduced()) stop()
+    if (moving && reduced()) {
+      const show = queue.findLast(cue => cue.op.op === 'show')?.op
+      stop()
+      if (show?.op === 'show') focus(show.id)
+    }
     edit(time)
     fall(time)
     while (!transition && queue.length && next <= time) {
       const cue = queue[0]!
-      if (drops.size && !['add', 'make'].includes(cue.op.op)) break
+      if (drops.size && cue.op.op !== 'make' && (cue.op.op !== 'add' || drops.has(cue.op.id))) break
       queue.shift()
       begin(cue, Math.max(next, time - .08))
       fall(time)
@@ -199,7 +219,11 @@ export function createShow(parent: T.Group, powder: ReturnType<typeof createPowd
     settled: () => new Promise<void>(resolve => { waiters.add(resolve); finish() }),
     get bounds() { return bounds },
     get queued() { return queue.length },
-    get inAir() { return [...drops.keys()].reduce((n, id) => n + (fresh.copies.get(id)?.length ?? 0), 0) },
+    get inAir() {
+      let count = 0
+      for (const id of drops.keys()) for (const copy of fresh.copies.get(id) ?? []) count += copy.count
+      return count
+    },
     get count() { return fresh.count + current.board.old.length },
     get textureBytes() { return old?.textureBytes ?? 0 },
     find(id: string) {
@@ -212,9 +236,10 @@ export function createShow(parent: T.Group, powder: ReturnType<typeof createPowd
       queue.length = 0
       drops.clear()
       transition = undefined
-      cache.clear()
+      kitchen.dispose()
       fresh.dispose()
       old?.dispose()
+      departing?.dispose()
       finish()
     },
   }
