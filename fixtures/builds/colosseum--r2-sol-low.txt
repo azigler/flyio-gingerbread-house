@@ -1,0 +1,37 @@
+Ho ho ho! I’ll build Rome’s Colosseum with three tiers of biscuit arches on the far side and a ragged, fallen wall up front, so you can peek right into the arena.
+---
+{"id":"foundation","shape":"cylinder","of":"dark gingerbread","at":[0,0,0],"size":[51,1.2,46]}
+{"id":"arena-sand","shape":"cylinder","of":"shortbread","at":[0,0.8,0],"size":[32,0.8,27]}
+{"id":"outer-ground-arcade","shape":"arch","of":"gingerbread","at":[0,0.8,0],"size":[6.5,5.6,2.5],"thick":1.1,"many":{"ring":23,"radius":22}}
+{"id":"surviving-second-arcade","shape":"arch","of":"gingerbread","at":[0,6.1,0],"size":[6.4,5.3,2.4],"thick":1,"many":{"ring":14,"radius":21.8,"arc":213,"from":74}}
+{"id":"surviving-third-arcade","shape":"arch","of":"gingerbread","at":[0,11,0],"size":[6.3,5,2.4],"thick":1,"many":{"ring":12,"radius":21.6,"arc":180,"from":90}}
+{"id":"arena-retaining-wall","shape":"arch","of":"dark gingerbread","at":[0,0.9,0],"size":[5.4,3.7,2.2],"thick":1.1,"many":{"ring":19,"radius":16}}
+{"id":"inner-seating-lip","shape":"ring","of":"shortbread","at":[0,4.15,0],"size":[34,0.9,34]}
+{"id":"inner-gallery","shape":"arch","of":"wafer","at":[0,4.65,0],"size":[5.8,3.9,2],"thick":0.9,"many":{"ring":12,"radius":18.1,"arc":220,"from":70}}
+{"id":"inner-gallery-cornice","shape":"tube","of":"shortbread","at":[0,0,0],"path":[[17,8.4,6],[16,8.4,-8],[9,8.4,-16],[0,8.4,-18],[-9,8.4,-16],[-16,8.4,-8],[-17,8.4,6]],"thick":1.2}
+{"id":"ground-cornice","shape":"ring","of":"shortbread","at":[0,5.85,0],"size":[45.8,0.9,45.8]}
+{"id":"second-cornice","shape":"tube","of":"shortbread","path":[[21,11.05,6],[21,11.05,-6],[17,11.05,-14],[9,11.05,-20],[0,11.05,-22],[-9,11.05,-20],[-17,11.05,-14],[-21,11.05,-6],[-21,11.05,6]],"thick":1.1}
+{"id":"third-cornice","shape":"tube","of":"shortbread","path":[[21.6,15.7,0],[20,15.7,-8],[15,15.7,-15],[8,15.7,-20],[0,15.7,-21.6],[-8,15.7,-20],[-15,15.7,-15],[-20,15.7,-8],[-21.6,15.7,0]],"thick":1.1}
+{"id":"attic-wall","shape":"box","of":"gingerbread","at":[0,15.5,0],"size":[4.5,3.8,1.8],"pattern":"bricks","many":{"ring":13,"radius":21.5,"arc":138,"from":111}}
+{"id":"attic-window-slits","shape":"box","of":"dark gingerbread","at":[0,16.55,0],"size":[0.85,1.45,0.45],"many":{"ring":13,"radius":22.35,"arc":138,"from":111}}
+{"id":"attic-cap","shape":"tube","of":"shortbread","path":[[20,19,-7.8],[15,19,-15.4],[8,19,-20],[0,19,-21.5],[-8,19,-20],[-15,19,-15.4],[-20,19,-7.8]],"thick":0.9}
+{"id":"right-broken-edge","shape":"cutout","of":"dark gingerbread","at":[21,5.95,6.7],"outline":[[-2,0],[2,0],[2,2],[1.25,2.3],[1.4,4.5],[0.2,4.15],[-0.1,6.9],[-1.2,6.4],[-1.1,9.5],[-2,9.2]],"thick":1.8,"turn":-74}
+{"id":"left-broken-edge","shape":"cutout","of":"gingerbread","at":[-21,5.95,6.7],"outline":[[-2,0],[2,0],[1.6,1.4],[0.6,1.2],[0.75,3.8],[-0.35,3.4],[-0.5,5.25],[-1.6,4.7]],"thick":1.8,"turn":74}
+{"id":"exposed-vault-ribs","shape":"arch","of":"dark gingerbread","at":[0,0.9,0],"size":[5.8,5.1,2],"thick":0.9,"many":{"ring":5,"radius":19.2,"arc":94,"from":313}}
+{"id":"ground-pilasters","shape":"cylinder","of":"shortbread","at":[0,1,0],"size":[0.8,5.1,0.8],"many":{"ring":23,"radius":23.1,"from":7.8}}
+{"id":"russet-keystones","shape":"box","of":"icing","color":"#b86642","at":[0,5.25,0],"size":[0.8,0.85,0.65],"many":{"ring":23,"radius":23,"from":0}}
+{"id":"upper-keystones","shape":"box","of":"icing","color":"#b86642","at":[0,10.25,0],"size":[0.75,0.8,0.6],"many":{"ring":14,"radius":22.8,"arc":213,"from":74}}
+{"id":"sugared-cornice-beads","shape":"sugar pearl","of":"candy","color":"#efd2a2","at":[0,6.35,0],"size":[0.53,0.53,0.53],"many":{"ring":66,"radius":22.4}}
+{"id":"attic-snow-piping","shape":"tube","of":"icing","color":"#fff0d7","path":[[19.8,19.58,-8],[15,19.58,-15.4],[8,19.58,-20],[0,19.58,-21.5],[-8,19.58,-20],[-15,19.58,-15.4],[-19.8,19.58,-8]],"thick":0.4}
+{"id":"arena-trench","shape":"box","of":"dark gingerbread","at":[0,1.35,1],"size":[4.2,0.65,18],"pattern":"bricks"}
+{"id":"trench-walkways","shape":"box","of":"wafer","at":[0,1.8,0],"size":[7.5,0.5,1.4],"pattern":"waffle","many":{"grid":[1,1,4],"step":[0,0,4.6]}}
+{"id":"fallen-masonry","shape":"box","of":"gingerbread","size":[2.6,1.2,1.6],"pattern":"bricks","many":{"spots":[[16,0.85,16],[17,0.85,18],[19,0.85,14],[-17,0.85,16],[-19,0.85,14],[12,0.85,20]],"rock":28}}
+{"id":"caramel-rubble","shape":"chocolate button","of":"caramel","size":[1.05,0.5,0.85],"many":{"spots":[[16,1,18],[18,1,16],[14,1,19],[-16,1,17],[-18,1,16],[-20,1,13]]}}
+{"id":"laurel-trim","shape":"tube","of":"icing","color":"#62764b","path":[[-1.6,0.6,25],[-0.9,0.4,25.6],[0,0.3,25.8],[0.9,0.4,25.6],[1.6,0.6,25]],"thick":0.55}
+{"id":"cookie-gladiator","shape":"ginger person","of":"gingerbread","at":[6,1.3,6],"size":[2.4,3.5,1.05],"piped":true}
+{"id":"peppermint-shield","shape":"peppermint","of":"candy","at":[6.65,2.05,6.6],"size":[1.5,1.5,0.55]}
+{"id":"marshmallow-lion-body","shape":"marshmallow","of":"marshmallow","at":[1,1.25,7],"size":[1.9,1.65,2.8]}
+{"id":"pretzel-lion-mane","shape":"pretzel","of":"shortbread","at":[1,2,8],"size":[2.55,2.5,0.8]}
+{"id":"lion-muzzle","shape":"ball","of":"shortbread","at":[1,2.65,8.4],"size":[1.5,1.35,1.15]}
+{"id":"lion-nose","shape":"chocolate button","of":"chocolate","at":[1,3.05,9],"size":[0.45,0.4,0.25]}
+{"id":"lion-holding-up-a-white-marshmallow-of-surrender","shape":"marshmallow","of":"marshmallow","at":[-0.2,2.45,8.1],"size":[1.25,1.6,0.85],"turn":[0,0,-28]}

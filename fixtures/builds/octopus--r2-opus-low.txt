@@ -1,0 +1,63 @@
+Ho ho ho! Someone could not sleep with that bright light in his bedroom window, so he has put on his nightcap, tucked his pillow under one arm, and come to switch it off himself!
+---
+{"id":"sea","shape":"cylinder","of":"icing","color":"#2f9fc4","at":[0,0,0],"size":[54,1,54]}
+{"id":"tower","shape":"lathe","of":"shortbread","pattern":"bricks","at":[9.4,4.55,-3],"turn":[0,0,14],"profile":[[6.5,0],[5.65,10],[4.85,20],[4,30]]}
+{"id":"head","shape":"lathe","of":"gingerbread","at":[-12,4,2],"profile":[[7,0],[6.7,3],[7.5,7],[9.4,11.5],[10.2,16],[9,20],[5.5,23],[0,24.3]]}
+{"id":"high arm","shape":"tube","of":"gingerbread","path":[[-6,4,0],[-1,11,1],[0,18,2],[3,23,3],[8,25,3],[13.7,26.5,-3],[7.3,28,-8.8],[1.2,29.5,-3],[6.7,31,2.6],[11.3,32,0],[13.8,34,1]],"thick":3,"end":0.3}
+{"id":"low arm","shape":"tube","of":"gingerbread","path":[[-8,3.5,5],[-1,6,8],[5,10,6],[11,12.5,4.4],[18.2,14,-3],[10.5,15.5,-10.2],[3.1,17,-3],[9.5,18.5,3.7],[16,20,-2.5],[18.5,22.5,-1]],"thick":3.4,"end":0.3}
+{"id":"rock","shape":"lathe","of":"chocolate","pattern":"stones","at":[13,0.5,-3],"profile":[[10.5,0],[9.8,2.5],[8.6,4.5],[7.5,5.6],[0,5.7]]}
+{"id":"skirt","shape":"dome","of":"gingerbread","at":[-12,0.6,2],"size":[20,8,18]}
+{"id":"roof arm","shape":"tube","of":"gingerbread","path":[[-14,4,-4],[-14,12,-9],[-13,22,-10],[-10,33,-8],[-5,40,-4],[0,41.5,0],[4,41.8,0.6],[7.4,42.5,-3],[3.5,43.5,-6],[0.7,44.5,-3],[1.5,46.5,-1.5]],"thick":3,"end":0.3}
+{"id":"pillow arm","shape":"tube","of":"gingerbread","path":[[-17,3,4],[-22,3.5,8],[-24,9,9.5],[-23,14,8],[-22.5,18,7.2],[-24,21,7.6]],"thick":3,"end":0.4}
+{"id":"front arm","shape":"tube","of":"gingerbread","path":[[-11,2.5,8],[-9,1.9,14],[-5,1.7,19],[-0.5,1.6,18.5],[0.5,1.8,15],[-2,2.2,14]],"thick":2.9,"end":0.3}
+{"id":"left arm","shape":"tube","of":"gingerbread","path":[[-16,2.5,7],[-19,1.9,14],[-16,1.7,20],[-12,1.6,20.5],[-11.5,1.8,18],[-13.5,2,17]],"thick":2.9,"end":0.3}
+{"id":"back arms","shape":"tube","of":"gingerbread","path":[[-18,2.5,-3],[-22,1.8,-10],[-17,1.6,-18],[-12,1.6,-17],[-13,2,-14]],"thick":2.9,"end":0.3}
+{"id":"back arm two","shape":"tube","of":"gingerbread","path":[[-8,2.5,-4],[-4,1.8,-13],[3,1.6,-20],[9,1.6,-20],[9,2,-17]],"thick":2.9,"end":0.3}
+{"id":"low band","shape":"cylinder","of":"icing","color":"#d8272f","at":[11.43,8.81,-3],"size":[12.8,5,12.8],"top":0.935,"turn":[0,0,14]}
+{"id":"middle band","shape":"cylinder","of":"icing","color":"#d8272f","at":[9,18.5,-3],"size":[11.2,5,11.2],"top":0.925,"turn":[0,0,14]}
+{"id":"high band","shape":"cylinder","of":"icing","color":"#d8272f","at":[6.59,28.2,-3],"size":[9.5,5,9.5],"top":0.91,"turn":[0,0,14]}
+{"id":"gallery","shape":"cylinder","of":"dark gingerbread","piped":true,"at":[5.62,33.83,-3],"size":[12,1.5,12],"turn":[0,0,14]}
+{"id":"lantern","shape":"cylinder","of":"candy glass","color":"#ffd43b","glow":0.9,"at":[4.82,35.05,-3],"size":[6.5,5.5,6.5],"sides":8,"turn":[0,0,14]}
+{"id":"posts","shape":"cylinder","of":"candy","color":"#d8272f","size":[0.6,2.6,0.6],"turn":[0,0,14],"many":{"spots":[[10.5,36.36,-3],[8.95,35.97,0.9],[5.2,35.03,2.5],[1.4,34.1,0.9],[-0.16,33.7,-3],[1.4,34.1,-6.9],[5.2,35.03,-8.5],[8.95,35.97,-6.9]]}}
+{"id":"rail","shape":"ring","of":"icing","at":[4.9,37.2,-3],"size":[11.6,0.7,11.6],"turn":[0,0,14]}
+{"id":"roof","shape":"cone","of":"dark gingerbread","pattern":"shingles","piped":true,"at":[3.56,40.08,-3],"size":[9,5.5,9],"turn":[0,0,14]}
+{"id":"roof tip","shape":"gumdrop","of":"gumdrop","color":"#d8272f","at":[2.84,44.6,-3],"size":[2,2.2,2],"turn":[0,0,14]}
+{"id":"lighthouse door","shape":"door","at":[12.1,5.9,3.3],"size":[3.2,5,0.9],"turn":[0,0,14]}
+{"id":"lower window","shape":"window","at":[8.76,20.6,2.2],"size":[2.3,3,0.9],"turn":[0,0,14]}
+{"id":"upper window","shape":"window","at":[7.3,26.7,1.5],"size":[2,2.6,0.9],"turn":[0,0,14]}
+{"id":"eyes","shape":"ball","of":"white icing","size":[5.8,6.2,5],"many":{"spots":[[-16,8.7,8.4],[-8,8.7,8.4]]}}
+{"id":"pupils","shape":"ball","of":"licorice","size":[2.9,3.5,1.8],"many":{"spots":[[-14.9,10.6,10.3],[-6.9,10.6,10.3]]}}
+{"id":"eye sparkle","shape":"sugar pearl","size":[0.9,0.9,0.9],"many":{"spots":[[-15.3,12.6,11.1],[-7.3,12.6,11.1]]}}
+{"id":"left brow","shape":"tube","of":"icing","color":"#7d3cb5","path":[[-19,16.4,9],[-16.5,16,10.5],[-13.7,14.6,11]],"thick":1.3}
+{"id":"right brow","shape":"tube","of":"icing","color":"#7d3cb5","path":[[-10.3,14.6,11],[-7.5,16,10.5],[-5,16.4,9]],"thick":1.3}
+{"id":"mouth","shape":"tube","of":"icing","color":"#e84f8a","path":[[-14.5,8.4,8.4],[-13,7.5,9],[-11,7.5,9],[-9.5,8.4,8.4]],"thick":0.9}
+{"id":"purple icing","shape":"lathe","of":"icing","color":"#9b51d0","at":[-12,20,2],"profile":[[10.45,0],[9.3,4],[5.9,7.1],[0,8.5]]}
+{"id":"purple drips","shape":"ball","of":"icing","color":"#9b51d0","at":[-12,17.6,2],"size":[3.4,5,1.8],"many":{"ring":14,"radius":9.7}}
+{"id":"freckles","shape":"chocolate button","of":"candy","color":"#ff8fc0","size":[1.8,1.8,1.2],"many":{"spots":[[-15,20.8,11.7],[-10.5,21.6,11.9],[-6.5,20.3,10.6],[-18.5,21.4,9.4]]}}
+{"id":"nightcap","shape":"lathe","of":"icing","color":"#2f6fd0","at":[-12,25.5,2],"profile":[[6.9,0],[5.8,3.5],[3.5,7],[1.9,9.5],[0,10]]}
+{"id":"cap flop","shape":"tube","of":"icing","color":"#2f6fd0","path":[[-12,33,2],[-14,36,3],[-17.5,36,4.5],[-20,32,6]],"thick":3.4,"end":0.5}
+{"id":"cap brim","shape":"ring","of":"marshmallow","at":[-12,24.7,2],"size":[15.5,2.6,15.5]}
+{"id":"cap stars","shape":"star","of":"candy","color":"#ffd43b","size":[2,2,0.7],"many":{"spots":[[-14.5,28,7.6],[-9.5,28.4,7.4],[-12,31,6.4]]}}
+{"id":"pompom","shape":"ball","of":"marshmallow","at":[-20.2,29,6],"size":[3.8,3.8,3.8]}
+{"id":"pillow","shape":"box","round":1,"of":"marshmallow","color":"#ffd0e2","piped":true,"at":[-22.8,13.4,10.6],"size":[7.5,5.5,3],"turn":[0,0,-12]}
+{"id":"low suckers","shape":"sugar pearl","color":"#ff8fc0","size":[1.3,1.3,1.3],"many":{"along":[[-4,4.5,8.2],[-1,5.6,9.5],[5,9.6,7.6],[11,11.9,6]],"count":9}}
+{"id":"high suckers","shape":"sugar pearl","color":"#ff8fc0","size":[1.1,1.1,1.1],"many":{"along":[[-0.8,11,2.5],[0.2,17.5,3.5],[3,22.5,4.5],[8,24.5,4.4]],"count":9}}
+{"id":"front suckers","shape":"sugar pearl","color":"#ff8fc0","size":[1.2,1.2,1.2],"many":{"along":[[-10,3.2,11],[-9,2.9,14],[-5,2.5,19],[-1,2.3,18.6]],"count":8}}
+{"id":"left suckers","shape":"sugar pearl","color":"#ff8fc0","size":[1.2,1.2,1.2],"many":{"along":[[-17.7,3.2,10],[-19,2.9,14],[-16,2.5,20],[-12.5,2.3,20.4]],"count":8}}
+{"id":"foam edge","shape":"sugar pearl","at":[0,0.6,0],"size":[1.7,1.7,1.7],"many":{"ring":60,"radius":26.4}}
+{"id":"surf","shape":"marshmallow","at":[13,0.6,-3],"size":[2.4,1.7,2],"many":{"ring":22,"radius":10.6,"rock":15}}
+{"id":"fallen bricks","shape":"box","of":"gingerbread","piped":true,"size":[2.4,1.3,1.5],"turn":[0,25,12],"many":{"spots":[[20.2,5.2,-1],[19.6,5.4,-6],[22,0.8,7.5],[18,0.8,9],[24,0.8,5]],"rock":15}}
+{"id":"boat","shape":"dome","of":"dark gingerbread","pattern":"planks","at":[15,0.8,17],"size":[9,3.4,5],"turn":[180,0,0]}
+{"id":"boat rim","shape":"ring","of":"icing","color":"#ffd43b","at":[15,3.8,17],"size":[9.2,0.8,5.2]}
+{"id":"rower","shape":"ginger person","at":[15,3.9,17],"size":[3.6,5,1]}
+{"id":"oars","shape":"tube","of":"caramel","path":[[10.5,1.2,20],[14,5.6,18],[17,5.6,18],[20,1.2,20]],"thick":0.6}
+{"id":"keeper","shape":"ginger person","at":[8,35.6,0.2],"size":[3,4.4,0.9],"turn":[0,0,14]}
+{"make":"baby","shape":"ball","of":"gingerbread","at":[-1,0.8,0],"size":[3.8,4.4,3.6]}
+{"make":"baby","shape":"ball","of":"gingerbread","at":[-1,0,0],"size":[1.4,1.3,2.8],"many":{"ring":8,"radius":1.9}}
+{"make":"baby","shape":"ball","of":"white icing","size":[1.3,1.4,0.9],"many":{"spots":[[-1.8,2.3,1.6],[-0.2,2.3,1.6]]}}
+{"make":"baby","shape":"ball","of":"licorice","size":[0.6,0.8,0.5],"many":{"spots":[[-1.6,2.6,2.1],[0,2.6,2.1]]}}
+{"make":"baby","shape":"cone","of":"icing","color":"#2f6fd0","at":[-1.2,4.6,0],"size":[2.6,2.8,2.6],"turn":[0,0,12]}
+{"make":"baby","shape":"marshmallow","at":[-1.5,7.1,0],"size":[1.1,1.1,1.1]}
+{"make":"baby","shape":"candy cane","at":[2.8,0,0],"size":[2.4,7,0.9],"turn":[0,0,14]}
+{"make":"baby","shape":"tube","of":"gingerbread","path":[[0,2,0.8],[1.6,2.6,1.2],[3,3.4,0.9],[3.7,3.8,0],[2.8,4.2,-0.8]],"thick":0.9,"end":0.4}
+{"id":"baby octopus pulling down a candy cane","use":"baby","at":[5,0.9,21.5],"scale":1.1}

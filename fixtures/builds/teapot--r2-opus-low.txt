@@ -1,0 +1,50 @@
+Ho ho ho, hold on to your slippers, somebody has tipped the teapot while the family was still at home! Chimney smoking, lights on, and hot chocolate thundering out of the spout.
+---
+{"id":"bowl","shape":"lathe","of":"gingerbread","profile":[[0,0],[7,0],[8,1],[12,4],[14.5,8.5],[15,13],[0,13]],"at":[-7.2,13.4,0],"turn":[0,0,-20]}
+{"id":"spout","shape":"tube","of":"gingerbread","path":[[4.5,16.8,0],[9.5,15.8,0],[13,18.5,0],[15.5,22,0],[18.3,23.3,0]],"thick":5.5,"end":0.65}
+{"id":"handle","shape":"tube","of":"gingerbread","path":[[-15.2,37,0],[-21.1,40.4,0],[-26,37.5,0],[-27,31,0],[-24.3,25.8,0],[-18.8,24.3,0]],"thick":2.8}
+{"id":"waterfall","shape":"tube","of":"chocolate","path":[[17,23.2,0],[19.4,23.3,0],[20.6,21.2,0],[20.9,14,0],[20.9,6,0]],"thick":3}
+{"id":"hill","shape":"lathe","of":"dark gingerbread","profile":[[14,0],[13,3],[11.5,7],[9.5,10],[9,12.5],[0,12.5]],"at":[-10,0,0],"pattern":"stones"}
+{"id":"potfoot","shape":"cylinder","of":"shortbread","at":[-9.96,10.9,0],"size":[15,3.2,15],"turn":[0,0,-20]}
+{"id":"housewalls","shape":"box","of":"gingerbread","at":[-4.2,25.55,2],"size":[11,5.5,8],"turn":[0,0,-20],"piped":true}
+{"id":"houseroof","shape":"wedge","of":"icing","color":"#d93a4a","pattern":"shingles","piped":true,"at":[-2.35,30.5,2],"size":[13,5.5,9.4],"turn":[0,0,-20]}
+{"id":"housedoor","shape":"door","of":"candy","color":"#1f9e8f","at":[-4.3,25.9,6.1],"size":[2.6,4,0.8],"turn":[0,0,-20]}
+{"id":"windowleft","shape":"window","at":[-7.35,28.85,6.1],"size":[2.3,2.4,0.7],"turn":[0,0,-20]}
+{"id":"windowright","shape":"window","at":[-0.59,26.4,6.1],"size":[2.3,2.4,0.7],"turn":[0,0,-20]}
+{"id":"atticwindow","shape":"window","at":[-2.6,31.6,6.7],"size":[1.7,1.9,0.6],"turn":[0,0,-20]}
+{"id":"glasspot","shape":"lathe","of":"candy glass","color":"#dff5f7","profile":[[15,0],[14.5,4],[12.5,8.5],[9,11.5],[6.5,13]],"at":[-2.8,25.6,0],"turn":[0,0,-20]}
+{"id":"ribleft","shape":"tube","of":"gingerbread","path":[[-19.1,31.1,0],[-17.35,34.75,0],[-13.9,38.3,0],[-9.5,39.9,0],[-6.7,40.4,0]],"thick":1.7}
+{"id":"ribright","shape":"tube","of":"gingerbread","path":[[9.1,20.9,0],[10.1,24.8,0],[9.75,29.7,0],[7.4,33.7,0],[5.55,36,0]],"thick":1.7}
+{"id":"ribback","shape":"tube","of":"gingerbread","path":[[-5,26,-15],[-3.6,29.8,-14.5],[-2.1,34,-12.5],[-1.1,36.8,-9],[-0.55,38.2,-6.5]],"thick":1.7}
+{"id":"rim","shape":"ring","of":"icing","color":"#1f9e8f","at":[-5,25.4,0],"size":[31,1.2,31],"turn":[0,0,-20]}
+{"id":"lid","shape":"lathe","of":"gingerbread","profile":[[8,0],[8.2,0.8],[7,2.4],[4.5,4],[2,5],[0,5]],"at":[0.13,37.6,0],"turn":[0,0,-20]}
+{"id":"lidrim","shape":"ring","of":"icing","color":"#1f9e8f","at":[-0.6,37.7,0],"size":[17,1.1,17],"turn":[0,0,-20]}
+{"id":"chimney","shape":"box","of":"dark gingerbread","pattern":"bricks","at":[1.67,41.5,0],"size":[3.2,5.6,3.2],"turn":[0,0,-20]}
+{"id":"chimneycap","shape":"box","round":1,"of":"white icing","at":[2.55,46.1,0],"size":[4.2,1.2,4.2],"turn":[0,0,-20]}
+{"id":"smoke","shape":"tube","of":"marshmallow","color":"#ffd9e4","path":[[2.6,46.7,0],[3.6,49,0],[1.4,51,0.5],[-1.4,52.2,0],[-1.6,54.4,0],[0.8,54.8,0]],"thick":1.9,"end":0.35}
+{"id":"scallops","shape":"tube","of":"white icing","path":[[-19.3,30.2,2.6],[-18.5,27.2,7.5],[-14.5,28.4,11.6],[-11.1,24.5,14.2],[-5.3,25.1,15.1],[-1.3,20.9,14.2],[3.8,21.7,11.6],[6.1,18.2,7.5],[8.7,20,2.6]],"thick":0.9}
+{"id":"potjewels","shape":"ball","of":"gumdrop","color":"#d93a4a","size":[2,2,2],"many":{"spots":[[-20,23.7,3.6],[-17.2,22.7,9],[-12.7,21,12.7],[-7.2,18.9,14],[-1.7,16.9,12.7],[2.7,15.2,9],[5.5,14.1,3.6]]}}
+{"id":"spoutlip","shape":"ring","of":"gold leaf","at":[18.1,22.5,0],"size":[4.8,1.2,4.8],"turn":[0,0,-65]}
+{"id":"spoutpearls","shape":"sugar pearl","size":[0.9,0.9,0.9],"many":{"along":[[7.5,14.7,2.6],[10.8,15.6,2.5],[13.4,18,2.3],[15.6,21,2]],"count":9}}
+{"id":"handlestripe","shape":"tube","of":"icing","color":"#1f9e8f","path":[[-16,37.4,1.3],[-21.1,40.4,1.3],[-26,37.5,1.3],[-27,31,1.3],[-24.3,25.8,1.3],[-20,24.6,1.3]],"thick":0.7}
+{"id":"fallstrands","shape":"tube","of":"chocolate","color":"#8a4a25","path":[[17.6,23.4,1],[19.8,23.5,1.2],[21.2,21,1.6],[21.4,14,1.8],[21.4,6,2]],"thick":1.1,"many":{"mirror":"z"}}
+{"id":"cup","shape":"lathe","of":"shortbread","profile":[[0,0],[3.5,0],[3.6,0.8],[5.3,3],[6.2,7],[5.6,7],[5,4],[0,4]],"at":[20.5,0,0]}
+{"id":"cupchocolate","shape":"cylinder","of":"chocolate","at":[20.5,5.6,0],"size":[11.8,1.1,11.8]}
+{"id":"cuprim","shape":"ring","of":"icing","color":"#d93a4a","at":[20.5,6.6,0],"size":[12.7,0.8,12.7]}
+{"id":"cuphandle","shape":"tube","of":"shortbread","path":[[14.8,5.7,0],[12,6,0],[11,3.8,0],[12.6,2,0],[15.9,2,0]],"thick":1.2}
+{"id":"splash","shape":"ball","of":"chocolate","at":[20.9,6.3,0],"size":[1.6,1.6,1.6],"many":{"ring":9,"radius":2.4}}
+{"id":"lake","shape":"cylinder","of":"chocolate","at":[12,0,12.5],"size":[24,0.8,16]}
+{"id":"overflow","shape":"tube","of":"chocolate","path":[[19.5,6.6,4.5],[19.1,7.1,6],[18.8,5,6.7],[18.2,2,6.7],[17,0.5,8.5]],"thick":2.2}
+{"id":"shore","shape":"marshmallow","size":[1.7,1.3,1.7],"many":{"along":[[0.5,0,9],[0.3,0,15],[4,0,19.6],[11,0,21],[18,0,19.3],[22.5,0,15]],"count":15}}
+{"id":"boat","shape":"dome","of":"wafer","pattern":"waffle","at":[10,0.6,14],"size":[7,2.4,4],"turn":[180,0,0]}
+{"id":"mast","shape":"cinnamon stick","at":[10.8,2.7,14],"size":[0.7,7.5,0.7]}
+{"id":"sail","shape":"cutout","of":"icing","color":"#1f9e8f","outline":[[0,0],[4,0.4],[0,5.5]],"thick":0.5,"at":[11,4.2,14],"piped":true}
+{"id":"sailor","shape":"ginger person","at":[8.6,2.6,14.3],"size":[2.4,3.8,0.8]}
+{"id":"hilldrips","shape":"gumdrop","of":"gumdrop","color":"#1f9e8f","at":[-10,0,0],"size":[2,2,2],"many":{"ring":13,"radius":14.3,"arc":210,"from":80}}
+{"id":"trees","shape":"pine tree","size":[5,9,5],"many":{"spots":[[-20,0,14],[-22,0,-12],[-13,0,20]],"grow":0.85}}
+{"id":"canes","shape":"candy cane","size":[2.2,6,0.9],"many":{"spots":[[-7,0,17.5],[-2.5,0,17.5]]}}
+{"id":"washingline","shape":"tube","of":"licorice","path":[[-7,4.7,17.5],[-4.75,4.1,17.5],[-2.5,4.7,17.5]],"thick":0.3}
+{"id":"socks","shape":"cutout","of":"icing","color":"#d93a4a","outline":[[0,0],[1.4,0],[1.4,0.7],[0.8,0.8],[0.8,2],[0,2]],"thick":0.4,"many":{"spots":[[-6.2,2.4,17.5],[-4.2,2.4,17.5]]}}
+{"id":"worriedsnowman","shape":"snowman","at":[-9,0,23],"size":[3.2,5,3.2]}
+{"id":"swimring","shape":"ring","of":"candy","color":"#ff6fa3","at":[17.6,6.4,2.6],"size":[3.6,1,3.6]}
+{"id":"bathingguest","shape":"ginger person","at":[17.6,6.2,2.6],"size":[2.8,4.3,0.9],"turn":[0,10,14]}

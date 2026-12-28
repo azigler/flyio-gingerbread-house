@@ -1,0 +1,34 @@
+Ho ho ho! A towering dark-gingerbread monolith has landed at the dawn of time, and the apes are creeping close enough to taste it.
+---
+{"id":"monolith","shape":"box","of":"dark gingerbread","at":[0,-0.4,-7],"size":[16,38,4.2]}
+{"id":"left-crouching-ape","shape":"cutout","of":"dark gingerbread","at":[-13,0,5],"outline":[[-8,0],[-7,2],[-6,6],[-4,9],[-1,10],[1,12],[4,12],[5.5,10],[7,9],[7,7.5],[4,7],[2,5],[3,3],[6,2],[6,0],[1,0],[-2,3],[-4,1],[-5,0]],"thick":3,"smooth":true}
+{"id":"right-reaching-ape","shape":"cutout","of":"dark gingerbread","at":[12,0,-4],"outline":[[-6,0],[-5,2],[-3,4],[-3,7],[-1,10],[1,11],[0,12],[-2,12.5],[-3,14],[-2,16],[1,16.5],[3,15],[4,12],[6,10],[6,7],[4,4],[5,1],[4,0],[1,0],[0,3],[-2,1],[-3,0]],"thick":3,"smooth":true}
+{"id":"foreground-squatting-ape","shape":"cutout","of":"gingerbread","at":[11,0,13],"outline":[[-7,0],[-7,2],[-5,4],[-4,6],[-3,8],[-1,8.5],[0,10],[3,10],[4,8],[4,6],[6,4],[7,2],[7,0],[3,0],[2,2],[-1,2],[-3,0]],"thick":3,"smooth":true}
+{"id":"rocky-dawn-ridge","shape":"cutout","of":"gingerbread","at":[0,0,-15],"outline":[[-21,0],[-20,3],[-16,5],[-14,8],[-10,7],[-8,4],[-3,3],[2,4],[7,3],[10,5],[13,7],[16,6],[20,3],[22,0]],"thick":3}
+{"id":"monolith-ink-black-face","shape":"box","of":"chocolate","color":"#20151d","at":[0,0,-4.95],"size":[15.25,37.3,0.65]}
+{"id":"monolith-top-glint","shape":"tube","of":"icing","color":"#76576a","at":[0,0,-4.6],"path":[[-7.4,37.05,0],[0,37.05,0],[7.4,37.05,0]],"thick":0.16}
+{"id":"left-ape-knuckle-arm","shape":"tube","of":"dark gingerbread","at":[-13,0,6.2],"path":[[-1,8.6,0],[1,6,0.5],[3,3.4,0.9],[5,0.5,1.2]],"thick":2.1,"end":1.4}
+{"id":"left-ape-muzzle","shape":"ball","of":"chocolate","color":"#a36749","at":[-8.3,7.65,6.2],"size":[3.6,1.8,1.5]}
+{"id":"left-ape-eye","shape":"sugar pearl","of":"candy","color":"#ffd693","at":[-8.9,9.65,6.48],"size":[0.43,0.43,0.43]}
+{"id":"monolith-touching-arm","shape":"tube","of":"dark gingerbread","at":[0,0,-3.25],"path":[[12,10.7,0],[7.9,10.4,0.8],[4.2,12.7,-0.1],[1.2,15.1,-1.1]],"thick":2,"end":1.15}
+{"id":"touching-palm","shape":"ball","of":"chocolate","color":"#986044","at":[0.95,14.6,-4.25],"size":[1.65,1.55,0.9]}
+{"id":"touching-fingers","shape":"tube","of":"chocolate","color":"#986044","path":[[0.95,15.6,-4],[0.32,16.3,-4.25],[0.25,16.8,-4.55]],"thick":0.48,"end":0.32}
+{"id":"right-ape-brow","shape":"tube","of":"dark gingerbread","path":[[9.3,14.45,-2.55],[10.6,14.8,-2.25],[11.8,14.65,-2.5]],"thick":0.76}
+{"id":"right-ape-muzzle","shape":"ball","of":"chocolate","color":"#a36749","at":[9.85,12.6,-2.65],"size":[2.8,1.55,1.6]}
+{"id":"right-ape-eye","shape":"sugar pearl","of":"candy","color":"#ffd693","at":[9.75,14.05,-2.25],"size":[0.4,0.4,0.4]}
+{"id":"foreground-ape-muzzle","shape":"ball","of":"chocolate","color":"#a36749","at":[12.6,6.7,14.1],"size":[3.35,1.75,1.7]}
+{"id":"foreground-ape-eyes","shape":"sugar pearl","of":"candy","color":"#ffd693","size":[0.43,0.43,0.43],"many":{"spots":[[11.85,8.45,14.45],[13.23,8.55,14.45]]}}
+{"id":"foreground-ape-arm","shape":"tube","of":"dark gingerbread","path":[[9.6,6.3,14.2],[7.8,4,15.1],[8.3,2,16.2],[10.6,1.6,17]],"thick":1.8,"end":1.2}
+{"id":"biscuit-shoulder-fur","shape":"tube","of":"icing","color":"#ba754b","path":[[-18.3,7.05,6.4],[-17.1,8.05,6.48],[-16.3,7.9,6.48],[-15.3,9.3,6.48],[-14.4,8.85,6.48]],"thick":0.25}
+{"id":"caramel-ridge-strata","shape":"tube","of":"caramel","path":[[-19,2,-13.48],[-15,3.05,-13.48],[-11,3.65,-13.48],[-7,2.55,-13.48],[-3,2,-13.48]],"thick":0.42}
+{"id":"ridge-sugar-seams","shape":"tube","of":"icing","color":"#db905d","path":[[5,1.4,-13.47],[10,2.55,-13.47],[14,4.35,-13.47],[18,2.8,-13.47]],"thick":0.38}
+{"id":"sunrise","shape":"cylinder","of":"candy glass","color":"#ff9e46","at":[11.5,28.5,-20],"size":[7.4,0.75,7.4],"turn":[90,0,0],"glow":0.75}
+{"id":"sliver-moon","shape":"cutout","of":"white chocolate","at":[6,34.5,-19],"outline":[[-1.5,0],[0.25,0.28],[1.06,1.2],[1.1,2.25],[0.65,3.2],[1.65,2.4],[1.95,1.25],[1.6,0.38],[0.83,-0.25],[-0.3,-0.38]],"thick":0.42,"smooth":true}
+{"id":"toasted-scree","shape":"ball","of":"shortbread","size":[2.4,0.9,1.7],"many":{"spots":[[-19,0,-4],[-16,0,-8],[-10,0,-11],[9,0,-11],[16,0,-12],[20,0,1],[-15,0,14],[1,0,17],[18,0,11]]}}
+{"id":"amber-sugar-pebbles","shape":"sugar pearl","of":"candy","color":"#d99658","size":[0.66,0.48,0.62],"many":{"spots":[[-18,0,11],[-17,0,12],[-14,0,13],[-11,0,12],[2,0,20],[3,0,19],[4.5,0,19.2],[16,0,15],[16.8,0,14.2],[19,0,8]]}}
+{"id":"cookie-bone-shaft","shape":"tube","of":"shortbread","path":[[-7,0.55,15],[-4.5,0.51,16.1],[-2.6,0.55,17.4]],"thick":0.95}
+{"id":"cookie-bone-knobs","shape":"ball","of":"shortbread","size":[1.2,1.05,1.15],"many":{"spots":[[-7.2,0,14.6],[-7.7,0,15.25],[-2.15,0,17.2],[-2.7,0,17.95]]}}
+{"id":"prehistoric-peppermint-footprints","shape":"cutout","of":"gingerbread","outline":[[-0.5,0],[0.35,0],[0.65,0.65],[0.35,1.3],[-0.25,1.48],[-0.73,0.94]],"thick":0.22,"turn":[90,0,0],"piped":true,"many":{"spots":[[-4,0.1,21],[-5,0.1,19],[-6,0.1,17]]}}
+{"id":"snack-inspector","shape":"ginger person","of":"gingerbread","at":[-10,0,20],"size":[3.5,4.55,1.15],"turn":-12,"piped":true}
+{"id":"snack-inspector-bow-tie","shape":"gumdrop","of":"gumdrop","color":"#d64c36","at":[-10,2.7,20.55],"size":[0.85,0.48,0.49]}
+{"id":"ape-invents-the-lollipop","shape":"lollipop","of":"candy","color":"#ed5741","at":[10.7,1.15,17.15],"size":[3.45,6.8,0.95],"turn":[0,0,-14],"pattern":"scales","piped":true}

@@ -14,5 +14,5 @@
     "resolveJsonModule": true,
     "skipLibCheck": true
   },
-  "include": ["ops", "rules", "scene", "server", "agent", "web", "tests"]
+  "include": ["ops", "rules", "sculpt", "scene", "server", "agent", "web", "tests"]
 }

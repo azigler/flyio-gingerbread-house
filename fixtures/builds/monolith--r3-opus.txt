@@ -1,0 +1,46 @@
+Ho ho ho, a dawn-of-time wonder, coming up! I've baked my own version rather than a copy of the film's scene: curious gingerbread apes at sunrise, around a towering plum-candy Mystery Seed with a golden swirl!
+---
+{"id":"desert","shape":"lathe","of":"gingerbread","profile":[[26,0],[26.5,0.8],[25,1.6],[0,1.6]],"at":[0,0,0]}
+{"id":"seed","shape":"cutout","of":"candy","color":"#6b1f7a","outline":[[-4,0],[-7.5,8],[-8.5,17],[-6,28],[0,42],[6,28],[8.5,17],[7.5,8],[4,0]],"smooth":true,"thick":5,"at":[0,1.2,-5]}
+{"id":"sun","shape":"cylinder","of":"candy","color":"#ff9d2e","glow":0.7,"size":[25,1.2,25],"turn":[90,0,0],"at":[0,13,-17]}
+{"id":"cliffleft","shape":"lathe","of":"dark gingerbread","pattern":"stones","profile":[[8,0],[7,5],[5.5,7],[5.8,13],[4.5,17],[0,17.5]],"at":[-16,1.2,-13]}
+{"id":"cliffright","shape":"lathe","of":"dark gingerbread","pattern":"stones","profile":[[7.5,0],[6.5,4],[5,6],[5.2,10],[4,13],[0,13.5]],"at":[17,1.2,-12]}
+{"id":"swirl","shape":"tube","of":"gold leaf","glow":0.4,"thick":0.9,"end":0.3,"path":[[0,5,-2.3],[5,11,-2.3],[5.5,19,-2.3],[0,24,-2.3],[-5,19,-2.3],[-4,13,-2.3],[0,11,-2.3],[2.5,15,-2.3],[0,18,-2.3],[-1.5,16,-2.3]]}
+{"id":"seedtip","shape":"star","of":"gold leaf","glow":0.8,"size":[5,5,1.5],"at":[0,41.5,-5]}
+{"id":"seedcollar","shape":"ring","of":"caramel","size":[15,2,10],"at":[0,1.3,-5]}
+{"make":"ape","shape":"ball","of":"dark gingerbread","size":[6,7,5],"at":[0,0.6,0]}
+{"make":"ape","shape":"ball","of":"dark gingerbread","size":[4.8,4.8,4.6],"at":[0,6.4,0.7]}
+{"make":"ape","shape":"ball","of":"shortbread","size":[3.2,2.3,2],"at":[0,6.8,2.5]}
+{"make":"ape","shape":"ball","of":"shortbread","size":[3.6,4.2,1.4],"at":[0,1.7,2]}
+{"make":"ape","shape":"ball","of":"icing","color":"#ffffff","size":[1.2,1.3,0.8],"at":[0.8,8.8,2.6],"many":{"mirror":"x"}}
+{"make":"ape","shape":"ball","of":"chocolate","size":[0.6,0.7,0.5],"at":[0.8,9.1,2.95],"many":{"mirror":"x"}}
+{"make":"ape","shape":"ball","of":"shortbread","size":[1.3,1.8,1],"at":[2.5,8,0.6],"many":{"mirror":"x"}}
+{"make":"ape","shape":"ball","of":"dark gingerbread","size":[2.4,1.7,4],"at":[1.9,0,2],"many":{"mirror":"x"}}
+{"make":"ape","shape":"tube","of":"chocolate","thick":0.5,"path":[[-1,7.9,3.25],[0,7.5,3.5],[1,7.9,3.25]]}
+{"make":"lowarms","shape":"tube","of":"dark gingerbread","thick":1.7,"path":[[2.4,5.8,0.3],[4.2,3.6,1],[3.8,0.8,2.8]],"many":{"mirror":"x"}}
+{"make":"higharms","shape":"tube","of":"dark gingerbread","thick":1.7,"path":[[2.4,5.6,0.3],[4.6,7.5,1],[4.4,11.5,1.8]],"many":{"mirror":"x"}}
+{"id":"apeleft","use":"ape","at":[-13,1.4,0],"turn":70}
+{"id":"apeleftarms","use":"higharms","at":[-13,1.4,0],"turn":70}
+{"id":"aperight","use":"ape","at":[13,1.4,0],"turn":-70}
+{"id":"aperightarms","use":"lowarms","at":[13,1.4,0],"turn":-70}
+{"id":"apefront","use":"ape","at":[-14,1.4,12],"turn":115}
+{"id":"apefrontarms","use":"lowarms","at":[-14,1.4,12],"turn":115}
+{"id":"apedancer","use":"ape","at":[14,1.4,12],"turn":-35}
+{"id":"apedancerarms","use":"higharms","at":[14,1.4,12],"turn":-35}
+{"id":"babies","use":"ape","scale":0.55,"many":{"spots":[[-5,1.4,9],[6,1.4,6]]},"turn":20}
+{"id":"babyarms","use":"higharms","scale":0.55,"many":{"spots":[[-5,1.4,9],[6,1.4,6]]},"turn":20}
+{"id":"lookout","use":"ape","at":[-16,18.3,-13],"scale":0.75,"turn":45}
+{"id":"lookoutarms","use":"lowarms","at":[-16,18.3,-13],"scale":0.75,"turn":45}
+{"id":"sunrays","shape":"gumdrop","of":"gumdrop","color":"#ffc83d","glow":0.4,"size":[2,2.4,2],"many":{"spots":[[-13,29,-17],[-10,34,-17],[10,34,-17],[13,29,-17],[14,23,-17]]}}
+{"id":"icingleft","shape":"lathe","of":"icing","color":"#ff8a5c","profile":[[4.9,0],[5,1],[3.5,1.8],[0,2]],"at":[-16,16.8,-13]}
+{"id":"icingright","shape":"lathe","of":"icing","color":"#ff8a5c","profile":[[4.4,0],[4.5,1],[3,1.8],[0,2]],"at":[17,13,-12]}
+{"id":"ledgepearls","shape":"sugar pearl","of":"icing","color":"#ffd9a0","size":[1,1,1],"at":[0,1.3,0],"many":{"ring":52,"radius":25.2}}
+{"id":"pebbles","shape":"chocolate button","of":"chocolate","size":[2,0.9,2],"many":{"spots":[[-21,1.4,5],[-8,1.4,18],[3,1.4,20],[21,1.4,4],[9,1.4,19],[-20,1.4,-1]]}}
+{"id":"pool","shape":"cylinder","of":"candy glass","color":"#35b6d6","size":[11,0.6,7],"at":[1,1.3,14]}
+{"id":"poolrim","shape":"ring","of":"caramel","size":[12,1,8],"at":[1,1.2,14]}
+{"id":"grass","shape":"cone","of":"icing","color":"#a9b83c","size":[0.9,3.5,0.9],"many":{"spots":[[-22,1.4,8],[-21,1.4,9],[-22.5,1.4,6.5],[22,1.4,7],[21.3,1.4,8.3],[8,1.4,16],[-6,1.4,15]]}}
+{"id":"mug","shape":"lathe","of":"candy","color":"#e23b4e","profile":[[1.8,0],[2.1,3.5],[1.7,3.5],[1.6,3],[0,3]],"at":[7.5,1.4,20.5]}
+{"id":"mughandle","shape":"tube","of":"candy","color":"#e23b4e","thick":0.6,"path":[[9.3,4.3,20.5],[11,4,20.5],[10.8,2.5,20.5],[9.2,2.3,20.5]]}
+{"id":"cocoa","shape":"marshmallow","of":"marshmallow","size":[1.4,1.2,1.4],"at":[7.5,4.2,20.5]}
+{"id":"santahat","shape":"cone","of":"icing","color":"#e23b4e","size":[3.6,4.5,3.6],"at":[-16,26.2,-12.6]}
+{"id":"hatpom","shape":"marshmallow","of":"marshmallow","size":[1.5,1.5,1.5],"at":[-16,30.2,-12.6]}

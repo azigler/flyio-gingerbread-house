@@ -1,0 +1,49 @@
+Ho ho ho! Baba Yaga’s gingerbread hut is taking a great chicken-toed stride through the snow, and its peppermint chimney is puffing violet sugar smoke.
+---
+{"id":"hut","shape":"box","of":"gingerbread","at":[0,24,0],"size":[24,14,17],"pattern":"planks","round":1,"piped":true}
+{"id":"roof","shape":"wedge","of":"dark gingerbread","at":[0,37.4,0],"size":[30,12,21],"pattern":"shingles","turn":[0,0,-6],"piped":true}
+{"id":"left-leg","shape":"tube","of":"golden shortbread","path":[[-7,25,0],[-9,19,2],[-13,14,-1],[-12,8,3],[-13,2,7]],"thick":4}
+{"id":"right-leg","shape":"tube","of":"golden shortbread","path":[[7,25,-1],[10,20,-3],[14,16,-6],[10,10,-9],[12,2,-11]],"thick":4}
+{"id":"giant-feet","shape":"ball","of":"gingerbread","size":[6,4,6],"many":{"spots":[[-13,0,7],[12,0,-11]]}}
+{"id":"front-toes-left","shape":"tube","of":"shortbread","path":[[-13,1.7,8],[-14,1.4,12],[-19,1,15]],"thick":2.5,"end":1.3}
+{"id":"middle-toe-left","shape":"tube","of":"shortbread","path":[[-13,1.7,8],[-12,1.4,13],[-12,1,18]],"thick":2.6,"end":1.3}
+{"id":"inner-toe-left","shape":"tube","of":"shortbread","path":[[-13,1.7,8],[-10,1.4,12],[-6,1,14]],"thick":2.4,"end":1.2}
+{"id":"front-toe-right","shape":"tube","of":"shortbread","path":[[12,1.7,-10],[9,1.4,-6],[7,1,-4]],"thick":2.4,"end":1.2}
+{"id":"middle-toe-right","shape":"tube","of":"shortbread","path":[[12,1.7,-10],[13,1.4,-5],[14,1,-2]],"thick":2.6,"end":1.3}
+{"id":"outer-toe-right","shape":"tube","of":"shortbread","path":[[12,1.7,-10],[16,1.4,-7],[19,1,-6]],"thick":2.4,"end":1.2}
+{"id":"hind-spurs","shape":"tube","of":"shortbread","path":[[-13,1.8,6],[-13,1.2,3],[-15,0.8,1]],"thick":2.2,"end":1}
+{"id":"far-hind-spur","shape":"tube","of":"shortbread","path":[[12,1.8,-12],[12,1.2,-15],[10,0.8,-17]],"thick":2.2,"end":1}
+{"id":"chocolate-claws","shape":"ball","of":"dark chocolate","size":[1.8,1.3,2.7],"many":{"spots":[[-19.6,0.1,15.5],[-12,0.1,18.8],[-5.3,0.1,14.5],[6.4,0.1,-3.4],[14.3,0.1,-1.3],[19.6,0.1,-5.7],[-15.4,0.1,0.5],[9.6,0.1,-17.5]]}}
+{"id":"near-shin-scales","shape":"chocolate button","of":"candy","color":"#ce742e","size":[2.3,1.1,0.8],"many":{"along":[[-13,3,8.4],[-12.4,7,5.2],[-12.6,10,3.1],[-13,13,1.4]],"count":7}}
+{"id":"far-shin-scales","shape":"chocolate button","of":"candy","color":"#ce742e","size":[2.3,1.1,0.8],"many":{"along":[[12,3,-8.7],[10.3,9,-6.8],[12.7,14,-4.9],[13.5,16,-3.8]],"count":7}}
+{"id":"feathered-breeches","shape":"cutout","of":"gingerbread","outline":[[-4,4],[4,4],[3,0],[1.6,1],[0,-1.5],[-1.4,0.3],[-3,-0.7]],"thick":2.3,"at":[7,21,1.8],"many":{"mirror":"x"},"piped":true}
+{"id":"sill-beam","shape":"box","of":"dark gingerbread","at":[0,23.5,0],"size":[26,2.1,18],"pattern":"planks","piped":true}
+{"id":"door","shape":"door","of":"dark gingerbread","at":[1,25,8.4],"size":[6,10,1.2],"pattern":"planks","piped":true}
+{"id":"doorframe","shape":"arch","of":"icing","color":"#276b60","at":[1,24.8,9],"size":[7.2,11,1],"thick":0.7}
+{"id":"knob","shape":"sugar pearl","of":"gold leaf","at":[3,29,9.6],"size":[0.8,0.8,0.8]}
+{"id":"perch-step","shape":"box","of":"wafer","at":[1,24.4,9.7],"size":[8,0.8,3.3],"pattern":"waffle","piped":true}
+{"id":"amber-windows","shape":"window","of":"candy glass","color":"#ffb444","glow":0.8,"at":[7.9,29,8.35],"size":[4.6,5.4,1.1],"many":{"mirror":"x"}}
+{"id":"window-brows","shape":"tube","of":"icing","color":"#276b60","at":[7.9,33.8,9],"path":[[-2.6,0,0],[0,1,0],[2.6,0,0]],"thick":0.7,"many":{"mirror":"x"}}
+{"id":"window-boxes","shape":"box","of":"gingerbread","at":[7.9,28.5,9],"size":[5.1,0.9,1.8],"piped":true,"many":{"mirror":"x"}}
+{"id":"gable-lace","shape":"tube","of":"icing","path":[[-14,39.1,10.8],[-10,41.3,10.8],[-5,44.6,10.8],[0.6,49.1,10.8],[5,44.8,10.8],[10,40.7,10.8],[14.7,37.8,10.8]],"thick":0.7}
+{"id":"eave-drops","shape":"gumdrop","of":"gumdrop","color":"#702867","size":[1,1.3,1],"many":{"along":[[-13.1,38.4,10.5],[14,35.8,10.5]],"count":14}}
+{"id":"attic-eye","shape":"window","of":"candy glass","color":"#ffc564","glow":0.7,"at":[0.7,40.6,10.45],"size":[3.8,3.9,0.8]}
+{"id":"attic-eye-liner","shape":"ring","of":"icing","color":"#276b60","at":[0.7,40.7,10.9],"size":[4.4,0.65,4.4],"turn":[90,0,0]}
+{"id":"chimney","shape":"box","of":"dark gingerbread","at":[6.4,41.1,-3.6],"size":[4.6,9,4.6],"turn":[0,0,-10],"pattern":"bricks","piped":true}
+{"id":"peppermint-chimney-cap","shape":"peppermint","of":"candy","color":"#702867","at":[7.15,49.5,-3.6],"size":[5.6,1.6,5.6]}
+{"id":"violet-smoke","shape":"tube","of":"icing","color":"#8751a4","path":[[7.3,50.7,-3.6],[8.7,52.6,-3.7],[11.3,53.7,-4],[12.2,52.8,-4.3],[11.2,52,-4.6]],"thick":1.2,"end":0.2}
+{"id":"licorice-ladder-left","shape":"tube","of":"licorice","path":[[-1.8,0.2,18],[-1.8,8,15.6],[-1.8,16,13.4],[-1.8,25,10.7]],"thick":0.65}
+{"id":"licorice-ladder-right","shape":"tube","of":"licorice","path":[[3.8,0.2,18],[3.8,8,15.6],[3.8,16,13.4],[3.8,25,10.7]],"thick":0.65}
+{"id":"wafer-rungs","shape":"box","of":"wafer","size":[6.1,0.65,0.85],"many":{"along":[[1,2,17.5],[1,23.7,11.1]],"count":10}}
+{"id":"green-spruce","shape":"pine tree","of":"icing","color":"#276b60","size":[4.4,8,4.4],"many":{"spots":[[-20,0,-9],[20,0,5],[-16,0,-17]]}}
+{"id":"snow-puffs","shape":"dome","of":"marshmallow","size":[2.7,1.1,2.2],"many":{"spots":[[-20,0,-5],[-18,0,7],[18,0,8],[22,0,-3],[2,0,-20],[8,0,20]]}}
+{"id":"mortar","shape":"lathe","of":"dark gingerbread","at":[7.3,0,17],"profile":[[2.5,0],[3.1,0.5],[3.7,2.5],[3.8,3.8],[4,4.2],[3.3,4.4],[3.1,3.6],[2,1.7],[0,1.7]],"piped":true}
+{"id":"baba-yaga","shape":"ginger person","of":"gingerbread","at":[7.3,1.5,17.4],"size":[4.3,6,1.25],"piped":true}
+{"id":"plum-headscarf","shape":"cutout","of":"icing","color":"#702867","at":[7.3,6.3,18.05],"outline":[[-1.6,-0.4],[-1.4,1],[0,1.55],[1.45,1],[1.55,-0.3],[0.9,0.4],[-0.65,0.5],[-1.2,-0.6]],"thick":0.55,"smooth":true}
+{"id":"witch-nose","shape":"gumdrop","of":"gumdrop","color":"#ce742e","at":[7.3,5.5,18.15],"size":[0.8,0.85,0.95]}
+{"id":"mortar-pestle","shape":"tube","of":"dark gingerbread","path":[[9.2,2.9,17.4],[10.1,5,17.4],[11.2,7.1,17.4]],"thick":1.2,"end":0.8}
+{"id":"levitating-lollipop-leash","shape":"tube","of":"icing","color":"#702867","path":[[5.6,5.2,18],[3.5,4.4,16],[1,3.3,14],[-4,3.1,11],[-8,4.1,7],[-12.5,4.3,7.7]],"thick":0.34}
+{"id":"hut-walking-license","shape":"cutout","of":"wafer","at":[-12.5,2.4,8],"outline":[[-1.4,0],[1.4,0],[1.4,1.9],[-1.4,1.9]],"thick":0.5,"piped":true}
+{"id":"license-pawprint","shape":"tube","of":"icing","color":"#702867","path":[[-12.5,2.8,8.27],[-12.5,3.4,8.27],[-13.3,3.8,8.27],[-12.5,3.4,8.27],[-12.5,4,8.27],[-12.5,3.4,8.27],[-11.7,3.8,8.27]],"thick":0.19}
+{"id":"runaway-huts-emergency-treat","shape":"lollipop","of":"candy","color":"#ffb444","at":[4.8,5.1,18],"size":[1.9,3.1,0.8],"turn":[0,0,30]}
+{"id":"chicken-hut-laid-a-peppermint-egg-in-the-snow","shape":"ball","of":"candy","color":"#d64d79","at":[-4.6,0,20],"size":[4.5,5.8,4.3],"turn":[0,0,-19],"piped":true}

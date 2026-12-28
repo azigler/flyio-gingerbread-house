@@ -1,0 +1,55 @@
+Ho ho ho, bienvenue, my friend! I baked the grand lady of Paris in crisp waffle lattice and caramel, and one very determined little local is already on his way up!
+---
+{"id":"leg front right","shape":"tube","of":"gingerbread","pattern":"waffle","path":[[13,0.5,13],[9.8,5,9.8],[7.3,10.6,7.3]],"thick":4.4}
+{"id":"leg front left","shape":"tube","of":"gingerbread","pattern":"waffle","path":[[-13,0.5,13],[-9.8,5,9.8],[-7.3,10.6,7.3]],"thick":4.4}
+{"id":"leg back right","shape":"tube","of":"gingerbread","pattern":"waffle","path":[[13,0.5,-13],[9.8,5,-9.8],[7.3,10.6,-7.3]],"thick":4.4}
+{"id":"leg back left","shape":"tube","of":"gingerbread","pattern":"waffle","path":[[-13,0.5,-13],[-9.8,5,-9.8],[-7.3,10.6,-7.3]],"thick":4.4}
+{"id":"spire one","shape":"tube","of":"gingerbread","path":[[6.6,11.5,6.6],[3.9,19,3.9],[2.6,26,2.6],[1.7,34,1.7],[0.8,46,0.8],[-0.8,46,-0.8],[-1.7,34,-1.7],[-2.6,26,-2.6],[-3.9,19,-3.9],[-6.6,11.5,-6.6]],"thick":1.6}
+{"id":"spire two","shape":"tube","of":"gingerbread","path":[[-6.6,11.5,6.6],[-3.9,19,3.9],[-2.6,26,2.6],[-1.7,34,1.7],[-0.8,46,0.8],[0.8,46,-0.8],[1.7,34,-1.7],[2.6,26,-2.6],[3.9,19,-3.9],[6.6,11.5,-6.6]],"thick":1.6}
+{"id":"first floor","shape":"box","of":"dark gingerbread","at":[0,10,0],"size":[20.5,1.8,20.5],"piped":true}
+{"id":"middle leg 1","shape":"tube","of":"gingerbread","pattern":"waffle","path":[[6.7,11.3,6.7],[5.3,14.8,5.3],[3.9,19.4,3.9]],"thick":2.9}
+{"id":"middle leg 2","shape":"tube","of":"gingerbread","pattern":"waffle","path":[[-6.7,11.3,6.7],[-5.3,14.8,5.3],[-3.9,19.4,3.9]],"thick":2.9}
+{"id":"middle leg 3","shape":"tube","of":"gingerbread","pattern":"waffle","path":[[6.7,11.3,-6.7],[5.3,14.8,-5.3],[3.9,19.4,-3.9]],"thick":2.9}
+{"id":"middle leg 4","shape":"tube","of":"gingerbread","pattern":"waffle","path":[[-6.7,11.3,-6.7],[-5.3,14.8,-5.3],[-3.9,19.4,-3.9]],"thick":2.9}
+{"id":"second floor","shape":"box","of":"dark gingerbread","at":[0,18.8,0],"size":[12.4,1.5,12.4],"piped":true}
+{"id":"top floor","shape":"box","of":"dark gingerbread","at":[0,45.3,0],"size":[4.6,1.2,4.6],"piped":true}
+{"id":"stone feet","shape":"box","of":"shortbread","pattern":"stones","at":[13,0,13],"size":[6.4,2.2,6.4],"round":1,"piped":true,"many":{"mirror":"xz"}}
+{"make":"arches","shape":"tube","of":"caramel","path":[[-9.4,2.5,12.6],[-7.2,6,10.8],[-4,8.5,9.7],[0,9.5,9.3],[4,8.5,9.7],[7.2,6,10.8],[9.4,2.5,12.6]],"thick":1.2}
+{"make":"arches","shape":"tube","of":"caramel","path":[[-9.4,2.5,-12.6],[-7.2,6,-10.8],[-4,8.5,-9.7],[0,9.5,-9.3],[4,8.5,-9.7],[7.2,6,-10.8],[9.4,2.5,-12.6]],"thick":1.2}
+{"id":"great arches front and back","use":"arches","at":[0,0,0]}
+{"id":"great arches at the sides","use":"arches","at":[0,0,0],"turn":90}
+{"make":"lattice","shape":"tube","of":"caramel","path":[[-3.7,20,4.1],[2.95,24,3.4],[-2.35,28,2.8],[1.9,32,2.3],[-1.55,36,1.95],[1.2,40,1.6],[-0.85,45,1.2]],"thick":0.55}
+{"make":"lattice","shape":"tube","of":"caramel","path":[[3.7,20,4.1],[-2.95,24,3.4],[2.35,28,2.8],[-1.9,32,2.3],[1.55,36,1.95],[-1.2,40,1.6],[0.85,45,1.2]],"thick":0.55}
+{"make":"lattice","shape":"tube","of":"caramel","path":[[-3.7,20,-4.1],[2.95,24,-3.4],[-2.35,28,-2.8],[1.9,32,-2.3],[-1.55,36,-1.95],[1.2,40,-1.6],[-0.85,45,-1.2]],"thick":0.55}
+{"make":"lattice","shape":"tube","of":"caramel","path":[[3.7,20,-4.1],[-2.95,24,-3.4],[2.35,28,-2.8],[-1.9,32,-2.3],[1.55,36,-1.95],[-1.2,40,-1.6],[0.85,45,-1.2]],"thick":0.55}
+{"id":"lattice front and back","use":"lattice","at":[0,0,0]}
+{"id":"lattice at the sides","use":"lattice","at":[0,0,0],"turn":90}
+{"id":"icing zigzag right","shape":"tube","of":"white icing","path":[[12.7,2.5,13.3],[9.9,4,12.4],[10.9,5.5,11.5],[7.4,7,10.8],[9.5,8.5,10.1],[6.1,9.8,9.5]],"thick":0.5}
+{"id":"icing zigzag left","shape":"tube","of":"white icing","path":[[-12.7,2.5,13.3],[-9.9,4,12.4],[-10.9,5.5,11.5],[-7.4,7,10.8],[-9.5,8.5,10.1],[-6.1,9.8,9.5]],"thick":0.5}
+{"id":"restaurant","shape":"box","of":"shortbread","at":[0,11.6,0],"size":[9,2.6,9],"piped":true}
+{"id":"restaurant windows","shape":"window","at":[0,12,4.5],"size":[1.4,1.7,0.5],"many":{"grid":[4,1,1],"step":[2.1,0,0]}}
+{"id":"middle belt","shape":"box","of":"gingerbread","at":[0,31.5,0],"size":[5,0.8,5],"piped":true}
+{"id":"top cabin","shape":"box","of":"gingerbread","at":[0,46.3,0],"size":[2.9,2.4,2.9],"piped":true}
+{"id":"cabin window","shape":"window","at":[0,46.8,1.45],"size":[1.3,1.4,0.4]}
+{"id":"cabin dome","shape":"dome","of":"icing","color":"#d92b3a","at":[0,48.5,0],"size":[2.9,1.7,2.9]}
+{"id":"antenna","shape":"cylinder","of":"candy","color":"#ffffff","at":[0,49.8,0],"size":[0.6,3.8,0.6],"top":0.6}
+{"id":"golden star","shape":"star","of":"gold leaf","glow":0.8,"at":[0,53.2,0],"size":[2.8,2.8,0.8]}
+{"id":"blue pearls first floor","shape":"sugar pearl","of":"candy","color":"#2456c4","at":[0,10.4,10.3],"size":[0.9,0.9,0.9],"many":{"grid":[15,1,1],"step":[1.35,0,0]}}
+{"id":"railing first floor","shape":"sugar pearl","of":"candy","color":"#d92b3a","size":[0.8,0.8,0.8],"many":{"along":[[-9.7,11.6,9.7],[-9.7,11.6,-9.7],[9.7,11.6,-9.7],[9.7,11.6,9.7]],"count":40}}
+{"id":"railing second floor","shape":"sugar pearl","of":"candy","color":"#d92b3a","size":[0.7,0.7,0.7],"many":{"along":[[-5.8,20.1,5.8],[-5.8,20.1,-5.8],[5.8,20.1,-5.8],[5.8,20.1,5.8],[-5.8,20.1,5.8]],"count":37}}
+{"id":"blue buttons second floor","shape":"sugar pearl","of":"candy","color":"#2456c4","at":[0,19.15,6.25],"size":[0.8,0.8,0.8],"many":{"grid":[9,1,1],"step":[1.35,0,0]}}
+{"id":"corner gumdrops low","shape":"gumdrop","color":"#2456c4","at":[9.4,11.6,9.4],"size":[1.6,1.9,1.6],"many":{"mirror":"xz"}}
+{"id":"corner gumdrops high","shape":"gumdrop","color":"#2456c4","at":[5.5,20.1,5.5],"size":[1.1,1.4,1.1],"many":{"mirror":"xz"}}
+{"id":"peppermints on the feet","shape":"peppermint","at":[13,0.2,16.2],"size":[1.8,1.8,0.6],"many":{"mirror":"x"}}
+{"id":"promenade","shape":"box","of":"shortbread","pattern":"waffle","at":[0,0,7],"size":[8,0.5,38],"piped":true}
+{"id":"lawns","shape":"box","of":"icing","color":"#79b851","at":[7.2,0,20.5],"size":[5.4,0.5,7.5],"round":1,"many":{"mirror":"x"}}
+{"id":"garden trees","shape":"pine tree","size":[3.4,5.4,3.4],"many":{"spots":[[7.5,0.3,22],[-7.5,0.3,22],[21,0,4],[-21,0,4],[22,0,-3],[-22,0,-3],[5,0,-22],[-5,0,-22]]}}
+{"id":"street lamps","shape":"lollipop","of":"candy","color":"#ffd45c","glow":0.6,"size":[1.5,4.2,0.7],"many":{"spots":[[4.7,0,17],[-4.7,0,17],[4.7,0,24],[-4.7,0,24]]}}
+{"id":"sweethearts","shape":"ginger person","size":[2.6,3.8,0.8],"many":{"spots":[[-1.4,0.4,20],[1.4,0.4,20]]}}
+{"id":"their heart","shape":"cutout","of":"candy","color":"#e5263c","at":[0,4.5,20],"outline":[[0,0],[1.2,1.2],[1.1,2],[0.5,2.2],[0,1.7],[-0.5,2.2],[-1.1,2],[-1.2,1.2]],"thick":0.5,"smooth":true}
+{"id":"snail body","shape":"tube","of":"icing","color":"#a9cf5a","path":[[-3,12.1,8.4],[-1,12.2,8.4],[1.2,12.2,8.4],[2.4,12.9,8.4],[2.7,14.3,8.4]],"thick":1.2}
+{"id":"snail shell","shape":"ball","of":"chocolate","at":[-0.6,12.3,8.4],"size":[3.5,3.5,1.9]}
+{"id":"snail swirl","shape":"tube","of":"white icing","path":[[0.7,13.6,9.2],[0.1,15.1,9.3],[-1.3,15,9.3],[-1.7,13.7,9.3],[-0.7,13,9.4],[0,13.8,9.45],[-0.6,14.4,9.45]],"thick":0.35}
+{"id":"snail eyes","shape":"sugar pearl","of":"candy","color":"#1c1420","size":[0.45,0.45,0.45],"many":{"spots":[[2.45,14.3,8.95],[3.05,14.3,8.95]]}}
+{"id":"snail baguette","shape":"tube","of":"shortbread","path":[[0.7,12.7,9.7],[2.2,13.2,9.8],[3.9,13.8,9.7]],"thick":0.8}
+{"id":"the snail's red beret","shape":"dome","of":"icing","color":"#d92b3a","at":[2.7,14.7,8.4],"size":[2.3,1,2.1],"turn":[0,0,-12]}

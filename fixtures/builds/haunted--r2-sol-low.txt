@@ -1,0 +1,37 @@
+Ho ho ho! I’ve baked you a crooked old haunt with glowing eyes for windows and a moon big enough to make the whole hill shiver.
+---
+{"id":"crooked-hill","shape":"cutout","of":"dark gingerbread","at":[0,0,2],"outline":[[-24,0],[-22,2],[-16,4],[-11,8],[-5,9],[2,8],[8,6],[13,3],[20,2],[24,0]],"thick":23}
+{"id":"leaning-manor","shape":"cutout","of":"gingerbread","at":[-3,7,2],"outline":[[-12,-2],[11,-2],[9,17],[5,27],[-1,21],[-14,19]],"thick":12,"piped":true}
+{"id":"hooked-mansard","shape":"cutout","of":"dark gingerbread","at":[-3,24,2],"outline":[[-15,-2],[-12,4],[-8,5],[-4,11],[-5,16],[0,13],[5,8],[11,4],[12,-3],[4,-1],[-6,-1]],"thick":14,"pattern":"shingles","piped":true}
+{"id":"crooked-turret","shape":"cutout","of":"gingerbread","at":[-14,7,3],"outline":[[-3,-1],[4,-1],[3,20],[-4,20],[-6,11]],"thick":7,"piped":true}
+{"id":"giant-moon","shape":"cylinder","of":"candy glass","color":"#ffce66","at":[13,30,-10],"size":[19,1.8,19],"turn":[90,0,0],"glow":0.85}
+{"id":"turret-witch-hat","shape":"cutout","of":"dark gingerbread","at":[-15,25,3],"outline":[[-5,0],[5,-1],[3,4],[-2,11],[-6,13],[-4,8]],"thick":8,"piped":true}
+{"id":"listing-chimney","shape":"box","of":"dark gingerbread","at":[3,31,0],"size":[3,8,3],"turn":[0,0,-16],"pattern":"bricks"}
+{"id":"chimney-lip","shape":"box","of":"chocolate","at":[4,38,0],"size":[4,1.2,4],"turn":[0,0,-16]}
+{"id":"moon-craters","shape":"ball","of":"candy","color":"#e9a346","size":[2.1,1.3,0.6],"many":{"spots":[[16,33,-9],[11,35,-9],[15,29,-9],[19,31,-9]]}}
+{"id":"mouth-door","shape":"cutout","of":"licorice","at":[-4,8,8],"outline":[[-3,0],[3,0],[2.6,5],[0,7],[-2.5,5]],"thick":1.1}
+{"id":"door-fangs","shape":"cutout","of":"white chocolate","outline":[[-0.5,0],[0, -1.9],[0.5,0]],"thick":0.6,"many":{"spots":[[-5.6,13.4,8.55],[-2.6,13.4,8.55]]}}
+{"id":"knocker","shape":"sugar pearl","of":"candy","color":"#f4aa36","at":[-2.3,10.5,8.6],"size":[0.8,0.8,0.8]}
+{"id":"left-evil-eye","shape":"cutout","of":"candy glass","color":"#ff781f","at":[-9,17,8],"outline":[[-3,3],[3,0],[2,-1],[-2,-0.8]],"thick":1,"glow":0.9}
+{"id":"right-evil-eye","shape":"cutout","of":"candy glass","color":"#ff781f","at":[-0.5,17,8],"outline":[[-3,0],[2.5,2.5],[2,-0.8],[-2,-1]],"thick":1,"glow":0.9}
+{"id":"slit-pupils","shape":"box","of":"licorice","size":[0.45,1.25,0.55],"many":{"spots":[[-8.6,17,8.55],[-0.9,17,8.55]]}}
+{"id":"attic-eye","shape":"window","of":"candy glass","color":"#a851c4","at":[-5,25,9],"size":[2.7,3.8,1],"glow":0.65}
+{"id":"turret-windows","shape":"window","of":"candy glass","color":"#a851c4","size":[1.8,3.2,1],"glow":0.7,"many":{"spots":[[-14,12,6.4],[-15,17,6.4],[-15.4,22,6.4]]}}
+{"id":"purple-eave-drips","shape":"tube","of":"icing","color":"#61317e","at":[-3,24,9],"path":[[-14,-1,0],[-10,-1,0],[-9,-2.8,0],[-8,-1,0],[-4,-0.5,0],[1,-0.7,0],[2,-2.4,0],[3,-0.7,0],[8,-1.7,0],[11,-2,0]],"thick":0.65}
+{"id":"roof-sugar-nails","shape":"sugar pearl","of":"candy","color":"#f4aa36","size":[0.55,0.55,0.55],"many":{"along":[[-15,26,9],[-10,29,9],[-7,33,9]],"count":9}}
+{"id":"front-stoop","shape":"box","of":"wafer","at":[-4,7,10],"size":[6.6,1.4,4.2],"piped":true}
+{"id":"hill-stairs","shape":"box","of":"gingerbread","size":[4.4,2.15,3.1],"piped":true,"many":{"spots":[[-4,5.4,12.8],[-3,3.6,14.9],[-1.6,1.8,17],[0,0,19.1]]}}
+{"id":"fence-posts","shape":"cutout","of":"dark gingerbread","outline":[[-0.35,0],[0.35,0],[0.35,2.8],[0,3.5],[-0.35,2.8]],"thick":0.7,"many":{"spots":[[-17,0,15],[-14,0,15],[-11,0,15],[-8,0,15],[7,0,16],[10,0,16],[13,0,16],[16,0,16]]}}
+{"id":"left-fence-rail","shape":"tube","of":"licorice","path":[[-17,1.4,15],[-13,1.7,15],[-10,1.2,15],[-8,1.6,15]],"thick":0.45}
+{"id":"right-fence-rail","shape":"tube","of":"licorice","path":[[7,1.5,16],[10,1.1,16],[13,1.7,16],[16,1.5,16]],"thick":0.45}
+{"id":"gnarled-tree","shape":"tube","of":"dark gingerbread","path":[[18,0,7],[17,4,7],[19,8,7],[18,12,7],[21,16,7]],"thick":2.4,"end":0.25}
+{"id":"claw-branch","shape":"tube","of":"dark gingerbread","path":[[18.5,8,7],[15,10,7],[13.5,14,7],[11,15,7]],"thick":1.4,"end":0.2}
+{"id":"high-claw","shape":"tube","of":"dark gingerbread","path":[[18.4,11,7],[21.5,12,7],[23,15,7]],"thick":1.2,"end":0.2}
+{"id":"tree-snow","shape":"tube","of":"icing","path":[[12,15,7],[14,14.5,7],[15,11,7],[17,10,7]],"thick":0.42}
+{"id":"grave-cookies","shape":"cutout","of":"shortbread","outline":[[-1.2,0],[1.2,0],[1.2,2.5],[0.7,3.3],[-0.7,3.3],[-1.2,2.5]],"thick":0.8,"piped":true,"many":{"spots":[[-17,0,19],[-13,0,21],[11,0,20]],"rock":12}}
+{"id":"pumpkin-gumdrops","shape":"gumdrop","of":"gumdrop","color":"#f47b21","size":[2,1.7,2],"many":{"spots":[[-5,0,20],[3,0,21],[8,0,13]]}}
+{"id":"pumpkin-stems","shape":"tube","of":"icing","color":"#61317e","path":[[0,0,0],[0.25,0.5,0],[0.55,0.6,0]],"thick":0.34,"many":{"spots":[[-5,1.45,20],[3,1.45,21],[8,1.45,13]]}}
+{"id":"moon-bats","shape":"cutout","of":"chocolate","outline":[[-2.6,1],[-1.3,0.7],[-0.5,0.1],[-0.4,0.8],[0,0.45],[0.4,0.8],[0.5,0.1],[1.3,0.7],[2.6,1],[1.7,-0.5],[0.8,-0.2],[0,-1],[-0.8,-0.2],[-1.7,-0.5]],"thick":0.55,"many":{"spots":[[9,34,-8],[17,30,-8],[19,38,-8]],"rock":18}}
+{"id":"tiny-ghost-landlord","shape":"cutout","of":"white chocolate","at":[5,0,23],"outline":[[-1.6,0],[-1.4,2.8],[-0.8,4],[0.2,4.3],[1.2,3.5],[1.5,1.7],[2,0],[0.9,0.35],[0.1,0],[-0.7,0.35]],"thick":1.2,"smooth":true}
+{"id":"landlord-eyes","shape":"chocolate button","of":"chocolate","size":[0.35,0.55,0.35],"many":{"spots":[[4.6,2.8,23.62],[5.35,2.8,23.62]]}}
+{"id":"ghosts-enormous-candy-cane-rolling-pin","shape":"candy cane","of":"candy","color":"#a33378","at":[5,0.1,23.8],"size":[2.4,7,1.05],"turn":[0,0,73]}

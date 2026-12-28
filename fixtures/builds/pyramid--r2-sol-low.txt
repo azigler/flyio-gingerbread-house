@@ -1,0 +1,32 @@
+Ho ho ho! Three gingerbread pyramids rise from a snowy Giza plateau, with the Great Sphinx out front in a blue-and-gold icing headdress.
+---
+{"id":"khufu","shape":"pyramid","of":"gingerbread","at":[-11,0,0],"size":[24,16,23],"pattern":"bricks","piped":true}
+{"id":"khafre","shape":"pyramid","of":"dark gingerbread","at":[8,0,-8],"size":[21,15,20],"pattern":"bricks","piped":true}
+{"id":"menkaure","shape":"pyramid","of":"gingerbread","at":[19,0,5],"size":[10,7,10],"pattern":"bricks","piped":true}
+{"id":"sphinx-body","shape":"cutout","of":"gingerbread","at":[3,0,13],"outline":[[-4,0],[-4.6,1.3],[-4.1,3.2],[-2.8,4.4],[1.7,4.5],[3.4,5.5],[4.6,5],[5,3.4],[4.8,0]],"thick":5,"smooth":true}
+{"id":"sphinx-head-and-headdress","shape":"cutout","of":"shortbread","at":[6,4.3,14.9],"outline":[[-2.8,0],[-2.3,2.2],[-1.8,4],[-1,4.7],[1,4.7],[1.8,4],[2.3,2.2],[2.8,0],[1.2,0.4],[0,0.1],[-1.2,0.4]],"thick":2.6}
+{"id":"khafre-limestone-cap","shape":"pyramid","of":"icing","color":"#f6dda6","at":[8,11.7,-8],"size":[5.5,3.6,5.3]}
+{"id":"khufu-entry","shape":"arch","of":"dark gingerbread","at":[-11,0,11.4],"size":[2.8,1.75,1.4],"thick":0.38}
+{"id":"khufu-entry-shadow","shape":"box","of":"chocolate","at":[-11,0,10.9],"size":[1.8,1.3,0.6],"round":0.25}
+{"id":"khufu-gold-edge-left","shape":"tube","of":"icing","color":"#e9b55f","path":[[-22.8,0.4,11.3],[-17,8,5.75],[-11,16,0]],"thick":0.24}
+{"id":"khufu-gold-edge-right","shape":"tube","of":"icing","color":"#e9b55f","path":[[0.8,0.4,11.3],[-5,8,5.75],[-11,16,0]],"thick":0.24}
+{"id":"khufu-course-pearls","shape":"sugar pearl","of":"candy","color":"#f8dfaa","size":[0.42,0.42,0.42],"many":{"along":[[-21.5,1.5,10.45],[-0.5,1.5,10.45]],"count":16}}
+{"id":"menkaure-lower-course","shape":"tube","of":"icing","color":"#b96445","path":[[14.45,0.65,9.55],[23.55,0.65,9.55],[23.55,0.65,0.45],[14.45,0.65,0.45]],"closed":true,"thick":0.45}
+{"id":"sphinx-forepaws","shape":"box","of":"gingerbread","size":[1.9,1.2,6.4],"round":0.55,"many":{"spots":[[4.65,0,17.9],[7.35,0,17.9]]}}
+{"id":"sphinx-chest","shape":"ball","of":"gingerbread","at":[6,0.4,14.7],"size":[4.7,4.7,4]}
+{"id":"sphinx-tail","shape":"tube","of":"dark gingerbread","path":[[-0.5,1.7,12],[-1.5,1.05,12.8],[-1.1,0.83,14.55],[0.8,0.8,15.5],[2.1,0.8,15.35]],"thick":0.65,"end":0.32}
+{"id":"sphinx-face","shape":"cutout","of":"shortbread","at":[6,5.55,16.25],"outline":[[-1.1,0.85],[-0.93,2],[-0.6,2.4],[0.6,2.4],[0.93,2],[1.1,0.85],[0.68,0.25],[0,0],[-0.68,0.25]],"thick":0.75,"smooth":true}
+{"id":"blue-headdress-lappets","shape":"tube","of":"icing","color":"#285f91","thick":0.38,"path":[[4.75,8.55,16.19],[4.48,7.6,16.21],[4.32,6.45,16.23],[3.9,4.78,16.18]]}
+{"id":"blue-headdress-lappet-right","shape":"tube","of":"icing","color":"#285f91","thick":0.38,"path":[[7.25,8.55,16.19],[7.52,7.6,16.21],[7.68,6.45,16.23],[8.1,4.78,16.18]]}
+{"id":"gold-brow-band","shape":"tube","of":"icing","color":"#e9b55f","path":[[4.55,8.04,16.2],[6,8.2,16.27],[7.45,8.04,16.2]],"thick":0.33}
+{"id":"sphinx-eyes","shape":"chocolate button","of":"chocolate","size":[0.37,0.17,0.28],"many":{"spots":[[5.51,7.08,16.62],[6.49,7.08,16.62]]}}
+{"id":"sphinx-mouth","shape":"tube","of":"icing","color":"#b96445","path":[[5.52,6.23,16.57],[6,6.18,16.64],[6.48,6.23,16.57]],"thick":0.12}
+{"id":"toe-lines","shape":"tube","of":"icing","color":"#e9b55f","path":[[0,0.68,0.23],[0,1.04,0],[0,1.18,-0.35]],"thick":0.12,"many":{"spots":[[4.32,0,20.87],[4.97,0,20.87],[7.02,0,20.87],[7.67,0,20.87]]}}
+{"id":"shortbread-causeway","shape":"box","of":"shortbread","at":[-4.6,0,15.4],"size":[2.3,0.32,9.5],"turn":-23,"pattern":"planks"}
+{"id":"causeway-lanterns","shape":"gumdrop","of":"gumdrop","color":"#e9b55f","size":[0.8,0.85,0.8],"many":{"spots":[[-6.8,0,12.4],[-6.1,0,14.3],[-5.25,0,16.25],[-4.4,0,18.2],[-3.6,0,20.1]]}}
+{"id":"wafer-courtyard","shape":"box","of":"wafer","at":[12.3,0,18.5],"size":[3.5,0.45,5.4],"pattern":"waffle","round":0.35}
+{"id":"courtyard-sugar-border","shape":"sugar pearl","of":"candy","color":"#285f91","size":[0.45,0.45,0.45],"many":{"along":[[10.65,0.3,16],[10.65,0.3,21],[14,0.3,21],[14,0.3,16]],"count":15}}
+{"id":"tiny-tour-guide","shape":"ginger person","of":"gingerbread","at":[12.2,0.35,19.35],"size":[2.2,3.3,1],"piped":true}
+{"id":"guide-fez","shape":"cylinder","of":"icing","color":"#b96445","at":[12.2,3.4,19.35],"size":[1.16,0.62,1.07],"top":0.8}
+{"id":"guide-megaphone","shape":"lathe","of":"candy","color":"#285f91","at":[13.03,2.28,19.91],"profile":[[0.16,0],[0.19,0.15],[0.48,0.72],[0.37,0.72],[0.14,0.22]],"turn":[90,0,0]}
+{"id":"sphinx-oversized-tourist-sunglasses","shape":"cutout","of":"chocolate","color":"#285f91","at":[6,6.78,16.83],"outline":[[-1.35,0.65],[-0.17,0.65],[0,0.47],[0.17,0.65],[1.35,0.65],[1.16,0.07],[0.38,0],[0.14,0.34],[-0.14,0.34],[-0.38,0],[-1.16,0.07]],"thick":0.42,"piped":true}
