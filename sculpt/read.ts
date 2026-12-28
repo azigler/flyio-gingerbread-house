@@ -1,3 +1,4 @@
+import { color } from './colors.ts'
 import { LIMITS, PATTERNS, SHAPES, STUFFS } from './types.ts'
 import type { Board, Body, Look, Many, Op, Shape, Stuff, Vec2, Vec3, Why } from './types.ts'
 
@@ -14,10 +15,6 @@ const sweets: Partial<Record<Shape, [Stuff, Vec3]>> = {
   'pine tree': ['icing', [5, 9, 5]], window: ['candy glass', [3, 4, .6]], door: ['chocolate', [4, 7, .8]],
 }
 const materials = [...STUFFS].sort((a, b) => b.length - a.length)
-const colors: Record<string, string> = {
-  red: 'ff0000', green: '008000', blue: '0000ff', white: 'ffffff', black: '000000',
-  gold: 'ffd700', yellow: 'ffff00', orange: 'ffa500', pink: 'ffc0cb', purple: '800080',
-}
 
 function word(x: unknown) {
   return typeof x === 'string' && !/[<>@]|:\/\/|www\./i.test(x) ? x.trim().toLowerCase() : ''
@@ -25,13 +22,6 @@ function word(x: unknown) {
 
 function name(x: unknown) {
   return word(x).slice(0, 40).replace(/[^a-z0-9.-]/g, '-')
-}
-
-function color(x: unknown) {
-  const s = word(x)
-  if (Object.hasOwn(colors, s)) return '#' + colors[s]
-  if (/^#[\da-f]{6}$/.test(s)) return s
-  if (/^#[\da-f]{3}$/.test(s)) return s.replace(/[\da-f]/g, '$&$&')
 }
 
 function record(x: unknown): x is Fields {
@@ -43,7 +33,7 @@ function finite(x: unknown): x is number {
 }
 
 function clamp(x: number, min: number, max: number) {
-  return Math.min(max, Math.max(min, x))
+  return Math.min(max, Math.max(min, x)) || 0
 }
 
 function vec(x: unknown): Vec3 | undefined {
@@ -124,13 +114,14 @@ function repeats(at: Vec3, path: Vec3[]) {
 }
 
 function look(f: Fields): Look | undefined {
-  const shape = SHAPES.find(s => s === word(f.shape))
+  const kind = word(f.shape)
+  const shape = SHAPES.find(s => s === kind)
   if (!shape) return
   const sweet = sweets[shape]
   const stuff = word(f.of)
   const of = (stuff ? materials.find(s => stuff.includes(s)) : sweet?.[0]) ?? 'gingerbread'
   const out: Look = { shape, of }
-  const hue = color(f.color) ?? color(stuff.replace(of, ''))
+  const hue = color(word(f.color)) ?? color(stuff.replace(of, '').trim())
   if (hue) out.color = hue
   if (finite(f.glow)) out.glow = clamp(f.glow, 0, 1)
   else if (shape === 'window') out.glow = .6
@@ -169,6 +160,13 @@ function look(f: Fields): Look | undefined {
 function bodyOf(raw: Fields, old?: Body): Body | undefined {
   const f: Fields = { ...old, ...raw }
   const use = name(raw.shape === undefined ? f.use : raw.use)
+  if (raw.use !== undefined && !use) return
+  const prior = old?.many, change = raw.many
+  if (prior && record(change)) {
+    const { mirror, grow, rock } = prior
+    const replaces = ['ring', 'grid', 'along', 'spots', 'spiral'].some(k => k in change && !(k in prior))
+    f.many = { ...(replaces ? { mirror, grow, rock } : prior), ...change }
+  }
   const body = use ? { use } : look(f)
   if (!body) return
   const turn: Vec3 = finite(f.turn) ? [0, clamp(f.turn, -3600, 3600), 0] : vec(f.turn) ?? [0, 0, 0]
