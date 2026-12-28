@@ -7,9 +7,12 @@ export function randomStream(seed: number) {
   }
 }
 
-type Layer = typeof import('../web/public/room/layers.json')['layers'][number]
+type Plan = typeof import('../web/public/room/layers.json')
+type Layer = Plan['layers'][number]
+type Manifest = Pick<Plan, 'layers'> & Partial<Pick<Plan, 'room' | 'light'>>
 type Fire = typeof import('../web/public/room/fire.json')
 type Maps = Map<string, THREE.Texture<ImageBitmap>>
+type Panel = THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>
 type Scalar = { value: number }
 
 async function request(name: string, signal: AbortSignal) {
@@ -158,50 +161,74 @@ function snow(outside: Layer, wall: Layer, fade: Scalar, pixels: Scalar) {
 
 // Project the inside of the wall onto both outdoor planes. Otherwise the sky
 // peeks over the wall when the camera backs away in a tall window.
-function cropToWall(eye: THREE.Vector3, wall: Layer, outside: Layer, plane: THREE.Mesh | THREE.Points) {
+function cropToWall(eye: THREE.Vector3, back: Panel, sky: Panel, plane: Panel | THREE.Points) {
+  const wall = back.position, outside = sky.position
+  const { width, height } = sky.geometry.parameters
   const scale = (eye.z - plane.position.z) / (eye.z - wall.z)
-  const u = .5 + (eye.x + (wall.x - eye.x) * scale - outside.x) / outside.width
-  const v = .5 + (eye.y + (wall.y - eye.y) * scale - outside.y) / outside.height
-  const du = .44 * wall.width * scale / outside.width
-  const dv = .44 * wall.height * scale / outside.height
+  const u = .5 + (eye.x + (wall.x - eye.x) * scale - outside.x) / width
+  const v = .5 + (eye.y + (wall.y - eye.y) * scale - outside.y) / height
+  const du = .44 * back.geometry.parameters.width * scale / width
+  const dv = .44 * back.geometry.parameters.height * scale / height
   const crop: THREE.Vector4 = (plane.material as THREE.ShaderMaterial).uniforms.crop!.value
   crop.set(Math.max(0, u-du), Math.max(0, v-dv), Math.min(1, u+du), Math.min(1, v+dv))
+}
+
+function movement(planes: THREE.Object3D[], layout?: Plan['room']) {
+  const shift = new THREE.Vector3()
+  if (!layout) return { shift, place() {} }
+  const { moves, tall, wide } = layout
+  const from = new THREE.Vector3(tall.dx, tall.dy, tall.dz)
+  const to = new THREE.Vector3(wide.dx, wide.dy, wide.dz)
+  const moving = planes.filter(p => moves.includes(p.name === 'snow' ? 'outside' : p.name))
+    .map(p => ({ p, base: p.position.clone() }))
+  function place(aspect: number) {
+    const t = THREE.MathUtils.smoothstep(aspect, tall.aspect, wide.aspect)
+    shift.lerpVectors(from, to, t)
+    for (const { p, base } of moving) p.position.copy(base).add(shift)
+  }
+  return { shift, place }
 }
 
 export function createRoom(maxSize = Infinity, eye = new THREE.Vector3()) {
   const room = new THREE.Group()
   const fade = { value: 0 }, heat = { value: 1 }, pixels = { value: 1 }
   const tile = new THREE.Vector2()
+  let aspect = 1
   let start: number | undefined
   let pending: AbortController | undefined
   let current: ReturnType<typeof assemble> | undefined
 
-  function assemble(layers: Layer[], fire: Fire, maps: Maps, weak: boolean) {
+  function assemble({ layers, room: layout, light }: Manifest, fire: Fire, maps: Maps, weak: boolean) {
     const get = (name: string) => layers.find(p => p.name === name)!
     const outside = get('outside'), wall = get('wall')
     const drift = snow(outside, wall, fade, pixels)
     const sky = layer(outside, -7, maps, heat, fade)
-    function frame() {
-      cropToWall(eye, wall, outside, sky)
-      cropToWall(eye, wall, outside, drift.flakes)
-    }
-    frame()
+    const back = layer(wall, -5, maps, heat, fade)
     const planes = [
-      dusk(fade), sky, drift.flakes, layer(wall, -5, maps, heat, fade),
+      dusk(fade), sky, drift.flakes, back,
       flame(fire, maps.get(fire.sheet)!, tile, fade), layer(get('mantel'), -3, maps, heat, fade),
       layer(get('near'), -1, maps, heat, fade),
     ]
+    const { shift, place } = movement(planes, layout)
+    function frame() {
+      place(aspect)
+      cropToWall(eye, back, sky, sky)
+      cropToWall(eye, back, sky, drift.flakes)
+    }
+    frame()
     const bytes = [...maps.values()].reduce((n, m) => n + m.image.width * m.image.height * 4, 0)
-    const depth = Math.max(...layers.map(p => Math.hypot(p.z, p.y - p.height / 2)))
-    const lighting = { hearth: fire.place, outside, heat, fade }
-    return { fire, lighting, frame, drift, planes, bytes, depth, weak, dispose() {
+    const lighting = { hearth: fire.place, outside, heat, fade, light, shift }
+    function dispose() {
       room.remove(...planes)
       for (const p of planes) {
         p.geometry.dispose()
         p.material.dispose()
       }
       for (const map of maps.values()) map.dispose()
-    } }
+    }
+    return { fire, lighting, frame, drift, planes, bytes, weak, dispose,
+      get depth() { return Math.hypot(sky.position.z, sky.position.y - outside.height / 2) },
+    }
   }
 
   async function load(weak: boolean) {
@@ -218,13 +245,13 @@ export function createRoom(maxSize = Infinity, eye = new THREE.Vector3()) {
       else maps.set(name, map)
     }
     try {
-      const [{ layers }, fire]: [{ layers: Layer[] }, Fire] = await Promise.all([json('layers.json'), json('fire.json')])
+      const [plan, fire]: [Manifest, Fire] = await Promise.all([json('layers.json'), json('fire.json')])
       await Promise.all([
-        ...layers.flatMap(p => [p.off, p.on].map(name => add(name, p.pixels[0]!, p.pixels[1]!))),
+        ...plan.layers.flatMap(p => [p.off, p.on].map(name => add(name, p.pixels[0]!, p.pixels[1]!))),
         add(fire.sheet, fire.columns * fire.size, fire.rows * fire.size),
       ])
       signal.throwIfAborted()
-      const next = assemble(layers, fire, maps, weak)
+      const next = assemble(plan, fire, maps, weak)
       current?.dispose()
       current = next
       room.add(...next.planes)
@@ -238,7 +265,8 @@ export function createRoom(maxSize = Infinity, eye = new THREE.Vector3()) {
 
   return {
     room, load,
-    frame(height: number) {
+    frame(height: number, canvasAspect: number) {
+      aspect = canvasAspect
       pixels.value = height
       current?.frame()
     },

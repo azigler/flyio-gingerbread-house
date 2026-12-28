@@ -26,11 +26,12 @@ test('the public room has every pair and a complete flame loop', () => {
   assert.ok(fire.frames > 1 && fire.frames <= fire.columns * fire.rows)
 })
 
-function pictures(fail = '') {
+function pictures(fail = '', manifest: object = plan()) {
   const closed: string[] = []
   Object.assign(globalThis, {
     fetch: async (url: string) => {
       const name = url.split('/').pop()!
+      if (name === 'layers.json') return Response.json(manifest)
       return name.endsWith('.json') ? new Response(file(name)) : new Response(name)
     },
     async createImageBitmap(blob: Blob, options: ImageBitmapOptions) {
@@ -49,8 +50,8 @@ function mesh(group: T.Object3D, name: string) {
   return obj as T.Mesh<T.PlaneGeometry, T.ShaderMaterial>
 }
 
-test('a room appears together at the studio coordinates and follows the top-left loop', async () => {
-  pictures()
+test('a legacy room appears together at the studio coordinates and follows the top-left loop', async () => {
+  pictures('', { layers: plan().layers })
   const r = createRoom()
   const ready = r.load(false)
   assert.equal(r.room.children.length, 0)
@@ -117,8 +118,8 @@ test('weak swaps in half-sized pictures once and closes both sets', async () => 
   assert.equal(r.textureBytes, 0)
 })
 
-function stageWithPictures() {
-  pictures()
+function stageWithPictures(manifest: object = plan()) {
+  pictures('', manifest)
   const ctx = {
     createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
     createRadialGradient: () => ({ addColorStop() {} }), putImageData() {}, fillRect() {},
@@ -138,13 +139,12 @@ test('the cloth sits between mantel and near and a delayed outside fits behind a
   assert.ok(world.getObjectByName('mantel')!.renderOrder < cloth.renderOrder)
   assert.ok(cloth.renderOrder < world.getObjectByName('near')!.renderOrder)
   const outside = world.getObjectByName('outside')!
-  const bottom = outside.position.clone()
-  bottom.y -= plan().layers[0]!.height / 2
-  assert.ok(bottom.clone().project(camera).z < 1)
+  const bottom = () => outside.position.clone().add(new T.Vector3(0, -plan().layers[0]!.height / 2, 0))
+  assert.ok(bottom().project(camera).z < 1)
   for (const aspect of [360/640, 390/844, 1, 1440/900, 1920/1080, 3]) {
     for (const pose of [stage.layout(900*aspect, 900).empty, { aim: 33, distance: 155 }]) {
       stage.frame(pose, aspect, 900)
-      assert.ok(bottom.clone().project(camera).z < 1)
+      assert.ok(bottom().project(camera).z < 1)
     }
   }
   stage.dispose()
@@ -225,5 +225,39 @@ test('sky and flakes stay inside the wall even when a tall viewport sees above i
       }
     }
   }
+  stage.dispose()
+})
+
+test('the canvas moves the room smoothly, including a late load and a return to portrait', async () => {
+  const { layers, room: { tall, wide, moves } } = plan()
+  const stage = stageWithPictures()
+  const pose = { aim: 1, distance: 42 }
+  stage.frame(pose, 390/844, 844)
+  await new Promise(resolve => setImmediate(resolve))
+  stage.update(0, 1, false)
+  const outside = layers[0]!, wall = layers[1]!
+  const snow = { ...outside, name: 'snow', z: .8 * outside.z + .2 * wall.z }
+  function check(t: number) {
+    const shift = new T.Vector3(tall.dx, tall.dy, tall.dz).lerp(new T.Vector3(wide.dx, wide.dy, wide.dz), t)
+    for (const p of [...layers, { name: 'flame', ...loop().place }, snow]) {
+      const expected = new T.Vector3(p.x, p.y, p.z)
+      if (moves.includes(p.name) || p === snow) expected.add(shift)
+      const actual = stage.world.getObjectByName(p.name)!.position
+      assert.ok(expected.distanceTo(actual) < 1e-6, p.name + ' at ' + actual.toArray() + ' expected ' + expected.toArray())
+    }
+  }
+  check(0)
+  const far = stage.camera.far
+  for (let i = 0; i <= 40; i++) {
+    const t = i / 40
+    stage.frame(pose, tall.aspect + t * (wide.aspect - tall.aspect), 844)
+    check(t * t * (3 - 2*t))
+  }
+  stage.frame(pose, 390/312, 312)
+  check(1)
+  assert.ok(stage.camera.far < far)
+  stage.frame(pose, 360/640, 640)
+  check(0)
+  assert.equal(stage.camera.far, far)
   stage.dispose()
 })

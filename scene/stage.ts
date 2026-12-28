@@ -179,10 +179,10 @@ export function createStage(weak = false, maxSize = Infinity) {
     },
     frame({ aim, distance }: CameraPose, aspect: number, physicalHeight: number) {
       camera.position.set(0, aim + distance * cameraElevation.sine, distance * cameraElevation.cosine)
+      room.frame(physicalHeight, aspect)
       project(aspect)
       camera.lookAt(0, aim, 0)
       camera.updateMatrixWorld()
-      room.frame(physicalHeight)
     },
     update(time: number, extra: number, calm: boolean) {
       project(camera.aspect)
