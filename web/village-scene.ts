@@ -208,9 +208,14 @@ export function lightVillage(canvas: HTMLCanvasElement, session: Session, houses
       if (plot.state && (!next || plot.snow.visible)) next = plot
     }
     if (next?.state) {
-      next.house = bake(next.state)
+      const state = next.state
       next.state = undefined
-      next.snow.add(next.house.pivot)
+      try {
+        next.house = bake(state)
+        next.snow.add(next.house.pivot)
+      } catch {
+        // Leave this hill empty and keep drawing the street.
+      }
       wake()
     }
     for (const { snow, house } of plots.values()) {
