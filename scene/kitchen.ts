@@ -45,11 +45,9 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
   const contact = createContact(stage.board, snow.geometry)
   const powder = createPowder()
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)')
-  const showtime = createShow(stage.board, powder, () => calm.matches, pieces => {
-    snow.refresh(pieces)
-    contact.redraw(pieces)
-  }, id => show({ id }), () => THREE.MathUtils.clamp(
-    canvas.height / (2 * stage.halfFovTangent * (framed?.distance ?? 102)), 6, 22))
+  const showtime = createShow(stage.board, powder, () => calm.matches, snow.refresh,
+    id => show({ id }), () => THREE.MathUtils.clamp(
+      canvas.height / (2 * stage.halfFovTangent * (framed?.distance ?? 102)), 6, 22), contact.redraw)
   stage.board.add(powder.points)
   stage.world.add(cocoa.group)
   renderer.toneMapping = THREE.NeutralToneMapping

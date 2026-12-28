@@ -83,7 +83,8 @@ test('a pond, tall tower and wide cloud stay in view at every yaw', () => {
 function rehearsal(calm = false) {
   const powder = createPowder()
   const group = new T.Group()
-  const show = createShow(group, powder, () => calm, () => {}, () => {})
+  const prints: number[] = []
+  const show = createShow(group, powder, () => calm, () => {}, () => {}, undefined, pieces => prints.push(pieces.length))
   const hits: Landing[] = []
   show.onLand(hit => hits.push(hit))
   let state = empty()
@@ -100,7 +101,7 @@ function rehearsal(calm = false) {
     powder.dispose()
     assert.equal(group.children.length, 0)
   }
-  return { play, show, hits, dispose }
+  return { play, show, hits, prints, dispose }
 }
 
 test('a burst of sixty ops plays in 25 to 45 seconds and settles after the final landing', async () => {
@@ -120,15 +121,18 @@ test('a burst of sixty ops plays in 25 to 45 seconds and settles after the final
 })
 
 test('copies ripple together, edits restore the saved board and stop drains pending work', async () => {
-  const { show, hits, play, dispose } = rehearsal()
+  const { show, hits, prints, play, dispose } = rehearsal()
   play({ id: 'stars', shape: 'star', many: { ring: 32 } })
   show.update(0)
   assert.equal(show.inAir, 32)
+  assert.equal(prints.at(-1), 0)
   show.update(.7)
+  assert(prints.at(-1)! > 0 && prints.at(-1)! < 32)
   assert.equal(hits[0]?.copies, 32)
   assert.equal(hits[0]?.of, 'gold leaf')
   assert(show.busy())
   show.update(1.1)
+  assert.equal(prints.at(-1), 32)
   assert(!show.busy())
   play({ op: 'change', id: 'stars', color: '#cceeff' })
   show.update(1.2)

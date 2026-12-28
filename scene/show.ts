@@ -37,9 +37,11 @@ function landing(copies: Copy[]): Landing {
   }
 }
 
-function feet(copies: Map<string, Copy[]>) {
+function feet(copies: Map<string, Copy[]>, drops?: Map<string, Drop>) {
   const seats: Piece[] = []
-  for (const [id, line] of copies) for (const { box, look } of line) {
+  for (const [id, line] of copies) for (const [i, { box, look }] of line.entries()) {
+    const drop = drops?.get(id)
+    if (drop && !drop.swap && i >= drop.landed) continue
     if (box.isEmpty() || box.min.y > 4 || box.max.y < 0) continue
     const center = box.getCenter(new T.Vector3())
     const size = box.getSize(new T.Vector3())
@@ -52,7 +54,8 @@ function feet(copies: Map<string, Copy[]>) {
 }
 
 export function createShow(parent: T.Group, powder: ReturnType<typeof createPowder>, reduced: () => boolean,
-  redraw: (pieces: Piece[]) => void, focus: (id: string) => void, pixelsPerCm = () => 14) {
+  snow: (pieces: Piece[]) => void, focus: (id: string) => void, pixelsPerCm = () => 14,
+  contact?: (pieces: Piece[]) => void) {
   const queue: Cue[] = []
   const drops = new Map<string, Drop>()
   const waiters = new Set<() => void>()
@@ -62,7 +65,7 @@ export function createShow(parent: T.Group, powder: ReturnType<typeof createPowd
   let departing: ReturnType<typeof legacy> | undefined
   let fresh = sculpture(current.board, 'table', 150000, kitchen)
   let bounds = outline(fresh.group)
-  let next = 0, changed = false
+  let next = 0, changed = false, imprint = false
   let transition: { cue: Cue; at: number; swapped: boolean } | undefined
   let tell: ((hit: Landing) => void) | undefined
   const busy = () => !!(queue.length || drops.size || transition)
@@ -87,9 +90,16 @@ export function createShow(parent: T.Group, powder: ReturnType<typeof createPowd
     fresh = sculpture(board, 'table', 150000 - (old?.triangles ?? 0), kitchen, pixelsPerCm())
     parent.add(fresh.group)
     bounds = [...outline(fresh.group), ...old?.bounds.all ?? []]
-    redraw([...board.old, ...feet(fresh.copies)])
+    snow([...board.old, ...feet(fresh.copies)])
+    imprint = true
     current = state
     changed = true
+  }
+
+  function press() {
+    if (!imprint) return
+    contact?.([...current.board.old, ...feet(fresh.copies, drops)])
+    imprint = false
   }
 
   function stop(state = last) {
@@ -99,6 +109,7 @@ export function createShow(parent: T.Group, powder: ReturnType<typeof createPowd
     powder.clear()
     next = 0
     place(last = state)
+    press()
     finish()
   }
 
@@ -147,6 +158,7 @@ export function createShow(parent: T.Group, powder: ReturnType<typeof createPowd
         else move(copy, lift, 3 * (1-t)**2, ease(t * 3.4))
         if (t < 1 || i < drop.landed) continue
         drop.landed = i + 1
+        if (copy.box.min.y <= 4) imprint = true
         if (!swap && i % Math.max(1, Math.ceil(copies.length / 8)) === 0) {
           const p = copy.box.getCenter(new T.Vector3())
           p.y = Math.max(.25, copy.box.min.y)
@@ -203,6 +215,7 @@ export function createShow(parent: T.Group, powder: ReturnType<typeof createPowd
       begin(cue, Math.max(next, time - .08))
       fall(time)
     }
+    press()
     finish()
     const dirty = changed || moving
     changed = false
