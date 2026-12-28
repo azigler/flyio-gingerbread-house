@@ -9,7 +9,7 @@ function scarf(x: number, y: number, z: number, sx: number, sy: number, sz: numb
     .rotateX(Math.PI / 2).scale(sx, sy, sz).translate(x, y, z), cranberry, .15)
 }
 
-export function snowman({ register, icing }: PartTools) {
+export function snowman({ register, icing }: Pick<PartTools, 'register' | 'icing'>) {
   const ball = (x: number, y: number, z: number, sx: number, sy: number, sz: number, color: string) =>
     pigmented(blob(x, y, z, sx, sy, sz, 10), color, .075)
   const details = [
