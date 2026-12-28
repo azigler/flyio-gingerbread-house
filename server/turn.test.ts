@@ -106,7 +106,7 @@ test('a lost low-rate recording reserves its bytes and counts toward the dollar 
   await turn(store, async () => { stop.abort(); throw Error('lost') }, saved,
     { audio: new Uint8Array(900_000), type: 'audio/ogg' }, stop.signal, () => {})
   assert.equal(store.db.prepare('SELECT sum(seconds) n FROM audio').get()?.n, 1200)
-  store.db.exec("INSERT INTO calls VALUES('2026-12-25', 'prior', 23864000000)")
+  store.db.exec("INSERT INTO calls(day,model,cost) VALUES('2026-12-25', 'prior', 23864000000)")
   assert.equal(store.model(), sol)
   store.db.exec('UPDATE calls SET cost=cost+1')
   assert.equal(store.model(), null)
@@ -163,7 +163,7 @@ test('show and a refused line leave the undo step for the first edit', async () 
 test('Stop charges for written output on either model and never calls a second model', async () => {
   for (const model of [opus, sol]) {
     const store = new Store(':memory:')
-    if (model === sol) store.db.exec("INSERT INTO calls VALUES('today','prior',17000000000)")
+    if (model === sol) store.db.exec("INSERT INTO calls(day,model,cost) VALUES('today','prior',17000000000)")
     const prices: number[] = []
     for (const amount of [1, 5]) {
       const saved = store.create('guest', empty())

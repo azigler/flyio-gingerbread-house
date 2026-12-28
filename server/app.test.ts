@@ -2,7 +2,7 @@ import { httpServer } from './index.ts'
 import { Duplex } from 'node:stream'
 import { once } from 'node:events'
 import { flour, mixer, oven } from '../agent/santa.ts'
-import { haiku, opus, sol, type Gateway } from '../agent/connectors.ts'
+import { haiku, opus, sol, type Gateway, type Model } from '../agent/connectors.ts'
 import { openHouse } from '../rules/index.ts'
 import { apply, count, describe, empty } from '../sculpt/index.ts'
 import { readFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -117,7 +117,7 @@ test('silence, unsupported formats, unicode limits and all accepted media types'
   assert.equal((await done(await call(say, { text: '🍬'.repeat(500) }))).rev, 1)
 })
 
-test('usage survives restart and the whole jar is available in December', async t => {
+test('usage survives restart and the address share resets at Pacific midnight', async t => {
   const dir = scratch()
   const file = join(dir, 'houses.sqlite')
   let time = Date.parse('2026-12-31T07:59:00Z')
@@ -142,7 +142,7 @@ test('usage survives restart and the whole jar is available in December', async 
   time += 60_000
   assert.equal((await done(await say())).open, true)
   assert.equal((await done(await say())).line, flour)
-  assert.deepEqual(models, [opus, opus, opus, sol])
+  assert.deepEqual(models, [opus, sol, opus, sol])
   assert.equal((await say()).status, 403)
   assert.equal((await (await k.call(path)).json()).open, false)
   assert.equal((await k.call('village')).status, 200)
@@ -710,7 +710,7 @@ test('two simultaneous builds cannot spend the same last five cents', async () =
     calls.push(JSON.parse(String(args[1])).model)
     return hold.gateway(...args)
   })
-  store.db.exec("INSERT INTO calls VALUES('2026-12-27','prior',23950000000)")
+  store.db.exec("INSERT INTO calls(day,model,cost) VALUES('2026-12-27','prior',23950000000)")
   const first = await create(), second = await create()
   const replies = await Promise.all([first, second].map((path, i) =>
     call(path + '/say', { text: 'snow' }, { 'fly-client-ip': '192.0.2.' + (1 + i) })))
@@ -788,4 +788,25 @@ for (const first of ['comments', 'error', 'done']) test('Opus fallback before co
   }
   assert.deepEqual(models, [opus, sol])
   assert.equal((await done(response)).rev, 1)
+})
+
+test('only the address that spent its share changes model, without closing the kitchen', async () => {
+  const { call, create, store } = kitchen(fakes(fakeReply, '', 1.50))
+  const path = await create() + '/say'
+  for (const ip of ['192.0.2.1', '::ffff:192.0.2.1', '192.0.2.2']) {
+    const end = await done(await call(path, { text: 'snow' }, { 'fly-client-ip': ip }))
+    assert.ok(end.open && !end.line)
+  }
+  assert.deepEqual(store.db.prepare('SELECT model FROM calls ORDER BY rowid').all().map(r => r.model), [opus, sol, opus])
+  assert.deepEqual(store.db.prepare('SELECT address FROM calls ORDER BY rowid').all().map(r => r.address),
+    ['192.0.2.1', '192.0.2.1', '192.0.2.2'])
+})
+
+test('a lost Opus reservation hands the wish to Sol', async t => {
+  const { call, create, store } = kitchen()
+  const reserve = store.reserve.bind(store)
+  t.mock.method(store, 'reserve', (model: Model, address: string) => model === opus ? null : reserve(model, address))
+  const end = await done(await call(await create() + '/say', { text: 'snow' }))
+  assert.equal(end.rev, 1)
+  assert.equal(store.db.prepare('SELECT model FROM calls').get()?.model, sol)
 })

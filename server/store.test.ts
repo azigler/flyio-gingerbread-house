@@ -37,7 +37,7 @@ test('private houses expire after 60 days without an owner read or save', t => {
   const read = store.create('guest', state)
   const edited = store.create('guest', state)
   const entry = store.publish(state, 'Snow', 'Baker', idle.id + ':0')
-  store.db.exec("INSERT INTO calls VALUES('2026-12-26','test',42); INSERT INTO audio VALUES(15)")
+  store.db.exec("INSERT INTO calls(day,model,cost) VALUES('2026-12-26','test',42); INSERT INTO audio VALUES(15)")
 
   now = day
   assert.equal(store.house(idle.id, 'other'), undefined)
@@ -86,24 +86,24 @@ test('startup gives old houses the migration time only once and clears stale row
 test('the last eight dollars, down to the last reservation, include calls still running', t => {
   const store = new Store(':memory:', () => Date.parse('2026-12-27T12:00:00Z'))
   t.after(() => store.db.close())
-  store.db.exec("INSERT INTO calls VALUES('2026-12-27','openai/gpt-6.2-sol',16000000000)")
+  store.db.exec("INSERT INTO calls(day,model,cost) VALUES('2026-12-27','openai/gpt-6.2-sol',16000000000)")
   assert.equal(store.model(), opus)
-  const pay = store.reserve(opus)!
+  const pay = store.reserve(opus, 'a')!
   assert.equal(store.model(), sol)
-  assert.equal(store.reserve(opus), null)
+  assert.equal(store.reserve(opus, 'a'), null)
   assert.equal(store.db.prepare('SELECT cost FROM calls WHERE model=?').get(opus)?.cost, 250_000_000)
   pay(0.09)
   assert.equal(store.db.prepare('SELECT cost FROM calls WHERE model=?').get(opus)?.cost, 90_000_000)
-  store.db.exec("INSERT INTO calls VALUES('2026-12-27','prior',7860000000)")
+  store.db.exec("INSERT INTO calls(day,model,cost) VALUES('2026-12-27','prior',7860000000)")
   assert.equal(store.model(), sol)
-  const last = store.reserve(sol)!
+  const last = store.reserve(sol, 'a')!
   assert.equal(store.model(), null)
-  assert.equal(store.reserve(sol), null)
-  assert.equal(store.reserve(haiku), null)
+  assert.equal(store.reserve(sol, 'a'), null)
+  assert.equal(store.reserve(haiku, 'a'), null)
   assert.equal(store.recording(100), null)
   last(0.03)
   assert.equal(store.model(), null)
-  assert.equal(store.model(true), haiku)
+  assert.equal(store.model('a', true), haiku)
 })
 
 test('the save budget drops the oldest boards first and leaves a full board intact', t => {
@@ -130,4 +130,43 @@ test('the save budget drops the oldest boards first and leaves a full board inta
   saved.state.board.lines = Array(5).fill(saved.state.board.lines).flat()
   assert.equal(store.save(saved), false)
   assert.deepEqual(store.house(saved.id, 'guest')!.state, kept)
+})
+
+test('Opus reservations share six dollars a day and one fifty per address', t => {
+  let now = Date.parse('2026-12-27T12:00:00Z')
+  const store = new Store(':memory:', () => now)
+  t.after(() => store.db.close())
+  for (const address of ['a', 'b', 'c', 'd']) {
+    assert.equal(store.model(address), opus)
+    for (let i = 0; i < 6; i++) assert.ok(store.reserve(opus, address))
+    assert.equal(store.reserve(opus, address), null)
+    assert.equal(store.model(address), sol)
+    store.reserve(sol, address)!(0.01)
+  }
+  assert.equal(store.model('e'), sol)
+  assert.equal(store.reserve(opus, 'e'), null)
+  now += day
+  assert.equal(store.model('a'), opus)
+  store.reserve(opus, 'a')!(1.26)
+  assert.equal(store.model('a'), sol)
+  assert.equal(store.model('b'), opus)
+  now += 3 * day
+  store.admit('a', 'turn')
+  assert.equal(store.db.prepare('SELECT count(address) n FROM calls').get()?.n, 0)
+  assert.equal(store.db.prepare('SELECT sum(cost) n FROM calls').get()?.n, 7_300_000_000)
+})
+
+test('legacy calls keep their cost and count toward the shared Opus limit', t => {
+  mkdirSync('.scratch', { recursive: true })
+  const dir = mkdtempSync(join('.scratch', 'old-calls-'))
+  t.after(() => rmSync(dir, { recursive: true }))
+  const file = join(dir, 'bakery.sqlite')
+  const old = new DatabaseSync(file)
+  old.exec('CREATE TABLE calls(day TEXT, model TEXT, cost INTEGER)')
+  old.prepare('INSERT INTO calls VALUES(?,?,?)').run('2026-12-27', opus, 6_000_000_000)
+  old.close()
+  const store = new Store(file, () => Date.parse('2026-12-27T12:00:00Z'))
+  t.after(() => store.db.close())
+  assert.equal(store.model(), sol)
+  assert.deepEqual({ ...store.db.prepare('SELECT cost,address FROM calls').get() }, { cost: 6_000_000_000, address: null })
 })

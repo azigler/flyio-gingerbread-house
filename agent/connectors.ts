@@ -95,6 +95,7 @@ export async function* complete(gateway: Gateway, model: Model, messages: Messag
     reasoning: model === haiku ? { enabled: false } : { effort: 'low' } })
   signal.throwIfAborted()
   const settle = reserve(model)
+  if (!settle && model === opus) return yield* complete(gateway, sol, messages, signal, reserve, max_tokens)
   if (!settle) throw new EmptyJar()
   let buffer = ''
   let paid = false, received = false, timedOut = false, written = 0

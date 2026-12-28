@@ -11,6 +11,9 @@ const dollar = 1_000_000_000
 const prices = { [opus]: 0.25 * dollar, [sol]: 0.05 * dollar, [haiku]: 0.005 * dollar }
 const remaining = `(SELECT ${24 * dollar} - total(cost) FROM calls)
   - (SELECT round(total(seconds) * 0.0043 * ${dollar} / 60) FROM audio)`
+const share = `(SELECT total(cost) + ${prices[opus]} <= ${6 * dollar}
+  AND total(cost) FILTER (WHERE address = $address) + ${prices[opus]} <= ${1.50 * dollar}
+  FROM calls WHERE day = $day AND model = '${opus}')`
 const dayMs = 86_400_000
 export type Saved = { id: string; rev: number; state: State2; history: Exchange[]; look?: Model }
 const summary = 'id,name,by,at,pieces'
@@ -38,9 +41,11 @@ export class Store {
         state TEXT, ours INTEGER DEFAULT 0, hidden INTEGER DEFAULT 0);
       CREATE TABLE IF NOT EXISTS activity(address TEXT, kind TEXT, at INTEGER, day TEXT);
       CREATE INDEX IF NOT EXISTS visitor ON activity(address,kind,at);
-      CREATE TABLE IF NOT EXISTS calls(day TEXT, model TEXT, cost INTEGER);
+      CREATE TABLE IF NOT EXISTS calls(day TEXT, model TEXT, cost INTEGER, address TEXT);
       CREATE TABLE IF NOT EXISTS audio(seconds REAL);
     `)
+    if (!this.db.prepare("SELECT 1 FROM pragma_table_info('calls') WHERE name='address'").get())
+      this.db.exec('ALTER TABLE calls ADD COLUMN address TEXT')
     // Earlier village entries have no source revision. Keep them visible.
     if (!this.db.prepare("SELECT 1 FROM pragma_table_info('village') WHERE name='source'").get())
       this.db.exec('ALTER TABLE village ADD COLUMN source TEXT')
@@ -55,6 +60,7 @@ export class Store {
   private cleanup(now: number) {
     if (now < this.nextCleanup) return
     this.db.prepare('DELETE FROM activity WHERE at < ?').run(now - 2 * dayMs)
+    this.db.prepare('UPDATE calls SET address=NULL WHERE address IS NOT NULL AND day <= ?').run(pacific.format(now - 2 * dayMs))
     // The village keeps its own snapshot, separate from the guest's private copy.
     this.db.prepare('DELETE FROM houses WHERE touched < ?').run(now - 60 * dayMs)
     this.nextCleanup = now + dayMs
@@ -62,18 +68,21 @@ export class Store {
 
   day() { return pacific.format(this.now()) }
 
-  model(names = false): Model | null {
+  model(address = '', names = false): Model | null {
     const left = Number(this.db.prepare(`SELECT ${remaining} AS left`).get()!.left)
     if (names) return left >= prices[haiku] ? haiku : null
-    if (left >= 8 * dollar) return opus
+    if (left >= 8 * dollar && this.db.prepare(`SELECT ${share} AS available`).get({ address, day: this.day() })!.available)
+      return opus
     return left >= prices[sol] ? sol : null
   }
 
-  reserve(model: Model) {
+  reserve(model: Model, address: string) {
     // Check and debit in one SQLite write, even if two kitchens share the jar.
     const price = prices[model]
-    const row = this.db.prepare(`INSERT INTO calls SELECT ?,?,? WHERE ${remaining} >= ? RETURNING rowid`)
-      .get(this.day(), model, price, model === opus ? 8 * dollar : price)
+    const extra = model === opus ? `AND ${share}` : ''
+    const row = this.db.prepare(`INSERT INTO calls(day,model,cost,address)
+      SELECT $day,$model,$price,$address WHERE ${remaining} >= $minimum ${extra} RETURNING rowid`)
+      .get({ day: this.day(), model, price, address, minimum: model === opus ? 8 * dollar : price })
     if (!row) return null
     return (cost: number) => {
       this.db.prepare('UPDATE calls SET cost=? WHERE rowid=?').run(Math.round(cost * dollar), row.rowid!)

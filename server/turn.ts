@@ -9,7 +9,7 @@ import type { LookRequest, SayLine, SayText } from './wire.ts'
 export type Wish = SayText | { audio: Uint8Array<ArrayBuffer>; type: string; sees?: State2['sees'] } | LookRequest
 
 export async function turn(store: Store, gateway: Gateway, saved: Saved, wish: Wish, signal: AbortSignal,
-  send: (line: SayLine) => void, slept?: number) {
+  send: (line: SayLine) => void, slept?: number, address = '') {
   const looking = 'picture' in wish
   let listening = 'audio' in wish
   let placed = 0, added = 0, refused = 0
@@ -39,7 +39,7 @@ export async function turn(store: Store, gateway: Gateway, saved: Saved, wish: W
   }
 
   try {
-    if (!store.model()) { line = flour; return }
+    if (!store.model(address)) { line = flour; return }
     let text = ''
     if ('audio' in wish) {
       const heard = await listen(gateway, wish.audio, wish.type, signal, () => store.recording(wish.audio.byteLength))
@@ -54,7 +54,7 @@ export async function turn(store: Store, gateway: Gateway, saved: Saved, wish: W
       if (wish.sees) saved.state = { ...saved.state, sees: wish.sees }
     }
     listening = false
-    let model = store.model()
+    let model = store.model(address)
     if (!model) { line = flour; return }
     if (looking && saved.look === sol) model = sol
     delete saved.look
@@ -65,7 +65,7 @@ export async function turn(store: Store, gateway: Gateway, saved: Saved, wish: W
     const messages = prompt(saved.state, saved.history, text, slept, looking ? wish.picture : undefined)
     const stream = complete(gateway, model, messages, signal, chosen => {
       model = chosen
-      return store.reserve(chosen)
+      return store.reserve(chosen, address)
     })
     const santa = await readOrders(stream, speech => { if (!looking) say(speech) }, place, looking)
     signal.throwIfAborted()
@@ -79,7 +79,7 @@ export async function turn(store: Store, gateway: Gateway, saved: Saved, wish: W
   } catch (error) {
     if (!signal.aborted) line = error instanceof EmptyJar ? flour : listening ? mixer : oven
   } finally {
-    const open = !!store.model()
+    const open = !!store.model(address)
     send({ t: 'done', rev: saved.rev, pieces: count(saved.state.board), refused,
       line: line ?? (open ? undefined : flour), open, look })
   }
