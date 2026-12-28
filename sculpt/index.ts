@@ -32,7 +32,16 @@ function drawn(line: Line, board: Board) {
 }
 
 export function count(board: Board): number {
-  return board.lines.reduce((n, line) => n + drawn(line, board), board.old.length)
+  return tally(board, Infinity)
+}
+
+function tally(board: Board, limit: number) {
+  let total = board.old.length
+  for (const line of board.lines) {
+    total += drawn(line, board)
+    if (total > limit) break
+  }
+  return total
 }
 
 const bytes = new WeakMap<Board, number>()
@@ -93,6 +102,7 @@ function edit(board: Board, op: Exclude<Op, { op: 'undo' | 'show' }>): Board | W
     }
     return next
   }
+  if (op.op !== 'add' && op.op !== 'change') return 'unreadable'
   const index = board.lines.findIndex(l => l.id === op.id)
   if (op.op === 'change' && index < 0) return 'no_such_id'
   if (index < 0 && board.lines.length >= LIMITS.lines) return 'full'
@@ -105,7 +115,18 @@ function edit(board: Board, op: Exclude<Op, { op: 'undo' | 'show' }>): Board | W
   return drawn(line, next) ? next : 'outside'
 }
 
-export function apply(state: State2, op: Op, newWish: boolean): { state: State2; answer: Answer2 } {
+type Result = { state: State2; answer: Answer2 }
+
+export function apply(state: State2, op: Op, newWish: boolean): Result {
+  try {
+    return advance(state, op, newWish)
+  } catch {
+    // A malformed wire op must leave even the undo history untouched.
+    return { state, answer: { ok: false, why: 'unreadable' } }
+  }
+}
+
+function advance(state: State2, op: Op, newWish: boolean): Result {
   const refuse = (why: Why) => ({
     state, answer: { ok: false as const, why, ...('id' in op ? { id: op.id } : {}) },
   })
@@ -121,7 +142,7 @@ export function apply(state: State2, op: Op, newWish: boolean): { state: State2;
     if (newWish) before = [...before.slice(-9), board]
     board = result
   }
-  const pieces = count(board)
+  const pieces = tally(board, LIMITS.things)
   if (pieces > LIMITS.things) return refuse('full')
   const next = fit({ ...state, board, before })
   if (!next) return refuse('full')
