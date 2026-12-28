@@ -105,3 +105,29 @@ test('the last eight dollars, down to the last reservation, include calls still 
   assert.equal(store.model(), null)
   assert.equal(store.model(true), haiku)
 })
+
+test('the save budget drops the oldest boards first and leaves a full board intact', t => {
+  const store = new Store(':memory:')
+  t.after(() => store.db.close())
+  const saved = store.create('guest', empty())
+  function largeBoard(label: string) {
+    const board = empty().board
+    for (let i = 0; i < 100; i++) board.lines.push({ id: label + i, body: {
+      shape: 'tube', of: 'icing', at: [0, 0, 0], turn: [0, 0, 0],
+      path: Array.from({ length: 80 }, (_, j) => [i / 10, j / 10, 0]),
+    } })
+    return board
+  }
+  saved.state.board = largeBoard('now')
+  saved.state.before = Array.from({ length: 10 }, (_, i) => largeBoard('wish-' + i + '-'))
+  assert.ok(Buffer.byteLength(JSON.stringify(saved.state)) > 400_000)
+  assert.equal(store.save(saved), true)
+  const kept = store.house(saved.id, 'guest')!.state
+  assert.ok(Buffer.byteLength(JSON.stringify(kept)) <= 400_000)
+  assert.ok(kept.before.length > 0 && kept.before.length < 10)
+  assert.equal(kept.before.at(-1)!.lines[0]!.id, 'wish-9-0')
+  assert.deepEqual(kept.board, saved.state.board)
+  saved.state.board.lines = Array(5).fill(saved.state.board.lines).flat()
+  assert.equal(store.save(saved), false)
+  assert.deepEqual(store.house(saved.id, 'guest')!.state, kept)
+})

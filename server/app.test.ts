@@ -702,3 +702,44 @@ test('a private old house grows a tower while the village keeps the original pie
   const copy = await (await call('houses', { from: 'old' })).json()
   assert.deepEqual(copy.state, entry.state)
 })
+
+test('two simultaneous builds cannot spend the same last five cents', async () => {
+  const hold = suspended(fakeReply)
+  const calls: string[] = []
+  const { create, store, call } = kitchen((...args) => {
+    calls.push(JSON.parse(String(args[1])).model)
+    return hold.gateway(...args)
+  })
+  store.db.exec("INSERT INTO calls VALUES('2026-12-27','prior',23950000000)")
+  const first = await create(), second = await create()
+  const replies = await Promise.all([first, second].map((path, i) =>
+    call(path + '/say', { text: 'snow' }, { 'fly-client-ip': '192.0.2.' + (1 + i) })))
+  assert.deepEqual(replies.map(r => r.status).sort(), [200, 403])
+  assert.deepEqual(calls, [sol])
+  assert.equal(store.db.prepare('SELECT sum(cost) n FROM calls').get()?.n, 24_000_000_000)
+  hold.release()
+  const end = await done(replies.find(r => r.ok)!)
+  assert.equal(end.pieces, 1)
+  assert.equal(store.db.prepare('SELECT sum(cost) n FROM calls').get()?.n, 23_960_000_000)
+  assert.equal(end.open, false)
+})
+
+test('the call ends after 150 seconds even when the first line arrived on time', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const hold = suspended(fakeReply)
+  const { call, create, store } = kitchen(hold.gateway)
+  const response = await call(await create() + '/say', { text: 'snow' })
+  const signal = await hold.started
+  const reader = response.body!.getReader()
+  for (const event of ['heard', 'say', 'part']) {
+    assert.equal(JSON.parse(new TextDecoder().decode((await reader.read()).value)).t, event)
+  }
+  t.mock.timers.tick(149_999)
+  assert.equal(signal.aborted, false)
+  t.mock.timers.tick(1)
+  assert.equal(signal.aborted, true)
+  const end = JSON.parse(new TextDecoder().decode((await reader.read()).value))
+  assert.equal(end.line, oven)
+  assert.equal(end.pieces, 1)
+  assert.equal(store.db.prepare('SELECT count(*) n FROM calls').get()?.n, 1)
+})
