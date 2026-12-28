@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { Answer, State } from '../rules/types.ts'
+import type { Op, State2 } from '../sculpt/types.ts'
+import { count, empty } from '../sculpt/index.ts'
 import type { SayLine } from '../server/wire.ts'
 import { createFake, type FakeOptions } from './fake.ts'
 import { SANTA } from './lines.ts'
@@ -16,37 +17,35 @@ function memory(): Store {
 function table() {
   const log: string[] = []
   const fell = new Map<string, number>()
-  let there = new Set<string>()
+  let board = empty().board
   return {
     log,
     fell,
-    get there() {
-      return [...there].sort()
-    },
+    get there() { return board.lines.map(p => p.id).sort() },
+    get pieces() { return count(board) },
     kitchen: {
-      load(state: State) {
+      load(state: State2) {
         log.push('load')
-        there = new Set(state.pieces.map((p) => p.id))
+        board = state.board
       },
-      play(answer: Answer) {
-        if (answer.status === 'refused') return void log.push('puff')
-        log.push(`play ${answer.op}`)
-        for (const id of answer.gone) there.delete(id)
-        for (const p of answer.pieces) {
-          // A piece that stands already, loaded or fallen, must not fall again.
-          if (there.has(p.id) && (answer.op === 'add' || answer.op === 'row')) fell.set(p.id, 9)
-          there.add(p.id)
-          if (answer.op !== 'change') fell.set(p.id, (fell.get(p.id) ?? 0) + 1)
+      play(op: Op, state: State2) {
+        log.push(`play ${op.op}`)
+        if (op.op === 'add') {
+          if (board.lines.some(line => line.id === op.id)) fell.set(op.id, 9)
+          fell.set(op.id, (fell.get(op.id) ?? 0) + 1)
         }
+        board = state.board
       },
+      async settled() { log.push('settled') },
+      async picture() { log.push('picture'); return '/9j/2Q==' },
       stop: () => void log.push('stop'),
-      show: (where: unknown) => void log.push(`show ${JSON.stringify(where)}`),
     },
   }
 }
 
 function page(bakery: (req: Request) => Promise<Response>, store = memory(), now?: () => number) {
   const t = table()
+  const tab = { hidden: false }
   const said: { mine?: string; heard: string; santa: string; added: string[] }[] = []
   const back: string[] = []
   const asked: string[] = []
@@ -55,6 +54,7 @@ function page(bakery: (req: Request) => Promise<Response>, store = memory(), now
   const session = new Session({
     store,
     kitchen: t.kitchen,
+    hidden: () => tab.hidden,
     ...(now ? { now } : {}),
     patience: 300,
     fetch: (path, init) => {
@@ -74,7 +74,7 @@ function page(bakery: (req: Request) => Promise<Response>, store = memory(), now
       giveBack: (w) => void back.push(w),
     },
   })
-  return { session, t, said, back, asked, working, open, store }
+  return { session, tab, t, said, back, asked, working, open, store }
 }
 
 const sound = () => new Blob([new Uint8Array(900)], { type: 'audio/webm;codecs=opus' })
@@ -85,42 +85,36 @@ test('a first wish makes a house, and every piece falls once', async () => {
   await p.session.start()
   assert.deepEqual(p.asked, [], 'a first visit asks for nothing')
   await p.session.say(sound())
-  assert.equal(p.said[0]?.heard, 'I want a crooked cottage for two mice, and the chimney should lean.')
-  assert.match(p.said[0]?.santa ?? '', /^Well now, a crooked cottage/)
-  assert.equal(p.said[0]?.added.length, 1, 'one closing line about the cone')
-  assert.equal(p.t.there.length, p.session.pieces.size)
-  assert.ok(p.t.there.includes('ridge-gumdrops.3'))
-  assert.ok([...p.t.fell.values()].every((n) => n === 1))
-  assert.equal(p.t.log.filter((l) => l === 'load').length, 1, 'only the empty board was loaded')
+  assert.equal(p.said[0]?.heard, 'A whale with a village on its back')
+  assert.match(p.said[0]?.santa ?? '', /humpback/)
+  assert.match(p.said[0]?.santa ?? '', /shine/)
+  assert.equal(p.said.length, 1)
+  assert.equal(p.t.pieces, p.session.pieces)
+  assert.ok(p.t.pieces > p.t.there.length)
+  assert.ok(p.t.there.includes('shine'))
+  assert.deepEqual(p.t.log.slice(-3), ['settled', 'picture', 'play add'])
+  assert.ok([...p.t.fell.values()].every(n => n === 1))
+  assert.equal(p.t.log.filter(l => l === 'load').length, 1)
   assert.deepEqual(p.working, [true, false])
 })
 
-test('a red door wish chooses the red door and painting keeps the existing door in place', async () => {
-  const red = page(createFake())
-  await red.session.say('a cherry door')
-  assert.equal(red.session.pieces.get('front-door')?.part, 'red door')
-
-  const orders: unknown[] = []
-  const green = page(broken((line) => {
-    if (line.t === 'part' && line.order.op === 'change') orders.push(line.order)
-    return line
-  }))
-  await green.session.say('a door')
-  const before = green.session.pieces.get('front-door')
-  assert.equal(before?.part, 'arched door')
-  await green.session.say('paint the door red')
-  assert.deepEqual(orders, [{ op: 'change', id: 'front-door', part: 'red door' }])
-  assert.deepEqual(green.session.pieces.get('front-door'), { ...before, part: 'red door' })
-  assert.equal(green.t.fell.get('front-door'), 1)
+test('a change keeps the shape in place and sends the kitchen its new material', async () => {
+  const p = page(createFake())
+  await p.session.say('a whale')
+  const before = p.session.state().board.lines[0]!
+  await p.session.say('make it chocolate')
+  assert.deepEqual(p.session.state().board.lines[0], { ...before, body: { ...before.body, of: 'chocolate' } })
+  assert.equal(p.t.fell.get(before.id), 1)
+  assert.equal(p.t.log.at(-1), 'play change')
 })
 
 test('a stream that ends without done: the house is fetched and loaded, and nothing falls twice', async () => {
-  const q = page(broken((line) => (line.t === 'part' && line.order.op === 'add' && line.order.id === 'left-roof' ? false : line)))
-  await q.session.say('a cottage')
+  const q = page(broken((line) => (line.t === 'part' && line.op.op === 'add' && line.op.id === 'flukes' ? false : line)))
+  await q.session.say('a whale')
   assert.deepEqual(q.asked.at(-1), `GET /api/houses/${q.session.id}`)
   assert.equal(q.t.log.at(-1), 'load')
-  assert.ok(q.t.there.includes('left-roof'), 'what the server has kept is on the table')
-  assert.equal(q.t.fell.get('left-roof'), undefined, 'and it did not fall')
+  assert.ok(q.t.there.includes('flukes'), 'what the server has kept is on the table')
+  assert.equal(q.t.fell.get('flukes'), undefined, 'and it did not fall')
   assert.ok([...q.t.fell.values()].every((n) => n === 1))
   assert.deepEqual(q.said[0]?.added, [SANTA.broke])
 })
@@ -130,33 +124,33 @@ test('a line with a rev from the future: the house is fetched, and the parts it 
   const p = page(
     broken((line) => {
       // One part line never reaches the page: it becomes a word of Santa.
-      if (!lost && line.t === 'part' && line.order.op === 'add' && line.order.id === 'left') {
+      if (!lost && line.t === 'part' && line.op.op === 'add' && line.op.id === 'tail-stock') {
         lost = true
         return { t: 'say', rev: line.rev - 1, text: ' ' } satisfies SayLine
       }
       return line
     }),
   )
-  await p.session.say('a cottage')
+  await p.session.say('a whale')
   assert.ok(lost)
-  assert.ok(p.t.there.includes('left'))
-  assert.equal(p.t.there.length, p.session.pieces.size)
+  assert.ok(p.t.there.includes('tail-stock'))
+  assert.equal(p.t.pieces, p.session.pieces)
   assert.ok([...p.t.fell.values()].every((n) => n === 1), 'nothing falls twice')
-  assert.deepEqual(p.said[0]?.added.length, 1)
+  assert.deepEqual(p.said[0]?.added.length, 0)
 })
 
 test('a second tab: its next wish finds a newer house and loads it first', async () => {
   const bakery = createFake()
   const store = memory()
   const one = page(bakery, store)
-  await one.session.say('a cottage')
+  await one.session.say('a whale')
   const two = page(bakery, store)
   await two.session.start()
   assert.deepEqual(two.t.there, one.t.there)
   await one.session.say('a snowman please')
-  assert.ok(!two.t.there.includes('snowman-11'))
+  assert.ok(!two.t.there.includes('snowman'))
   await two.session.say('and a fence')
-  assert.deepEqual(two.t.there.length, two.session.pieces.size)
+  assert.deepEqual(two.t.pieces, two.session.pieces)
   assert.ok(one.t.there.every((id) => two.t.there.includes(id)), 'the wish of the first tab is there too')
   assert.ok([...two.t.fell.values()].every((n) => n === 1))
   // The first tab hears about it through the store, without a timer.
@@ -170,7 +164,7 @@ test('a second tab: its next wish finds a newer house and loads it first', async
 
 test('a second wish while Santa talks waits for the first', async () => {
   const p = page(createFake({ pace: 1 }))
-  const first = p.session.say('a cottage')
+  const first = p.session.say('a whale')
   await new Promise((r) => setTimeout(r, 20))
   const second = p.session.say('a snowman')
   assert.equal(p.asked.filter((a) => a.endsWith('/say')).length, 1)
@@ -184,8 +178,8 @@ test('a second wish while Santa talks waits for the first', async () => {
 
 test('stop ends the turn, and the table has what the server has', async () => {
   const p = page(createFake({ pace: 2 }))
-  const turn = p.session.say('a cottage')
-  while (!p.t.there.includes('back')) await new Promise((r) => setTimeout(r, 2))
+  const turn = p.session.say('a whale')
+  while (!p.t.there.includes('tail-stock')) await new Promise((r) => setTimeout(r, 2))
   await p.session.stop()
   await turn
   assert.ok(p.t.log.includes('stop'))
@@ -200,9 +194,9 @@ test('Santa says no before the first line: his words are shown and typed words c
   const p = page(async (req) =>
     req.url.endsWith('/say') ? Response.json({ error: 'too_many', line: 'My mittens are on fire, give me a minute.' }, { status: 429 }) : fake(req),
   )
-  await p.session.say('a cottage')
+  await p.session.say('a whale')
   assert.deepEqual(p.said[0]?.added, ['My mittens are on fire, give me a minute.'])
-  assert.deepEqual(p.back, ['a cottage'])
+  assert.deepEqual(p.back, ['a whale'])
   assert.notEqual(p.open.at(-1), false)
 })
 
@@ -214,23 +208,23 @@ test('the flour is gone: building closes, but a server that only restarts closes
     const res = await fake(req)
     return Response.json({ ...(await res.json()), open: !flour })
   })
-  await p.session.say('a cottage')
+  await p.session.say('a whale')
   assert.equal(p.open.at(-1), true)
   assert.deepEqual(p.said[0]?.added, [SANTA.broke])
   flour = true
-  await p.session.say('a cottage')
+  await p.session.say('a whale')
   assert.equal(p.open.at(-1), false)
   assert.deepEqual(p.said[1]?.added, [SANTA.flour])
 })
 
-test('a show that counts as a change turns the board and loads nothing', async () => {
-  let up = 0
-  const p = page(broken((line) => (up || (line.t === 'part' && line.order.op === 'show') ? ((up = 1), { ...line, rev: line.rev + 1 }) : line)))
-  await p.session.say('a cottage')
-  const loads = p.t.log.filter((l) => l === 'load').length
-  await p.session.say('show me the back')
-  assert.equal(p.t.log.at(-1), 'show {"id":"back"}')
-  assert.equal(p.t.log.filter((l) => l === 'load').length, loads)
+test('a show plays at the current revision and loads nothing', async () => {
+  const p = page(createFake())
+  await p.session.say('a whale')
+  const rev = p.session.rev
+  p.t.log.length = 0
+  await p.session.say('show me the whale')
+  assert.equal(p.session.rev, rev)
+  assert.deepEqual(p.t.log, ['play show'])
 })
 
 test('a server that goes silent is a broken stream', async () => {
@@ -239,9 +233,9 @@ test('a server that goes silent is a broken stream', async () => {
     if (!req.url.endsWith('/say')) return fake(req)
     return new Response(new ReadableStream({ start(c) { req.signal.addEventListener('abort', () => c.error(new Error('gone'))) } }))
   })
-  await p.session.say('a cottage')
+  await p.session.say('a whale')
   assert.deepEqual(p.said[0]?.added, [SANTA.broke])
-  assert.deepEqual(p.back, ['a cottage'])
+  assert.deepEqual(p.back, ['a whale'])
 })
 
 test('a house that the bakery has lost becomes a new board', async () => {
@@ -256,7 +250,7 @@ test('a house that the bakery has lost becomes a new board', async () => {
 test('after four quiet minutes a touch of the button sends one GET, and no other time', async () => {
   let clock = 0
   const p = page(createFake(), memory(), () => clock)
-  await p.session.say('a cottage')
+  await p.session.say('a whale')
   const asked = p.asked.length
   clock += 3 * 60_000
   p.session.wake()
@@ -269,13 +263,13 @@ test('after four quiet minutes a touch of the button sends one GET, and no other
 
 test('a house from the village comes to the table, and the old one can come back', async () => {
   const p = page(createFake())
-  await p.session.say('a cottage')
+  await p.session.say('a whale')
   const mine = p.session.id
   const pieces = p.t.there
   const first = (await p.session.village()).houses[0]
   assert.ok(first)
   await p.session.swap(first.id)
-  assert.equal(p.session.pieces.size, first.pieces)
+  assert.equal(p.session.pieces, first.pieces)
   assert.equal(p.session.before, mine)
   await p.session.back()
   assert.equal(p.session.id, mine)
@@ -284,22 +278,22 @@ test('a house from the village comes to the table, and the old one can come back
 
 test('undo and show reach the table', async () => {
   const p = page(createFake())
-  await p.session.say('a cottage')
-  const size = p.session.pieces.size
+  await p.session.say('a whale')
+  const size = p.session.pieces
   await p.session.say('a snowman')
-  assert.ok(p.session.pieces.size > size)
+  assert.ok(p.session.pieces > size)
   await p.session.say('undo that')
-  assert.equal(p.session.pieces.size, size)
-  assert.equal(p.t.there.length, size)
+  assert.equal(p.session.pieces, size)
+  assert.equal(p.t.pieces, size)
   await p.session.say('spin it round, I want to see the back')
-  assert.equal(p.t.log.at(-1), 'show {"id":"back"}')
+  assert.equal(p.t.log.at(-1), 'play show')
 })
 
 test('a failed restore keeps the next wish on the board in sight', async () => {
   const fake = createFake()
   let unavailable: string | null = null
   const p = page(async (req) => req.url.endsWith('/' + unavailable) ? new Response(null, { status: 503 }) : fake(req))
-  await p.session.say('a cottage')
+  await p.session.say('a whale')
   unavailable = p.session.id
   await p.session.swap()
   const fresh = p.session.id
@@ -312,11 +306,11 @@ test('a failed restore keeps the next wish on the board in sight', async () => {
 
 test('a fresh board after a village copy still brings back my own house', async () => {
   const p = page(createFake())
-  await p.session.say('a cottage')
+  await p.session.say('a whale')
   const mine = p.session.id
   const first = (await p.session.village()).houses[0]!
   await p.session.swap(first.id)
-  assert.ok(p.session.pieces.size && p.session.before === mine)
+  assert.ok(p.session.pieces && p.session.before === mine)
   await p.session.swap()
   await p.session.back()
   assert.equal(p.session.id, mine)
@@ -327,7 +321,7 @@ test('the cupboard keeps five houses newest first and skips untouched village co
   const p = page(fake)
   const ids: string[] = []
   for (let i = 0; i < 6; i++) {
-    await p.session.say('a cottage')
+    await p.session.say('a whale')
     ids.unshift(p.session.id!)
     await p.session.swap()
   }
@@ -353,7 +347,7 @@ test('a late house or 404 cannot undo a wish or replace a different board', asyn
       await wait.promise
       return missing ? new Response(null, { status: 404 }) : reply
     })
-    await p.session.say('a cottage')
+    await p.session.say('a whale')
     const delayed = p.session.elsewhere(`${p.session.id} ${p.session.rev + 1}`)
     assert.ok(p.asked.at(-1)?.startsWith('GET '))
     if (swap) await p.session.swap()
@@ -379,10 +373,10 @@ test('Stop cancels an unsent wish even while the shared first board is on its wa
   await turn
   assert.equal(p.session.busy, false)
   wait.resolve()
-  await p.session.say('a cottage')
-  assert.deepEqual(p.asked, ['POST /api/houses', `POST /api/houses/${p.session.id}/say`])
+  await p.session.say('a whale')
+  assert.deepEqual(p.asked, ['POST /api/houses', `POST /api/houses/${p.session.id}/say`, `POST /api/houses/${p.session.id}/look`])
   assert.equal(p.said[0]?.heard, '')
-  assert.equal(p.said[1]?.heard, 'a cottage')
+  assert.equal(p.said[1]?.heard, 'a whale')
 })
 
 test('creation and recovery GET abort at 15 seconds and release the next wish', async (t) => {
@@ -395,7 +389,7 @@ test('creation and recovery GET abort at 15 seconds and release the next wish', 
     return new Promise<Response>((_, reject) => req.signal.addEventListener('abort', () => reject(req.signal.reason)))
   })
   const first = p.session.say('first')
-  const next = p.session.say('a cottage')
+  const next = p.session.say('a whale')
   await Promise.resolve()
   t.mock.timers.tick(14_999)
   assert.ok(p.session.busy)
@@ -403,12 +397,12 @@ test('creation and recovery GET abort at 15 seconds and release the next wish', 
   await first
   assert.deepEqual(p.back, ['first'])
   await next
-  assert.ok(p.session.pieces.size)
+  assert.ok(p.session.pieces)
   stall = true
   const recovery = p.session.start()
   t.mock.timers.tick(15_000)
   await assert.rejects(recovery, { name: 'AbortError' })
-  assert.equal(p.asked.length, 4)
+  assert.equal(p.asked.length, 5)
 })
 
 test('retry a failed connection once, never a wish or a response from the bakery', async () => {
@@ -429,10 +423,10 @@ test('retry a failed connection once, never a wish or a response from the bakery
   await p.session.say('only once')
   assert.equal(p.asked.filter((a) => a.endsWith('/say')).length, 1)
   const down = page(async () => { throw new TypeError('offline') })
-  await down.session.say('a cottage')
+  await down.session.say('a whale')
   assert.equal(down.asked.length, 2)
   const refused = page(async () => new Response(null, { status: 503 }))
-  await refused.session.say('a cottage')
+  await refused.session.say('a whale')
   assert.equal(refused.asked.length, 1)
 })
 
@@ -440,7 +434,7 @@ test('a house that could not be loaded goes into the cupboard, and a 404 of a pr
   const fake = createFake()
   const store = memory()
   const first = page(fake, store)
-  await first.session.say('a cottage')
+  await first.session.say('a whale')
   const mine = first.session.id
   for (const status of [503, 404]) {
     let down = true
@@ -456,34 +450,10 @@ test('a house that could not be loaded goes into the cupboard, and a 404 of a pr
   }
 })
 
-test('the last wish shows the most changed side once, including pieces taken away', async () => {
-  const p = page(broken(line => {
-    if (line.t === 'part' && line.answer.status === 'placed') {
-      for (const piece of line.answer.pieces) {
-        if (piece.id === 'trees.3') piece.side = 'left'
-        else if (piece.id.startsWith('trees.')) piece.side = 'right'
-      }
-    }
-    return line
-  }))
-  await p.session.say('a cottage')
-  await p.session.say('show the back')
-  assert.equal(p.session.sees, 'back')
-  p.t.log.length = 0
-  await p.session.say('trees')
-  assert.deepEqual(p.t.log, ['play add', 'play add', 'play add', 'show "right"'])
-  assert.equal(p.session.sees, 'right')
-  await p.session.say('mice')
-  assert.equal(p.t.log.at(-1), 'show "front"')
-  await p.session.say('undo')
-  await p.session.say('undo')
-  assert.equal(p.t.log.at(-1), 'show "right"')
-})
-
 test('the cupboard brings back the right name across reloads, including an older named house', async () => {
   const fake = createFake()
   const { session, store } = page(fake)
-  await session.say('a cottage')
+  await session.say('a whale')
   store.setItem('ginger.name', 'Apple Cottage')
   const first = page(fake, store).session
   await first.start()
@@ -503,21 +473,63 @@ test('the cupboard brings back the right name across reloads, including an older
   assert.equal(again.name, 'Snow Lodge')
 })
 
-test('a hand turn while trees land wins until an explicit show', async () => {
-  const { session, t } = page(createFake({ pace: 1 }))
-  await session.say('a cottage')
+test('a visitor can turn the board while a whole row lands', async () => {
+  const { session, t } = page(createFake())
+  await session.say('a whale')
+  const size = session.pieces
   t.log.length = 0
   const play = t.kitchen.play
-  t.kitchen.play = answer => {
-    play(answer)
-    if (answer.status === 'placed' && answer.pieces[0]?.id === 'trees.1') session.sees = 'left'
+  t.kitchen.play = (op, state) => {
+    play(op, state)
+    session.sees = 'left'
   }
   await session.say('trees')
-  assert.equal(session.sees, 'left')
-  assert.deepEqual(t.log, ['play add', 'play add', 'play add'])
-  const showing = session.say('show the back')
-  session.sees = 'right'
-  await showing
-  assert.equal(session.sees, 'back')
-  assert.equal(t.log.at(-1), 'show {"id":"back"}')
+  assert.equal(session.state().sees, 'left')
+  assert.equal(session.pieces, size + 3)
+  assert.deepEqual(t.log, ['play add'])
 })
+
+test('one look at the final revision, one village snapshot, one undo for both streams', async () => {
+  const fake = broken(line => line.t === 'done' ? { ...line, look: true } : line)
+  const looks: unknown[] = []
+  const p = page(async req => {
+    if (req.url.endsWith('/look')) looks.push(await req.clone().json())
+    return fake(req)
+  })
+  await p.session.say('the Taj Mahal')
+  assert.deepEqual(looks, [{ rev: p.session.rev - 1, picture: '/9j/2Q==' }])
+  assert.equal(p.session.state().before.length, 1)
+  const tag = await p.session.setOut('The Taj Mahal', 'Polly')
+  assert.equal(tag.pieces, p.session.pieces)
+  const board = p.session.state().board
+  assert.deepEqual((await p.session.neighbour(tag.id)).state.board, board)
+  await p.session.say('undo')
+  assert.equal(p.session.pieces, 0)
+  assert.deepEqual((await p.session.neighbour(tag.id)).state.board, board)
+})
+
+for (const skip of ['hidden', 'failed', 'oversize', 'new wish', 'Stop', 'hide while waiting']) {
+  test(`${skip} skips the look quietly`, { timeout: 5000 }, async () => {
+    const p = page(createFake({ empty: true }))
+    const waiting = Promise.withResolvers<void>()
+    p.tab.hidden = skip === 'hidden'
+    p.t.kitchen.picture = async () => {
+      if (skip === 'failed') throw Error('lost context')
+      if (skip === 'oversize') return 'A'.repeat(400_004)
+      waiting.resolve()
+      return new Promise<string>(() => {})
+    }
+    const first = p.session.say('a whale')
+    if (skip === 'new wish' || skip === 'Stop' || skip === 'hide while waiting') {
+      await waiting.promise
+      if (skip === 'new wish') await p.session.say('a snowman')
+      if (skip === 'Stop') await p.session.stop()
+      if (skip === 'hide while waiting') p.session.skipLook()
+    }
+    await first
+    assert.equal(p.session.busy, false)
+    assert.equal(p.asked.some(path => path.endsWith('/look')), false)
+    assert.equal(p.t.there.includes('snowman'), skip === 'new wish')
+    assert.deepEqual(p.said[0]?.added, [])
+  })
+}
