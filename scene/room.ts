@@ -75,21 +75,34 @@ const vertexShader = `
 function layer(p: Layer, order: number, maps: Maps, heat: Scalar, fade: Scalar) {
   const border = p.name === 'wall' || p.name === 'outside' ? .055 : .018
   const crop = { value: new THREE.Vector4(0, 0, 1, 1) }
-  return standing(p.name, order, p, new THREE.ShaderMaterial({
+  const edge = new THREE.Vector2(border, border)
+  const panel = standing(p.name, order, p, new THREE.ShaderMaterial({
     ...plain, vertexShader,
-    uniforms: { offMap: { value: maps.get(p.off) }, onMap: { value: maps.get(p.on) }, heat, fade, crop, border: { value: border } },
+    uniforms: { offMap: { value: maps.get(p.off) }, onMap: { value: maps.get(p.on) }, heat, fade, crop, border: { value: edge } },
     fragmentShader: `
       varying vec2 tex;
       uniform sampler2D onMap, offMap;
-      uniform float heat, fade, border;
+      uniform float heat, fade;
+      uniform vec2 border;
       uniform vec4 crop;
       void main() {
-        vec2 edge = smoothstep(vec2(0.), vec2(border), min(tex - crop.xy, crop.zw - tex));
+        vec2 edge = smoothstep(vec2(0.), border, min(tex - crop.xy, crop.zw - tex));
         gl_FragColor = mix(texture2D(offMap, tex), texture2D(onMap, tex), heat);
         gl_FragColor.a *= edge.x * edge.y * fade;
       }
     `,
   }))
+  // In portrait the sight line past the cloth can fall below the bricks.
+  // Reflect the margins into the dark without shifting the painted window.
+  if (p.name === 'wall') {
+    panel.scale.y = 1.5
+    const uv = panel.geometry.getAttribute('uv')
+    for (let i = 0; i < uv.count; i++) uv.setY(i, 1.5 * uv.getY(i) - .25)
+    for (const name of [p.off, p.on]) maps.get(name)!.wrapT = THREE.MirroredRepeatWrapping
+    crop.value.set(0, -.25, 1, 1.25)
+    edge.y = .3
+  }
+  return panel
 }
 
 function flame(fire: Fire, sheet: THREE.Texture<ImageBitmap>, tile: THREE.Vector2, fade: Scalar) {

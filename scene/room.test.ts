@@ -338,3 +338,27 @@ test('light from the room keeps the soft key shadow legible on the board', async
   }
   stage.dispose()
 })
+
+test('the painted wall reaches from the top of the canvas to the back of the cloth', async () => {
+  const stage = stageWithPictures()
+  await new Promise(resolve => setImmediate(resolve))
+  const { camera, world } = stage
+  const wall = mesh(world, 'wall')
+  const cloth = world.children.find(o => o instanceof T.Mesh && o.material instanceof T.MeshStandardMaterial)
+  assert.ok(cloth instanceof T.Mesh)
+  const seam = cloth.position.clone()
+  seam.z -= cloth.geometry.parameters.height / 2
+  for (const [w,h] of [[360,640], [390,844], [390,312], [640,720], [1280,800], [1920,1080]] as const) {
+    const far = { aim: 33, distance: Math.max(185, 123*h/w) }
+    for (const pose of [{ aim: 1, distance: 42 }, stage.layout(w,h).empty, { aim: 33, distance: 155 }, far]) {
+      stage.frame(pose, w/h, h)
+      const box = new T.Box3().setFromObject(wall)
+      for (const y of [1, seam.clone().project(camera).y]) {
+        const ray = new T.Vector3(0, y, 0).unproject(camera).sub(camera.position)
+        const hit = camera.position.y + ray.y * (wall.position.z - camera.position.z) / ray.z
+        assert.ok(hit > box.min.y && hit < box.max.y, w+'x'+h+' wall '+box.min.y+' to '+box.max.y+' misses '+hit)
+      }
+    }
+  }
+  stage.dispose()
+})
