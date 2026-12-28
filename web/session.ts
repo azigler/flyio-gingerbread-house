@@ -421,7 +421,7 @@ export class Session {
         return
       case 'part':
         await this.part(line.rev, line.op, !turn.changed && !turn.looking)
-        if (line.op.op !== 'show') turn.changed = true
+        if (line.op.op !== 'show') turn.changed = line.op.op !== 'undo'
         return
       case 'done':
         if (line.rev !== this.rev || line.pieces !== this.pieces) await this.fetchHouse()

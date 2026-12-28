@@ -31,7 +31,7 @@ export async function turn(store: Store, gateway: Gateway, saved: Saved, wish: W
       const next = { ...saved, state, rev: saved.rev + 1 }
       if (!store.save(next)) { refused++; return }
       Object.assign(saved, next)
-      newWish = false
+      newWish = op.op === 'undo'
     }
     placed++
     if (op.op === 'add') added++
