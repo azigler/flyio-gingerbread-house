@@ -7,7 +7,8 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import example from '../rules/example-house.json' with { type: 'json' }
 import { openHouse } from '../rules/index.ts'
-import type { State } from '../rules/types.ts'
+import { open } from '../sculpt/index.ts'
+import type { State2 } from '../sculpt/types.ts'
 
 const house = openHouse()
 const answers = house.apply([
@@ -57,7 +58,7 @@ try {
     })
     await page.goto('http://localhost:4802/?capture=1&perf=1&weak=' + Number(level === 'weak'))
     await page.waitForSelector('canvas[data-scene-state="ready"]', { timeout: 90_000 })
-    const frames = await page.evaluate((saved: State) => {
+    const frames = await page.evaluate((saved: State2) => {
       const scene = window.scene!
       const { step } = (window as Window & typeof globalThis & {
         __motionProof: { step(dt: number, t: number): void }
@@ -71,7 +72,7 @@ try {
       const still = draw(1 / 30)
       scene.show('right')
       return { landed, still, turning: draw(.5) }
-    }, saved)
+    }, open(saved))
     console.log(door, level, frames)
     assert.deepEqual(errors, [])
     for (const frame of Object.values(frames) as { level: string; parts: number; calls: number; triangles: number }[]) {

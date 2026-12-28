@@ -1,38 +1,132 @@
-// Walks through the page in a real browser, checks what only a browser can show, and takes pictures.
-// By hand: PLAYWRIGHT=<folder of playwright> node tests/pictures.ts <folder for the pictures> [phone|tall|desk] [tour|talk|walk]
-// `tour` is the first visit, `talk` a whole turn with the 3D table; `walk` is the book, the village and the keys, in a browser without 3D, which is
-// quick and shows the painted table. Each part of each size can run beside the others.
-// `tall talk` runs into the time limit of the browser on a machine without a graphics chip; `phone talk` does the same steps.
+// Run in the browser slot: node tests/pictures.ts .scratch [all|phone|tall|desk] [arrows|tour|talk|walk|build]
+// Walk uses the painted fallback. Build sends a typed wish to the fixture bakery with WebGL on.
 import assert from 'node:assert/strict'
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { createRequire } from 'node:module'
 import { createServer } from 'vite'
 import { SANTA } from '../web/lines.ts'
 
-const from = process.env.PLAYWRIGHT
-const to = process.argv[2]
-if (!from || !to) throw new Error('PLAYWRIGHT=<folder> node tests/pictures.ts <folder for the pictures>')
-const { chromium } = (await import(pathToFileURL(join(from, 'index.mjs')).href)) as { chromium: any }
+function noWebGL() {
+  Object.defineProperty(window, 'WebGL2RenderingContext', { value: undefined })
+  const get = HTMLCanvasElement.prototype.getContext
+  HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...args: unknown[]) {
+    return type === 'webgl2' ? null : Reflect.apply(get, this, [type, ...args])
+  } as typeof get
+}
+
+async function checkSound(page: any) {
+  if (existsSync('web/kitchen-sound.mjs')) return
+  assert.equal(await page.locator('#sound').count(), 0)
+  const log = await page.evaluate(async () => {
+    const { sound } = await import(new URL('/web/sound.ts', location.href).href)
+    const events: string[] = []
+    const studio = {
+      createKitchenSound: () => ({
+        unlock: async () => events.push('unlock'),
+        listening: (quiet: boolean) => events.push(quiet ? 'quiet' : 'ready'),
+        fire: ({ pan }: { pan: number }) => events.push(pan < 0 ? 'left' : 'right'),
+        music: () => events.push('music'),
+        land: ({ of }: { of: string }) => events.push(of),
+        stop: () => events.push('stop'),
+      }),
+    }
+    const holder = document.createElement('div')
+    const room = sound(holder, studio)
+    room.land({ of: 'early' })
+    events.push('touch')
+    window.dispatchEvent(new PointerEvent('pointerdown'))
+    await Promise.resolve()
+    room.land({ of: 'icing' })
+    room.listening(true)
+    room.land({ of: 'while recording' })
+    room.listening(false)
+    room.land({ of: 'gumdrop' })
+    holder.querySelector('button')!.click()
+    room.land({ of: 'muted' })
+    holder.replaceChildren()
+    sound(holder, studio)
+    events.push(holder.innerText)
+    return events
+  })
+  assert.deepEqual(log, ['touch', 'unlock', 'ready', 'left', 'music', 'icing', 'quiet', 'ready', 'gumdrop', 'stop', 'Sound off'])
+}
+
+const from = process.env.PLAYWRIGHT ?? '/home/ubuntu/digestd/bin/node_modules/playwright'
+const { chromium } = createRequire(join(from, 'package.json'))(from)
+const to = process.argv[2] ?? '.scratch'
 mkdirSync(to, { recursive: true })
 
+delete process.env.API
 process.env.PACE = '12'
-const server = await createServer({ server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
+const server = await createServer({ cacheDir: '.scratch/vite', server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
+let browser: any
+try {
 await server.listen()
 const home = server.resolvedUrls?.local[0]
 const part = process.argv[4]
 const painted = part === 'walk'
-const browser = await chromium.launch({
-  args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', ...(painted ? ['--disable-3d-apis'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])],
+browser = await chromium.launch({
+  args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 })
 const sizes = { phone: [390, 664, true], tall: [390, 844, true], desk: [1440, 900, false] } as const
 
-for (const [name, [width, height, touch]] of Object.entries(sizes)) {
-  if (process.argv[3] && process.argv[3] !== name) continue
+if (part === 'arrows') {
+  const page = await browser.newPage({ reducedMotion: 'reduce' })
+  const errors: string[] = []
+  page.on('pageerror', (e: Error) => errors.push(e.message))
+  await page.addInitScript(noWebGL)
+  await page.goto(home)
+  await page.waitForSelector('[data-kitchen]')
+  await page.evaluate(() => document.fonts.ready)
+  for (const selector of ['#talk', '#table', '#cover']) {
+    for (const [width, height] of [[360, 640], [390, 844], [899, 640], [900, 640], [1440, 900], [1600, 1000]]) {
+      await page.setViewportSize({ width, height })
+      const points = await page.evaluate(async (target: string) => {
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        const rect = document.querySelector(target)!.getBoundingClientRect()
+        const line = document.querySelector<SVGLineElement>('.arrow line')!
+        const matrix = line.getScreenCTM()!
+        const start = line.getPointAtLength(0).matrixTransform(matrix)
+        const tip = line.getPointAtLength(line.getTotalLength()).matrixTransform(matrix)
+        const dx = tip.x - start.x, dy = tip.y - start.y
+        // Intersect the ray with the two slabs of the target, in screen pixels.
+        const times = (lo: number, hi: number, origin: number, d: number) =>
+          d ? [(lo - origin) / d, (hi - origin) / d].sort((a,b) => a-b)
+            : origin >= lo && origin <= hi ? [-Infinity, Infinity] : [-Infinity, -Infinity]
+        const x = times(rect.left, rect.right, start.x, dx)
+        const y = times(rect.top, rect.bottom, start.y, dy)
+        return {
+          card: document.querySelector('#tour')!.getBoundingClientRect().toJSON(),
+          target: rect.toJSON(),
+          start: [start.x, start.y], tip: [tip.x, tip.y],
+          hits: Math.hypot(dx, dy) > 20 && Math.max(1, x[0]!, y[0]!) <= Math.min(x[1]!, y[1]!),
+          visible: tip.x > 0 && tip.x < innerWidth && tip.y > 0 && tip.y < innerHeight,
+        }
+      }, selector)
+      await page.screenshot({ timeout: 120_000, path: join(to, `${width}-${selector.slice(1)}.png`) })
+      assert.ok(points.hits && points.visible, JSON.stringify({ selector, width, height, points }))
+    }
+    await page.click('#tour .green')
+  }
+  await checkSound(page)
+  assert.deepEqual(errors, [])
+  await page.close()
+  console.log('All three arrows point into their targets after each of six resizes.')
+} else for (const [name, [width, height, touch]] of Object.entries(sizes)) {
+  if (part === 'build' && name === 'phone' && process.argv[3] === 'all') continue
+  if (process.argv[3] && process.argv[3] !== 'all' && process.argv[3] !== name) continue
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: touch && painted ? 2 : 1, hasTouch: touch, isMobile: touch, permissions: ['microphone'] })
   const page = await context.newPage()
   const wrong: string[] = []
-  page.on('console', (m: any) => m.type() === 'error' && wrong.push(m.text()))
+  const looks: { rev: number; picture: string }[] = []
+  page.on('request', (req: any) => {
+    if (req.url().endsWith('/look')) looks.push(req.postDataJSON())
+  })
+  page.on('console', (m: any) => {
+    if (painted && m.text().endsWith('THREE.WebGLRenderer: Error creating WebGL context.')) return
+    if (m.type() === 'error') wrong.push(m.text())
+  })
   page.on('pageerror', (e: any) => wrong.push(String(e)))
   // The browser does not show the bytes of a sound to a test, so the page counts them on their way out.
   await page.addInitScript(() => {
@@ -43,19 +137,22 @@ for (const [name, [width, height, touch]] of Object.entries(sizes)) {
     }
   })
   const shot = async (what: string) => {
-    await page.screenshot({ path: join(to, `${name}-${what}.png`) })
+    await page.screenshot({ timeout: 120_000, path: join(to, `${name}-${what}.png`) })
     console.log(`${name}-${what}.png`)
   }
   const inView = async (selector: string) => {
     const box = await page.locator(selector).boundingBox()
     assert.ok(box && box.y >= 0 && box.y + box.height <= height + 1, `${name}: ${selector} shows without a scroll: ${JSON.stringify(box)}`)
   }
-  const rest = () => page.waitForFunction(() => document.querySelector('#aside button')?.textContent?.startsWith('Set it out'), null, { timeout: 60_000 })
+  const rest = () => page.waitForFunction(() => document.querySelector('#aside button')?.textContent?.startsWith('Set it out'), null, { timeout: 180_000 })
 
   // Walk the whole page with storage denied, including the tour, names and cupboard.
-  if (painted) await page.addInitScript(() => {
-    Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('Denied', 'SecurityError') } })
-  })
+  if (painted) {
+    await page.addInitScript(noWebGL)
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('Denied', 'SecurityError') } })
+    })
+  }
   await page.goto(home)
   await page.waitForSelector('[data-kitchen]')
   await page.evaluate(() => {
@@ -67,13 +164,40 @@ for (const [name, [width, height, touch]] of Object.entries(sizes)) {
     }).observe(document.querySelector('#announce')!, { childList: true })
   })
   const checkSpeech = async () => {
-    await page.waitForFunction(() => (window as unknown as { read: string[] }).read.join(' ').includes('Shall I build you a tower for it?'))
+    await page.waitForFunction(() => {
+      const last = document.querySelector('#notes .santa:last-child p:last-child')?.textContent
+      return last && (window as unknown as { read: string[] }).read.join(' ').includes(last)
+    })
     const spoken = await page.evaluate(() => (window as unknown as { read: string[] }).read.join(' '))
     const mine = await page.textContent('#notes .mine p')
     const santa = (await page.locator('#notes .santa:last-child p').allTextContents()).join(' ')
     assert.equal(spoken.replace(/\s+/g, ' '), `You said: ${mine} ${santa}`.replace(/\s+/g, ' '))
   }
-  if (!painted) {
+  if (part === 'build') {
+    await page.waitForSelector('#table[data-scene-state=ready]')
+    await page.click('#cover')
+    await page.waitForSelector('#book')
+    await page.locator('#book').evaluate((el: HTMLElement) => Promise.all(el.getAnimations().map(animation => animation.finished)).then(() => {}))
+    await shot('book')
+    await page.locator('.ideas button').first().click()
+    assert.equal(await page.inputValue('#words'), SANTA.ideas[0])
+    if (await page.isVisible('#book')) await page.click('.shut')
+    await page.press('#words', 'Enter')
+    await page.waitForSelector('#aside .red')
+    await rest()
+    await page.evaluate(() => window.scene!.settled())
+    await checkSpeech()
+    assert.equal(looks.length, 1)
+    const jpeg = Buffer.from(looks[0]!.picture, 'base64')
+    assert.ok(jpeg.length <= 300000 && jpeg.readUInt16BE(0) === 0xffd8)
+    const pieces = await page.evaluate(() => window.scene!.partsDrawn)
+    assert.equal(await page.innerText('#title p'), SANTA.yoursUnder(pieces))
+    assert.ok(pieces > looks[0]!.rev)
+    assert.equal(await page.locator('#notes .mine').count(), 1)
+    assert.match(await page.innerText('#notes .santa:last-child'), /shine/, `${pieces} pieces after the repair`)
+    console.log(name, pieces, 'pieces, one JPEG of', jpeg.length, 'bytes')
+    await shot('whale')
+  } else if (!painted) {
   await page.waitForTimeout(900)
   await inView('#talk')
   await inView('#words')
@@ -171,11 +295,11 @@ for (const [name, [width, height, touch]] of Object.entries(sizes)) {
   await checkSpeech()
   await page.click('#cover')
   await page.waitForTimeout(700)
-  await page.click('.part >> text=long drips')
+  assert.equal(await page.locator('.shelf .plate').count(), 15)
   await shot('9-book')
   await inView('#talk')
   await page.locator('.ideas button').first().click()
-  assert.match(await page.inputValue('#words'), /haunted/)
+  assert.equal(await page.inputValue('#words'), SANTA.ideas[0])
   if (!(await page.locator('#book').isHidden())) await page.click('.shut')
 
   await page.fill('#words', 'Put a snowman out front, and more gumdrops.')
@@ -191,10 +315,10 @@ for (const [name, [width, height, touch]] of Object.entries(sizes)) {
   await page.waitForSelector('.plot')
   await page.waitForTimeout(900)
   await shot('11-village')
-  // Both village actions fail once. Only a confirmed report gets a thank you.
+  // A failed copy can be tried again.
   await page.evaluate(() => {
     const send = window.fetch
-    const fail = new Set(['report', 'houses'])
+    const fail = new Set(['houses'])
     window.fetch = (path, init) => {
       if (init?.method === 'POST' && fail.delete(String(path).split('/').at(-1)!)) {
         return Promise.resolve(new Response(null, { status: 503 }))
@@ -203,13 +327,6 @@ for (const [name, [width, height, touch]] of Object.entries(sizes)) {
     }
   })
   const plot = page.locator('.plot').nth(1)
-  const report = plot.locator('button.link')
-  await report.click()
-  await plot.locator('[role=alert]').waitFor()
-  assert.equal(await plot.locator('[role=status]').count(), 0)
-  assert.ok(await report.isEnabled())
-  await report.click()
-  await plot.locator('[role=status]').waitFor()
   const bring = plot.locator('.bring')
   await bring.click()
   await plot.locator('[role=alert]').waitFor()
@@ -218,7 +335,7 @@ for (const [name, [width, height, touch]] of Object.entries(sizes)) {
   await page.waitForFunction(() => document.querySelector('#village')?.hasAttribute('hidden'))
   await page.waitForTimeout(900)
   await shot('12-brought')
-  const back = page.getByRole('button', { name: 'Bring back the house I had before' })
+  const back = page.getByRole('button', { name: SANTA.putBack })
   assert.ok(await back.isVisible())
   await page.getByRole('button', { name: 'Start on a fresh board' }).click()
   await page.locator('#notes').getByText(SANTA.fresh).waitFor()
@@ -260,8 +377,11 @@ for (const [name, [width, height, touch]] of Object.entries(sizes)) {
   )
   assert.deepEqual(small, [], 'the smallest text is 16 px')
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'nothing sticks out to the side')
-  console.log(`${name}: errors in the console:`, wrong)
+  assert.deepEqual(wrong, [])
+  console.log(`${name} passed.`)
   await context.close()
 }
-await browser.close()
-await server.close()
+} finally {
+  await browser?.close()
+  await server.close()
+}

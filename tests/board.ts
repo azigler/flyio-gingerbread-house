@@ -2,26 +2,26 @@
 // All requests stay in memory, including the one for the page.
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { createRequire } from 'node:module'
+import { STUFFS } from '../sculpt/types.ts'
 import { bakery } from '../server/app.ts'
 import { fakes } from '../server/fakes.ts'
 import { Store } from '../server/store.ts'
 import { frontAngle } from '../scene/framing.ts'
 
-const from = process.env.PLAYWRIGHT
-if (!from) throw Error('Set PLAYWRIGHT to the folder containing Playwright')
-const { chromium } = await import(pathToFileURL(join(from, 'index.mjs')).href)
+const from = process.env.PLAYWRIGHT ?? '/home/ubuntu/digestd/bin/node_modules/playwright'
+const { chromium } = createRequire(join(from, 'package.json'))(from)
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
 const speech = 'The elves are busy setting out the sweets and rolling the dough, while the reindeer watch from the snowy garden and the little mice hide under the table, waiting for a crumb of gingerbread. '.repeat(2) + 'Here comes the last one!'
 const orders = [
-  { op: 'row', id: 'drops', part: 'lime gumdrop', on: 'board', along: [[-6, -12], [6, -12]], count: 4 },
-  { op: 'add', id: 'mouse', part: 'mouse, red scarf', on: 'board', at: [15, 0] },
+  { id: 'drops', shape: 'gumdrop', color: 'lime', many: { along: [[-6, 0, -12], [6, 0, -12]], count: 4 } },
+  { id: 'baker', shape: 'ginger person', at: [15, 0, 0] },
 ]
 try {
   for (const [width, height, touch] of [[390, 664, true], [1280, 760, false]] as const) {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch })
     const page = await context.newPage()
-    const app = bakery(new Store(':memory:'), fakes(speech + '\n---\n' + JSON.stringify(orders)))
+    const app = bakery(new Store(':memory:'), fakes(speech + '\n---\n' + orders.map(order => JSON.stringify(order)).join('\n')))
     const review = Promise.withResolvers<void>()
     await page.route('**/*', async (route: any) => {
       const req = route.request()
@@ -65,10 +65,10 @@ try {
       }
       sample()
     })
-    await page.fill('#words', 'A few sweets and a mouse')
+    await page.fill('#words', 'A few sweets and a baker')
     await page.click('#write button')
     await page.waitForFunction((a: number) => window.scene!.partsDrawn === 5 && !window.scene!.partsInAir
-      && Math.abs(window.scene!.view.angle - a) < .0001, frontAngle)
+      && Math.abs(window.scene!.view.angle - a) < .0001, side)
     const angles: number[] = await page.evaluate(() => (window as any).angles)
     assert.ok(angles.length && angles.every(a => Math.abs(a - side) < .0001), JSON.stringify(angles))
     assert.equal(await page.textContent('#notes li:last-child'), speech)
@@ -110,11 +110,11 @@ try {
     await page.reload()
     await named()
     await page.click('#cover')
-    await page.waitForSelector('.part')
+    await page.waitForSelector('.shelf li')
     const book = await page.evaluate(async () => {
       await document.fonts.ready
       const pages = document.querySelector('.pages')!
-      const parts = [...pages.querySelectorAll('.part')]
+      const parts = [...pages.querySelectorAll('.shelf li')]
       const outside = parts.filter(button => {
         const box = button.getBoundingClientRect()
         const label = document.createRange()
@@ -127,7 +127,7 @@ try {
         overflow: pages.scrollWidth - pages.clientWidth }
     })
     console.log(width, height, book)
-    assert.deepEqual(book, { count: 49, outside: [], overflow: 0 })
+    assert.deepEqual(book, { count: STUFFS.length, outside: [], overflow: 0 })
     console.log(width, height, touch ? 'touch' : 'mouse', angles.length, 'frames in flight, view and slip passed')
     await context.close()
   }

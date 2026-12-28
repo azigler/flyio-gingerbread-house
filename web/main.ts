@@ -7,6 +7,7 @@ import { LateKitchen } from './kitchen.ts'
 import { LeafView } from './leaf.ts'
 import { SANTA } from './lines.ts'
 import { KEYS, Session } from './session.ts'
+import { sound } from './sound.ts'
 import { tour } from './tour.ts'
 
 const talk = need<HTMLButtonElement>('#talk')
@@ -21,6 +22,7 @@ const toVillage = need<HTMLButtonElement>('#to-village')
 const leafEl = need<HTMLElement>('#leaf')
 
 const leaf = new LeafView()
+const room = sound(need('#kitchen'))
 let session: Session
 const kitchen = new LateKitchen(
   need<HTMLCanvasElement>('#table'),
@@ -28,8 +30,9 @@ const kitchen = new LateKitchen(
   (side) => {
     session.sees = side
   },
+  room.land,
 )
-session = new Session({ fetch: (path, init) => fetch(path, init), store, kitchen, leaf })
+session = new Session({ fetch: (path, init) => fetch(path, init), hidden: () => document.hidden, store, kitchen, leaf })
 
 // ---- the button
 const ear = new Microphone()
@@ -80,9 +83,11 @@ const hold = new Hold({
     void session.say(sound)
   },
   state: (state) => {
+    room.listening(state !== 'rest')
     talk.dataset.state = state
     says.textContent = state === 'rest' ? rest : LABEL[state]
     if (state === 'hearing') {
+      session.skipLook()
       levels.length = 0
       intro.end()
       drawWave()
@@ -133,7 +138,10 @@ function releaseAll(): void {
 addEventListener('blur', releaseAll)
 addEventListener('pagehide', releaseAll)
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) releaseAll()
+  if (document.hidden) {
+    session.skipLook()
+    releaseAll()
+  }
 })
 talk.addEventListener('contextmenu', (e) => e.preventDefault())
 // Enter, or the double tap of a screen reader: once to begin, once more to send.
