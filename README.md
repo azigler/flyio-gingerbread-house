@@ -4,11 +4,11 @@ Hold the big red button, tell Santa your wildest idea, and watch him build it in
 
 **Come and bake one: https://gingerbread-bdidx.sprites.app**
 
-![A gingerbread castle with two waffle cone towers, on a gingham tablecloth in front of a fireplace](docs/kitchen.jpg)
+![A gingerbread octopus in a captain's hat pulls down a leaning lighthouse, on a gingham tablecloth in front of a fireplace](docs/kitchen.jpg)
 
 Ask for a whale carrying a village on its back, or a city hanging upside down from a cloud. If you change your mind once you see it, just say so, with something like "make the roof chocolate" or "put that back". Once you're happy, set it out in the village for everybody to see. You can also bring a neighbor's creation back to your own table and see what you'd do with it.
 
-![The village: a row of gingerbread houses in the snow, each with a name tag](docs/village.jpg)
+![The village in the snow: a sleeping dragon wrapped around a castle, a teapot with a cottage inside and the Sydney Opera House, each with a name tag](docs/village.jpg)
 
 It was built for [Hack-mas 2026](https://fly.io/hackmas), Fly.io's holiday hackathon, and it all lives on one [Sprite](https://sprites.dev).
 
