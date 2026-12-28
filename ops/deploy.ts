@@ -94,6 +94,17 @@ async function servesPage(url: string) {
   return response.status === 200
 }
 
+async function snapshot(next: string, sha: string, first: boolean) {
+  const dir = `${home}/data`
+  const name = `bakery-${Date.now()}-${sha}.sqlite`
+  const result = await run(`node ${next}/ops/backup.ts ${dir} ${name} ${first ? 'first' : 'upgrade'}`)
+  if (first && result === 'first install') return
+  if (result !== 'verified') throw Error('Unconfirmed database backup')
+  console.log('To restore on the Sprite with http stopped, run this line before starting the old release:')
+  console.log(`node --input-type=module -e 'import {DatabaseSync,backup} from "node:sqlite"; ` +
+    `using db=new DatabaseSync("${dir}/${name}",{readOnly:true}); await backup(db,"${dir}/bakery.sqlite")'`)
+}
+
 export async function activate(sha: string, next: string, wait = () => new Promise(resolve => setTimeout(resolve, 1000))) {
   await run(`mkdir -p ${next} ${home}/data && tar -xf /home/sprite/app.tar -C ${next} && rm /home/sprite/app.tar`)
   await call('PUT', '?', JSON.stringify({ config: { idle_timeout_ms: 300_000 } }))
@@ -101,6 +112,7 @@ export async function activate(sha: string, next: string, wait = () => new Promi
   const previous = await run(`if [ -L ${current} ]; then readlink -f ${current}; fi`)
   const priorSha = /^\/home\/sprite\/app\/releases\/([a-f0-9]+)-\d+$/.exec(previous)?.[1]
   if (previous && !priorSha) throw Error('Unknown current release path')
+  await snapshot(next, sha, !previous)
   let ready
   try {
     await run(`ln -sfn ${next} ${current}`)
