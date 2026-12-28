@@ -14,19 +14,57 @@ type Slice = { layer: Layer; matrix: T.Matrix4; copy: Copy; cane: boolean }
 type Template = { layers: Layer[]; triangles: number }
 type Cache = Map<string, Template>
 
-function template(cache: Cache, look: Look, n: number, limit: number) {
+// Reduction clusters vertices. Only copy the survivors to the board, even
+// when the original stamp contained thousands of points.
+function compact(source: T.BufferGeometry) {
+  const lookup = new Map<number, number>()
+  const result = new T.BufferGeometry()
+  const indices = Array.from(source.index!.array, i => {
+    if (!lookup.has(i)) lookup.set(i, lookup.size)
+    return lookup.get(i)!
+  })
+  result.setIndex(indices)
+  for (const [name, attr] of Object.entries(source.attributes)) {
+    const field = new T.BufferAttribute(new Float32Array(lookup.size * attr.itemSize), attr.itemSize)
+    for (const [from, to] of lookup) field.copyAt(to, attr as T.BufferAttribute, from)
+    result.setAttribute(name, field)
+  }
+  return result
+}
+
+function simplify(layers: Layer[], limit: number) {
+  const result: Layer[] = []
+  let remaining = layers.reduce((sum, l) => sum + triangleCount(l.geometry), 0)
+  for (const [i, layer] of layers.entries()) {
+    let geometry = layer.geometry
+    const cost = triangleCount(geometry)
+    // Keep the body before spending the rest on extra details and piping.
+    const share = Math.min(limit, Math.max(12, Math.floor(limit * Math.max(i ? 0 : .38, cost / remaining))))
+    if (share < 8) break
+    if (cost > share) {
+      const small = reduceGeometry(geometry, share, [1, 1, 1])
+      if (triangleCount(small) > share) {
+        if (i) continue
+        geometry.computeBoundingBox()
+        const box = geometry.boundingBox!
+        geometry = new T.OctahedronGeometry(.5).scale(...box.getSize(new T.Vector3()).toArray())
+          .translate(...box.getCenter(new T.Vector3()).toArray())
+      } else geometry = compact(small)
+    }
+    result.push({ ...layer, geometry })
+    limit -= triangleCount(geometry)
+    remaining -= cost
+  }
+  return result
+}
+
+function template(cache: Cache, look: Look, n: number, limit = Infinity) {
   const key = JSON.stringify([look, n, limit])
   const known = cache.get(key)
   if (known) return known
-  const layers = shape(look, n)
-  const total = layers.reduce((sum, l) => sum + triangleCount(l.geometry), 0)
-  let triangles = 0
-  for (const layer of layers) {
-    const g = layer.geometry
-    const share = Math.floor(limit * triangleCount(g) / total)
-    if (total > limit) layer.geometry = reduceGeometry(g, Math.max(12, share), [1, 1, 1])
-    triangles += triangleCount(layer.geometry)
-  }
+  const source = shape(look, n)
+  const layers = limit === Infinity ? source : simplify(source, limit)
+  const triangles = layers.reduce((sum, l) => sum + triangleCount(l.geometry), 0)
   const result = { layers, triangles }
   cache.set(key, result)
   return result
@@ -133,24 +171,31 @@ export function sculpture(board: Board, detail: Detail, budget: number, cache: C
   })
   let triangles = 0
   const used = new Set<Template>()
-  const average = budget / Math.max(1, items.length)
-  // Small shapes give their unused share to larger ones and to long strokes.
-  const drafts = items.map(({ look, n }) => template(cache, look, n, Infinity))
-  const expected = drafts.reduce((sum, d) => sum + d.triangles, 0)
+  // Treat every repeat of a stamp alike, even when the last one is mirrored.
+  const batches = new Map<Template, typeof items>()
+  let expected = 0
+  for (const item of items) {
+    const draft = template(cache, item.look, item.n)
+    expected += draft.triangles
+    const batch = batches.get(draft)
+    if (batch) batch.push(item)
+    else batches.set(draft, [item])
+  }
   const ratio = Math.min(1, Math.sqrt(budget / Math.max(1, expected)))
-  const order = items.map((_, i) => i).sort((a, b) => drafts[a]!.triangles - drafts[b]!.triangles)
-  for (const [rank, i] of order.entries()) {
-    const { copy, look, matrix, n } = items[i]!
-    const limit = Math.max(20, (budget - triangles) / (items.length - rank))
+  let left = items.length
+  for (const [draft, batch] of [...batches].sort(([a], [b]) => a.triangles - b.triangles)) {
+    const { look, n } = batch[0]!
+    const limit = Math.max(12, Math.floor((budget - triangles) / left))
     const resolution = Math.max(6, Math.round(n * ratio / 2) * 2)
-    const target = expected <= budget ? Infinity : Math.max(Math.floor(average * .55), Math.floor(limit / 16) * 16)
-    const draft = drafts[i]!
-    const chosen = draft.triangles <= target ? draft : template(cache, look, resolution, target)
+    const chosen = draft.triangles <= limit ? draft : template(cache, look, resolution, limit)
     used.add(draft).add(chosen)
-    triangles += chosen.triangles
-    for (const layer of chosen.layers) {
-      const bucket = layer.of === 'candy glass' ? clear : solid
-      bucket.push({ layer, copy, matrix, cane: look.shape === 'candy cane' })
+    left -= batch.length
+    triangles += chosen.triangles * batch.length
+    for (const { matrix, copy } of batch) {
+      for (const layer of chosen.layers) {
+        const bucket = layer.of === 'candy glass' ? clear : solid
+        bucket.push({ layer, copy, matrix, cane: look.shape === 'candy cane' })
+      }
     }
   }
   for (const [key, entry] of cache) if (!used.has(entry)) cache.delete(key)
@@ -174,7 +219,8 @@ export function model(state: State2, detail: Detail) {
   const group = new T.Group()
   const old = state.board.old.length ? legacy(state.board.old, detail === 'village') : undefined
   if (old) group.add(old.group)
-  const fresh = sculpture(state.board, detail, detail === 'village' ? 26000 : 150000)
+  const budget = detail === 'village' ? 26000 : 150000 - (old?.triangles ?? 0)
+  const fresh = sculpture(state.board, detail, budget)
   group.add(fresh.group)
   return {
     group, triangles: fresh.triangles + (old?.triangles ?? 0),
