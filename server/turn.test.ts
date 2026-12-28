@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { readFileSync, readdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { empty } from '../sculpt/index.ts'
 import { opus, sol, type Gateway } from '../agent/connectors.ts'
@@ -192,4 +193,28 @@ test('a broken stream after a byte keeps the work and never falls back', async (
   assert.ok(last?.t === 'done' && last.line === oven && last.pieces === 1)
   assert.equal(store.db.prepare('SELECT count(*) n FROM calls').get()?.n, 1)
   store.db.close()
+})
+
+test('every fixture streams to the last line, including both halves of the split octopus line', async t => {
+  const store = new Store(':memory:')
+  t.after(() => store.db.close())
+  const builds = new URL('../fixtures/builds/', import.meta.url)
+  const files = readdirSync(builds).filter(file => file.endsWith('.txt'))
+  assert.equal(files.length, 40)
+  let parts = 0, refused = 0
+  for (const file of files) {
+    const saved = store.create('guest', empty())
+    const answer = readFileSync(new URL(file, builds), 'utf8')
+    const events: SayLine[] = []
+    await turn(store, fakes(answer), saved, { text: file }, new AbortController().signal, e => events.push(e))
+    const end = events.at(-1)
+    assert.ok(end?.t === 'done' && end.look && !end.line, file)
+    const accepted = events.filter(e => e.t === 'part').length
+    assert.equal(accepted + end.refused, answer.trim().split('---\n')[1]!.split('\n').length, file)
+    assert.equal(end.refused, file === 'octopus--r3-opus.txt' ? 2 : 0, file)
+    assert.deepEqual(store.house(saved.id, 'guest')!.state, saved.state, file)
+    parts += accepted
+    refused += end.refused
+  }
+  t.diagnostic(`${files.length} builds, ${parts} accepted lines, ${refused} refused`)
 })
