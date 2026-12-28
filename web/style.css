@@ -279,6 +279,11 @@ h1, h2, h3 { font-family: var(--title); font-weight: 400; line-height: 1.08; tex
   filter: drop-shadow(0 1px 2px var(--cream));
 }
 
+/* Leave the paper clear behind the phone arrows without moving their targets. */
+@media (max-width: 899px) and (min-height: 481px) {
+  #tour ~ #leaf #notes, #tour[data-card='1'] ~ #leaf header { visibility: hidden; }
+}
+
 /* ---- the paper slip for setting a house out */
 dialog { width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 20px 22px 14px; border: 0; color: var(--ink); background: url(./paper.svg), linear-gradient(100deg, #f8efd9, var(--paper)); box-shadow: 0 14px 40px rgb(20 6 2 / .6); }
 dialog[open] { animation: rise .35s var(--out); }
