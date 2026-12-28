@@ -25,8 +25,8 @@ function spot() {
 // Distant roofs and snowy firs move more slowly than the street.
 function skyline(map: T.Texture) {
   const far = new T.Group()
-  function batch(geometry: T.BufferGeometry, material = new T.MeshBasicMaterial()) {
-    const mesh = new T.InstancedMesh(geometry, material, 512)
+  function batch(geometry: T.BufferGeometry, material: T.Material = new T.MeshLambertMaterial({ color: 0xb2caed }), capacity = 160) {
+    const mesh = new T.InstancedMesh(geometry, material, capacity)
     mesh.count = 0
     far.add(mesh)
     const stamp = new T.Object3D()
@@ -39,30 +39,42 @@ function skyline(map: T.Texture) {
     }
   }
   const mound = batch(new T.SphereGeometry(1, 24, 12))
-  const block = batch(new T.BoxGeometry())
+  const block = batch(new T.BoxGeometry(), new T.MeshBasicMaterial())
   const roof = batch(new T.ConeGeometry(.707, 1, 4).rotateY(Math.PI / 4))
-  const pine = batch(new T.ConeGeometry(.5, 1, 8))
+  const pine = batch(new T.ConeGeometry(.5, 1, 8), new T.MeshLambertMaterial({ color: 0xb2caed, flatShading: true }), 9 * (15 * 3 + 4 * 8))
   const glow = batch(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false, opacity: .5 }))
-  for (let i = -1; i < 6; i++) {
-    mound(i + .28, -.37, -1.4, .86, .36, .35, 0x647dab)
-    mound(i + .75, -.31, -1.22, .66, .28, .28, 0x526d9e)
-    for (let j = 0; j < 14; j++) {
-      const x = i + j / 14
-      const h = .11 + .2 * Math.cos(j * 2.13) ** 2
-      pine(x, -.11 + h / 2, -.98, h * .46, h, h * .46, 0x355381)
-    }
-    for (const x of [i + .12, i + .55, i + .72]) {
-      block(x, -.045, -.8, .14, .14, .12, 0x2c4268)
-      roof(x, .071, -.8, .19, .12, .17, 0xaecbf0)
-      for (const dx of [-.038, 0, .038]) block(x + dx, -.021, -.734, .018, .032, .005, 0xffd080)
-      glow(x, -.02, -.72, .24, .15, 1, 0xffb460)
-    }
-    for (const [offset, height] of [[.28, .35], [.36, .21], [.91, .26]] as const) {
+  // Four hills make one repeating stretch of the distant street.
+  for (let i = -1; i < 8; i++) {
+    const bend = (i + 4) % 4
+    mound(i + .28, -.37, -1.4, .86, .36 + .04 * Math.sin(bend * 2), .35, 0x7893c1)
+    mound(i + .75, -.31, -1.22, .66, .28, .28, 0x506b9a)
+    for (let j = 0; j < 15; j++) {
+      const x = i + j / 15
+      const h = .095 + .18 * Math.cos(j * 2.13 + bend) ** 2
       for (let k = 0; k < 3; k++) {
-        const r = height * (.54 - k * .12)
-        const y = -.1 + height * (.32 + k * .24)
-        pine(i + offset, y, -.64, r, height * .56, r, 0x193b5c)
-        pine(i + offset, y + .033, -.64, r * .93, height * .49, r * .93, 0x9fbee2)
+        const w = h * (.56 - k * .12)
+        pine(x, -.11 + h * (.27 + k * .24), -.98, w, h * .52, w, 0x334d78)
+      }
+    }
+    for (const offset of [.04, .45, .63]) {
+      const x = i + offset + .1 * Math.sin(17 * offset + bend)
+      const y = -.025 + .026 * Math.cos(offset * 12 + bend)
+      block(x, y - .03, -.8, .14, .14, .12, 0x2c4268)
+      block(x + .045, y + .087, -.8, .022, .08, .022, 0x344b70)
+      roof(x, y + .074, -.8, .195, .108, .17, 0x1b3451)
+      roof(x, y + .09, -.8, .195, .108, .17, 0x9ebbe0)
+      for (const dx of [-.039, .039]) {
+        for (const dy of [-.011, .009]) block(x + dx, y + dy, -.733, .021, .016, .005, 0xffd080)
+      }
+      glow(x, y, -.72, .26, .17, 1, 0xffaa50)
+    }
+    for (const offset of [.22, .31, .83, .93]) {
+      const h = .22 + .15 * Math.sin(offset * 9 + bend) ** 2
+      for (let k = 0; k < 4; k++) {
+        const w = h * (.47 - k * .078)
+        const y = -.1 + h * (.24 + k * .194)
+        pine(i + offset, y, -.64, w, h * .46, w, 0x173955)
+        pine(i + offset, y + .022, -.64, w * .93, h * .43, w * .93, 0x90b2d7)
       }
     }
   }
@@ -70,11 +82,11 @@ function skyline(map: T.Texture) {
 }
 
 function snowfall(scene: T.Scene, map: T.Texture) {
-  const flakes = [4, 8, 13].map((size, layer) => {
+  const flakes = [4, 7, 11].map((size, layer) => {
     const position = new T.BufferAttribute(new Float32Array((320 >> layer) * 3), 3)
     for (let i = 0; i < position.count; i++) position.setXYZ(i, Math.random(), Math.random(), 0)
     const geometry = new T.BufferGeometry().setAttribute('position', position)
-    const material = new T.PointsMaterial({ size, map, transparent: true, opacity: .9 - layer * .19, depthWrite: false, depthTest: false })
+    const material = new T.PointsMaterial({ size, map, transparent: true, opacity: .76 - layer * .17, depthWrite: false, depthTest: false })
     const points = new T.Points(geometry, material)
     points.renderOrder = 5
     scene.add(points)
@@ -82,6 +94,8 @@ function snowfall(scene: T.Scene, map: T.Texture) {
   })
   return (camera: T.OrthographicCamera, dt: number) => {
     for (const [layer, { points, position }] of flakes.entries()) {
+      const density = Math.min(1, camera.right / 3)
+      points.geometry.setDrawRange(0, Math.floor(position.count * density))
       points.quaternion.copy(camera.quaternion)
       points.position.set(0, camera.bottom * up, -camera.bottom * tilt)
       points.scale.set(camera.right, camera.top - camera.bottom, 1)
@@ -97,12 +111,15 @@ function snowfall(scene: T.Scene, map: T.Texture) {
 }
 
 function hill(map: T.Texture) {
-  const profile = [[0, -.11], [.54, -.11], [.51, -.076], [.48, -.045], [.43, -.016], [.38, 0], [0, 0]] as const
+  const profile = [[0, -.11], [.49, -.11], [.476, -.076], [.45, -.045], [.41, -.016], [.36, 0], [0, 0]] as const
   const snow = new T.Mesh(new T.LatheGeometry(profile.map(([r, y]) => new T.Vector2(r, y)), 48), new T.MeshLambertMaterial({ color: 0xdde9ff }))
   const shade = new T.Mesh(new T.PlaneGeometry(.95, .95), new T.MeshBasicMaterial({ color: 0x354c82, map, transparent: true, opacity: .76, depthWrite: false }))
   shade.rotation.x = -Math.PI / 2
   shade.position.y = .002
-  snow.add(shade)
+  const pool = shade.clone()
+  pool.position.y = -.093
+  pool.scale.set(1.65, 1.48, 1)
+  snow.add(shade, pool)
   return snow
 }
 
@@ -110,13 +127,28 @@ function bake(state: State2) {
   const built = model(state, 'village')
   const box = new T.Box3().setFromObject(built.group)
   const centre = box.getCenter(new T.Vector3())
-  const size = box.getSize(new T.Vector3())
-  built.group.position.sub(centre)
-  built.group.position.y += size.y / 2
+  const floor = Math.min(0, box.min.y)
+  // A tower can be much narrower than its bounding box's diagonal.
+  // Measure the radius about the pivot once, before the first turn.
+  let radius = .01
+  const point = new T.Vector3()
+  built.group.traverse(mesh => {
+    if (!(mesh instanceof T.Mesh)) return
+    if (mesh instanceof T.InstancedMesh) {
+      radius = Math.max(radius, Math.hypot(box.max.x - centre.x, box.max.z - centre.z))
+      return
+    }
+    const vertices = mesh.geometry.getAttribute('position')
+    for (let i = 0; i < vertices.count; i++) {
+      point.fromBufferAttribute(vertices, i).applyMatrix4(mesh.matrixWorld)
+      radius = Math.max(radius, Math.hypot(point.x - centre.x, point.z - centre.z))
+    }
+  })
+  built.group.position.sub(new T.Vector3(centre.x, floor, centre.z))
   const pivot = new T.Group()
   pivot.add(built.group)
   pivot.rotation.y = -.37
-  return { built, pivot, width: Math.hypot(size.x, size.z), height: size.y }
+  return { built, pivot, width: 2 * radius, height: Math.max(.01, box.max.y - floor) }
 }
 
 interface Plot {
@@ -134,17 +166,21 @@ export function lightVillage(canvas: HTMLCanvasElement, session: Session, houses
   const camera = new T.OrthographicCamera(0, 1, 1, 0, .01, 30)
   camera.position.set(0, 10 * tilt, 10 * up)
   camera.lookAt(0, 0, 0)
-  const key = new T.DirectionalLight(0xffdbad, 2.15)
+  const key = new T.DirectionalLight(0xffdfbe, 1.78)
   key.position.set(-4, 6, 4)
   const rim = new T.DirectionalLight(0xc1dcff, 1.8)
   rim.position.set(3, 4, -5)
   const map = spot()
   const far = skyline(map)
   const hilltop = hill(map)
-  const ground = new T.Mesh(new T.PlaneGeometry(12, 8), new T.MeshBasicMaterial({ color: 0x9cb7de }))
+  const drift = new T.PlaneGeometry(12, 6)
+  const horizon = new T.Color(0xc2d8fa)
+  const dusk = new T.Color(0x436597)
+  drift.setAttribute('color', new T.Float32BufferAttribute([...horizon, ...horizon, ...dusk, ...dusk], 3))
+  const ground = new T.Mesh(drift, new T.MeshBasicMaterial({ vertexColors: true }))
   ground.rotation.x = -Math.PI / 2
-  ground.position.set(0, -.095, 3.1)
-  scene.add(key, rim, new T.HemisphereLight(0xfffaff, 0x9592ae, 1.65), ground, far)
+  ground.position.set(0, -.095, 2.1)
+  scene.add(key, rim, new T.HemisphereLight(0xfffaff, 0x8698c5, 1.5), ground, far)
   const fall = snowfall(scene, map)
   const plots = new Map<number, Plot>()
   const still = matchMedia('(prefers-reduced-motion: reduce)')
@@ -220,7 +256,7 @@ export function lightVillage(canvas: HTMLCanvasElement, session: Session, houses
       camera.top = top / pitch + room
       camera.bottom = camera.top - clientHeight / pitch
       camera.updateProjectionMatrix()
-      if (near[0]) far.position.x = ((near[0].x / pitch - near[0].index) * .3) % 1
+      if (near[0]) far.position.x = ((near[0].x / pitch - near[0].index) * .3) % 4
       for (const [index, plot] of plots) {
         if (!near.some(p => p.index === index)) remove(index, plot)
       }
