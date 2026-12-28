@@ -62,7 +62,7 @@ export class Store {
 
   day() { return pacific.format(this.now()) }
 
-  model(names = false) {
+  model(names = false): Model | null {
     const left = Number(this.db.prepare(`SELECT ${remaining} AS left`).get()!.left)
     if (names) return left >= prices[haiku] ? haiku : null
     if (left >= 8 * dollar) return opus

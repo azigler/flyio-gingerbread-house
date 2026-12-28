@@ -2,6 +2,20 @@ export function unsafe(text: string) {
   return /[<>@]|https?:|www\.|\d(?:[\s().+-]*\d){6}|\d+\s+(?:[\p{L}\p{N}.'-]+\s+){0,2}(street|road|avenue|lane|drive|rd|ave|ln)\b|\b(fuck\w*|shit\w*|bitch|asshole|cunt|dick|porn|nigger)\b/iu.test(text.normalize('NFKC'))
 }
 
+// Santa writes short verbs. Give the engine its explicit operation and id.
+function operation(line: string) {
+  if (!/"(?:change|remove|show|clear|undo)"\s*:/.test(line)) return line
+  try {
+    const raw = JSON.parse(line)
+    if (raw.clear === true) return '{"op":"clear"}'
+    if (raw.undo === true) return '{"op":"undo"}'
+    for (const op of ['change', 'remove', 'show']) {
+      if (typeof raw[op] === 'string') return JSON.stringify({ ...raw, op, id: raw[op] })
+    }
+  } catch { /* Let the reader count a broken line. */ }
+  return line
+}
+
 const mostSentences = 3
 
 /**
@@ -38,7 +52,7 @@ export async function readOrders(stream: AsyncIterable<string>, speak: (s: strin
     if (!orders && !/^[{\[]/.test(line)) { talk(line, true); return }
     orders = true
     count++
-    place(line)
+    place(operation(line))
   }
 
   for await (const delta of stream) {
