@@ -2,6 +2,8 @@
 
 Hold the big red button, tell Santa your wildest idea, and watch him build it in gingerbread on his kitchen table, one piece at a time.
 
+At your first tap the fire starts to crackle. When the first piece lands, Santa puts on an old record and plays it once. The kitchen goes quiet while you talk. If you'd like it to stay quiet, tap "Turn the sound off" at the top right. The kitchen will remember next time, too.
+
 **Come and bake one: https://gingerbread-bdidx.sprites.app**
 
 ![A smiling ghost in a red bow tie waves from the roof of Baba Yaga's gingerbread hut](docs/hut.jpg)

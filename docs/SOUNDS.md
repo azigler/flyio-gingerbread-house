@@ -127,6 +127,8 @@ From the `sound/` directory, run `python3 cut-takes.py <recording> gumdrop|marsh
 
 ## Lab integration
 
+The kitchen waits for your first tap or keystroke before it fetches a sound. The fire crackles first. When the first piece lands, the gramophone plays the old record once. Both fall quiet while Santa listens. Tap "Turn the sound off" first and the kitchen stays quiet, even on your next visit.
+
 Copy `kitchen-sound.mjs`, `table.mp3`, `hearth.mp3`, `carol.mp3`, `gramophone.mp3`, `contact-takes.json` and `contact-takes.wav` into Lab’s `web/`. Its existing `web/sound.ts` can keep calling `k.music()` or `k.music({ on })`. Use `k.music({ on: true, set: 'piano' })` for the upright and `set: 'gramophone'` for the records. The selected set persists through music toggles. Unlock waits for the table and the contact bank so landings can play while the beds load.
 
 ## Preview build
