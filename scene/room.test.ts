@@ -171,12 +171,12 @@ test('the hidden tab cancels a decode and disposal wins over a late bitmap', asy
   }
 })
 
-test('the key stays put and opposite rims follow the room, with a still flame for reduced motion', async () => {
-  const stage = stageWithPictures()
+test('legacy layers keep the original hearth, window and key', async () => {
+  const stage = stageWithPictures({ layers: plan().layers })
   await new Promise(resolve => setImmediate(resolve))
   const { world, key } = stage
   const fire = world.children.find(o => o instanceof T.PointLight)
-  const window = world.children.find(o => o instanceof T.DirectionalLight && o !== key)
+  const window = world.getObjectByName('window')
   assert.ok(fire instanceof T.PointLight && window instanceof T.DirectionalLight)
   stage.update(0, 1, false)
   stage.update(1, 1, false)
@@ -259,5 +259,61 @@ test('the canvas moves the room smoothly, including a late load and a return to 
   stage.frame(pose, 360/640, 640)
   check(0)
   assert.equal(stage.camera.far, far)
+  stage.dispose()
+})
+
+test('the studio lights share one gain and follow the room and flame without moving the key', async () => {
+  const manifest = plan()
+  const { room, light } = manifest
+  light.lamps.color = [.3, .6, .1]
+  light.fire.place = [-47, 5, -180]
+  light.window.strength *= 2
+  const stage = stageWithPictures(manifest)
+  const { world, key } = stage
+  const pose = { aim: 16, distance: 120 }
+  await new Promise(resolve => setImmediate(resolve))
+  stage.update(0, 1, false)
+  const sources = ['fire', 'window', 'lamps'] as const
+  function lamp(name: typeof sources[number]) {
+    const obj = world.getObjectByName(name)
+    assert.ok(obj instanceof T.DirectionalLight, name)
+    return obj
+  }
+  const initial = world.children.find(o => o instanceof T.PointLight) as T.PointLight
+  assert.equal(initial.intensity, 1450)
+  for (const at of [room.tall, room.wide]) {
+    stage.frame(pose, at.aspect, 800)
+    stage.update(1, 1, false)
+    assert.equal(initial.intensity, 0)
+    const gain = lamp('lamps').intensity / light.lamps.strength
+    assert.ok(gain > 0)
+    const heat = mesh(world, 'wall').material.uniforms.heat!.value
+    for (const name of sources) {
+      const obj = lamp(name), source = light[name]
+      const position = new T.Vector3().fromArray(source.place)
+      if (name !== 'lamps') position.add(new T.Vector3(at.dx, at.dy, at.dz))
+      assert.deepEqual(obj.position, position)
+      assert.deepEqual(obj.color.toArray(), source.color)
+      assert.ok(Math.abs(obj.intensity - gain * source.strength * (name === 'fire' ? heat : 1)) < 1e-6)
+    }
+    assert.deepEqual(key.position.toArray(), [-43, 48, 26])
+    assert.deepEqual(key.color, new T.Color('#ffd3aa'))
+    assert.equal(key.intensity, 2.55)
+    assert.ok(key.castShadow && key.shadow.radius === 2.6)
+  }
+  const fire = lamp('fire')
+  const wide = fire.position.clone()
+  // picture() frames its square view and restores the canvas without advancing time.
+  stage.frame(pose, 1, 448)
+  assert.notDeepEqual(fire.position, wide)
+  stage.frame(pose, room.wide.aspect, 312)
+  assert.deepEqual(fire.position, wide)
+  const power = fire.intensity
+  stage.update(2, 1, false)
+  assert.notEqual(fire.intensity, power)
+  stage.update(3, 1, true)
+  const still = fire.intensity
+  stage.update(4, 1, true)
+  assert.equal(fire.intensity, still)
   stage.dispose()
 })

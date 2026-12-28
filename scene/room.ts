@@ -269,6 +269,7 @@ export function createRoom(maxSize = Infinity, eye = new THREE.Vector3()) {
       aspect = canvasAspect
       pixels.value = height
       current?.frame()
+      return current?.lighting
     },
     get depth() { return current?.depth ?? 0 },
     get textureBytes() { return current?.bytes ?? 0 },
