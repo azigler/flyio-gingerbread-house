@@ -798,7 +798,7 @@ test('only the address that spent its share changes model, without closing the k
     assert.ok(end.open && !end.line)
   }
   assert.deepEqual(store.db.prepare('SELECT model FROM calls ORDER BY rowid').all().map(r => r.model), [opus, sol, opus])
-  assert.deepEqual(store.db.prepare('SELECT address FROM calls ORDER BY rowid').all().map(r => r.address),
+  assert.deepEqual(store.db.prepare('SELECT address FROM call_addresses ORDER BY call_id').all().map(r => r.address),
     ['192.0.2.1', '192.0.2.1', '192.0.2.2'])
 })
 

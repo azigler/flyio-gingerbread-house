@@ -152,7 +152,7 @@ test('Opus reservations share six dollars a day and three per address', t => {
   assert.equal(store.model('b'), opus)
   now += 3 * day
   store.admit('a', 'turn')
-  assert.equal(store.db.prepare('SELECT count(address) n FROM calls').get()?.n, 0)
+  assert.equal(store.db.prepare('SELECT count(*) n FROM call_addresses').get()?.n, 0)
   assert.equal(store.db.prepare('SELECT sum(cost) n FROM calls').get()?.n, 8_780_000_000)
 })
 
@@ -168,5 +168,31 @@ test('legacy calls keep their cost and count toward the shared Opus limit', t =>
   const store = new Store(file, () => Date.parse('2026-12-27T12:00:00Z'))
   t.after(() => store.db.close())
   assert.equal(store.model(), sol)
-  assert.deepEqual({ ...store.db.prepare('SELECT cost,address FROM calls').get() }, { cost: 6_000_000_000, address: null })
+  assert.equal(store.db.prepare('SELECT cost FROM calls').get()?.cost, 6_000_000_000)
+  assert.equal(store.db.prepare('SELECT count(*) n FROM call_addresses').get()?.n, 0)
+})
+
+for (const migrate of [false, true]) test('rollback accepts three call values ' + (migrate ? 'after migration' : 'on a new database'), t => {
+  mkdirSync('.scratch', { recursive: true })
+  const dir = mkdtempSync(join('.scratch', 'rollback-'))
+  t.after(() => rmSync(dir, { recursive: true }))
+  const file = join(dir, 'bakery.sqlite')
+  if (migrate) {
+    using db = new DatabaseSync(file)
+    db.exec('CREATE TABLE calls(day TEXT, model TEXT, cost INTEGER, address TEXT)')
+    db.prepare('INSERT INTO calls VALUES(?,?,?,?)').run('2026-12-27', opus, 3_000_000_000, 'a')
+  }
+  const open = () => new Store(file, () => Date.parse('2026-12-27T12:00:00Z'))
+  const store = open()
+  store.reserve(sol, 'b')!(0.03)
+  store.db.close()
+  {
+    using old = new DatabaseSync(file)
+    old.prepare('INSERT INTO calls VALUES(?,?,?)').run('2026-12-27', sol, 20_000_000)
+  }
+  const reopened = open()
+  t.after(() => reopened.db.close())
+  assert.equal(reopened.model('a'), migrate ? sol : opus)
+  assert.equal(reopened.model('b'), opus)
+  assert.equal(reopened.db.prepare('SELECT sum(cost) n FROM calls').get()?.n, migrate ? 3_050_000_000 : 50_000_000)
 })

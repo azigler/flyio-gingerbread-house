@@ -13,7 +13,7 @@ const remaining = `(SELECT ${24 * dollar} - total(cost) FROM calls)
   - (SELECT round(total(seconds) * 0.0043 * ${dollar} / 60) FROM audio)`
 const share = `(SELECT total(cost) + ${prices[opus]} <= ${6 * dollar}
   AND total(cost) FILTER (WHERE address = $address) + ${prices[opus]} <= ${3 * dollar}
-  FROM calls WHERE day = $day AND model = '${opus}')`
+  FROM calls LEFT JOIN call_addresses ON call_id = calls.rowid WHERE day = $day AND model = '${opus}')`
 const dayMs = 86_400_000
 export type Saved = { id: string; rev: number; state: State2; history: Exchange[]; look?: Model }
 const summary = 'id,name,by,at,pieces'
@@ -41,11 +41,16 @@ export class Store {
         state TEXT, ours INTEGER DEFAULT 0, hidden INTEGER DEFAULT 0);
       CREATE TABLE IF NOT EXISTS activity(address TEXT, kind TEXT, at INTEGER, day TEXT);
       CREATE INDEX IF NOT EXISTS visitor ON activity(address,kind,at);
-      CREATE TABLE IF NOT EXISTS calls(day TEXT, model TEXT, cost INTEGER, address TEXT);
+      CREATE TABLE IF NOT EXISTS calls(day TEXT, model TEXT, cost INTEGER);
+      CREATE TABLE IF NOT EXISTS call_addresses(call_id INTEGER PRIMARY KEY, address TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS audio(seconds REAL);
     `)
-    if (!this.db.prepare("SELECT 1 FROM pragma_table_info('calls') WHERE name='address'").get())
-      this.db.exec('ALTER TABLE calls ADD COLUMN address TEXT')
+    // Older releases insert three values without naming columns.
+    if (this.db.prepare("SELECT 1 FROM pragma_table_info('calls') WHERE name='address'").get())
+      this.write(() => this.db.exec(`
+        INSERT INTO call_addresses SELECT rowid,address FROM calls WHERE address IS NOT NULL;
+        ALTER TABLE calls DROP COLUMN address;
+      `))
     // Earlier village entries have no source revision. Keep them visible.
     if (!this.db.prepare("SELECT 1 FROM pragma_table_info('village') WHERE name='source'").get())
       this.db.exec('ALTER TABLE village ADD COLUMN source TEXT')
@@ -57,10 +62,23 @@ export class Store {
     this.cleanup(start)
   }
 
+  private write<T>(run: () => T) {
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      const result = run()
+      this.db.exec('COMMIT')
+      return result
+    } catch (error) {
+      if (this.db.isTransaction) this.db.exec('ROLLBACK')
+      throw error
+    }
+  }
+
   private cleanup(now: number) {
     if (now < this.nextCleanup) return
     this.db.prepare('DELETE FROM activity WHERE at < ?').run(now - 2 * dayMs)
-    this.db.prepare('UPDATE calls SET address=NULL WHERE address IS NOT NULL AND day <= ?').run(pacific.format(now - 2 * dayMs))
+    this.db.prepare('DELETE FROM call_addresses WHERE call_id IN (SELECT rowid FROM calls WHERE day <= ?)')
+      .run(pacific.format(now - 2 * dayMs))
     // The village keeps its own snapshot, separate from the guest's private copy.
     this.db.prepare('DELETE FROM houses WHERE touched < ?').run(now - 60 * dayMs)
     this.nextCleanup = now + dayMs
@@ -77,12 +95,16 @@ export class Store {
   }
 
   reserve(model: Model, address: string) {
-    // Check and debit in one SQLite write, even if two kitchens share the jar.
     const price = prices[model]
-    const extra = model === opus ? `AND ${share}` : ''
-    const row = this.db.prepare(`INSERT INTO calls(day,model,cost,address)
-      SELECT $day,$model,$price,$address WHERE ${remaining} >= $minimum ${extra} RETURNING rowid`)
-      .get({ day: this.day(), model, price, address, minimum: model === opus ? 8 * dollar : price })
+    const row = this.write(() => {
+      const day = this.day()
+      if (model === opus && !this.db.prepare(`SELECT ${share} AS available`).get({ address, day })!.available) return
+      const row = this.db.prepare(`INSERT INTO calls(day,model,cost)
+        SELECT ?,?,? WHERE ${remaining} >= ? RETURNING rowid`)
+        .get(day, model, price, model === opus ? 8 * dollar : price)
+      if (row) this.db.prepare('INSERT INTO call_addresses VALUES(?,?)').run(row.rowid!, address)
+      return row
+    })
     if (!row) return null
     return (cost: number) => {
       this.db.prepare('UPDATE calls SET cost=? WHERE rowid=?').run(Math.round(cost * dollar), row.rowid!)
