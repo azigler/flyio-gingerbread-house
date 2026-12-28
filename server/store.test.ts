@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { haiku, opus, sol } from '../agent/connectors.ts'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -214,4 +214,21 @@ test('the four dollar share counts every model and holds money until settlement'
   now += 60_000
   assert.equal(store.model('a'), opus)
   assert.ok(store.reserve(opus, 'a'))
+})
+
+test('the privacy note accounts for addresses kept while the Sprite sleeps', t => {
+  let now = 0
+  const store = new Store(':memory:', () => now)
+  t.after(() => store.db.close())
+  store.admit('a', 'turn')
+  store.reserve(sol, 'a')!(0.01)
+  const addresses = () => store.db.prepare(`SELECT address FROM activity UNION ALL
+    SELECT address FROM call_addresses`).all().map(row => row.address)
+  now += 5 * day
+  assert.deepEqual(addresses(), ['a', 'a'])
+  store.admit('b', 'house')
+  assert.deepEqual(addresses(), ['b'])
+  const note = readFileSync(new URL('../README.md', import.meta.url), 'utf8').split('## What Santa remembers')[1]!.split('##')[0]!
+  assert.match(note, /sleep/i)
+  assert.doesNotMatch(note, /up to three days/i)
 })

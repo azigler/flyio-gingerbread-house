@@ -33,7 +33,11 @@ Back then Santa had a list of parts to choose from. Today he can cut a door to a
 
 ## What Santa remembers
 
-The server keeps none of your recordings. It sends each one to Deepgram, and the words and any picture of the board to a model at OpenRouter, and those two have their own rules about what they keep. A house that you're still working on, along with what you said about it, stays for 60 days after your last visit. A house that you set out in the village stays there with the two names on its tag, so a nickname is a good idea. The live database keeps your address for up to three days so that one very hungry visitor can't eat up everybody's flour. Before an update we save a copy of the database in case we need to go back. We keep the last five copies, so they can hold older information.
+The server keeps none of your recordings. It sends each one to Deepgram, and the words and any picture of the board to a model at OpenRouter, and those two have their own rules about what they keep. A house that you're still working on, along with what you said about it, stays for 60 days after your last visit. A house that you set out in the village stays there with the two names on its tag, so a nickname is a good idea.
+
+The live database keeps your address so that one very hungry visitor can't eat up everybody's flour. The server clears old addresses when it starts and, at most once a day, when someone starts a house, makes a wish or posts to the village. Addresses usually go within three days but can stay longer while the Sprite sleeps.
+
+Before an update we save a copy of the database in case we need to go back. We keep the last five copies, so they can hold older information.
 
 ## Try it at home
 
