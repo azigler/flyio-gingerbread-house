@@ -1,0 +1,70 @@
+{
+ "unit": "1 = 1 cm, x right, y up, z to the viewer, y 0 = top of the board",
+ "use": "Each layer is a standing rectangle (normal +z) with its centre at x, y, z. Draw far to near, without tone mapping (the pictures are finished sRGB), straight alpha. colour = mix(off, on, k), k = brightness from fire.json, best softened: 0.75 + 0.25 * brightness. The flame stands between 'wall' and 'mantel', blended by its alpha. Draw 'near' after the cloth.",
+ "drawn_from": {
+  "camera": [
+   0,
+   65,
+   139
+  ],
+  "looks": "level, along -z"
+ },
+ "layers": [
+  {
+   "name": "outside",
+   "on": "outside-on.webp",
+   "off": "outside-off.webp",
+   "x": 130.0,
+   "y": 1.0,
+   "z": -420.0,
+   "width": 280,
+   "height": 222,
+   "pixels": [
+    288,
+    228
+   ]
+  },
+  {
+   "name": "wall",
+   "on": "wall-on.webp",
+   "off": "wall-off.webp",
+   "x": 0.0,
+   "y": 7.0,
+   "z": -205.0,
+   "width": 540,
+   "height": 182,
+   "pixels": [
+    640,
+    216
+   ]
+  },
+  {
+   "name": "mantel",
+   "on": "mantel-on.webp",
+   "off": "mantel-off.webp",
+   "x": -66.0,
+   "y": 28.0,
+   "z": -172.0,
+   "width": 180,
+   "height": 128,
+   "pixels": [
+    320,
+    228
+   ]
+  },
+  {
+   "name": "near",
+   "on": "near-on.webp",
+   "off": "near-off.webp",
+   "x": 0.0,
+   "y": 16.375,
+   "z": -42.0,
+   "width": 208,
+   "height": 39.25,
+   "pixels": [
+    480,
+    90
+   ]
+  }
+ ]
+}

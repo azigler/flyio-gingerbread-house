@@ -20,3 +20,7 @@ Git credits Andrew Zigler and co-author Claude Opus 5.6 for the page artwork (`d
 | `web/tour.ts` | Tour arrow SVG | Project | MIT | [Arrow drawing](../web/tour.ts#L23) |
 | `docs/kitchen.jpg` | Gingerbread castle in the kitchen | Project | MIT | [Kitchen picture](kitchen.jpg) |
 | `docs/village.jpg` | Houses in the snow | Project | MIT | [Village picture](village.jpg) |
+| `web/public/room/*-on.webp`, `*-off.webp`, `layers.json` | Kitchen, window and landscape with and without firelight | Project studio | MIT | Blender geometry and shader nodes in the studio's `room.py`, graded by `grade.py` |
+| `web/public/room/fire-sheet.webp`, `fire.json` | Fireplace loop and measured brightness | Project studio | MIT | Blender Mantaflow simulation in the studio's `fire_sim.py` and `fire_draw.py` |
+
+The studio graded the pictures with Krzysztof Narkowicz's [ACES filmic curve fit](https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/) (CC0 or MIT).
