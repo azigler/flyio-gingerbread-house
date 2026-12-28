@@ -533,3 +533,39 @@ for (const skip of ['hidden', 'failed', 'oversize', 'new wish', 'Stop', 'hide wh
     assert.deepEqual(p.said[0]?.added, [])
   })
 }
+
+test('the next wish can interrupt an open look stream without repeating the first wish', { timeout: 5000 }, async () => {
+  const fake = createFake({ empty: true })
+  const sent = Promise.withResolvers<AbortSignal>()
+  const p = page(async req => {
+    if (!req.url.endsWith('/look')) return fake(req)
+    sent.resolve(req.signal)
+    return new Response(new ReadableStream({
+      start(controller) {
+        req.signal.addEventListener('abort', () => controller.error(req.signal.reason))
+      },
+    }))
+  })
+  const first = p.session.say('a whale')
+  const signal = await sent.promise
+  assert.equal(signal.aborted, false)
+  await p.session.say('a snowman')
+  await first
+  assert.ok(signal.aborted)
+  assert.equal(p.asked.filter(path => path.endsWith('/look')).length, 1)
+  assert.deepEqual(p.said.map(n => n.heard), ['a whale', 'a snowman'])
+  assert.deepEqual(p.said[0]?.added, [])
+  assert.ok(p.t.there.includes('snowman'))
+})
+
+test('a gap during repair reloads the full board without adding a second undo', async () => {
+  const p = page(broken(line => {
+    if (line.t === 'part' && line.op.op === 'add' && line.op.id === 'shine') return { ...line, rev: line.rev + 1 }
+    return line
+  }))
+  await p.session.say('a whale')
+  assert.equal(p.asked.at(-1), `GET /api/houses/${p.session.id}`)
+  assert.ok(p.t.there.includes('shine'))
+  assert.equal(p.t.fell.has('shine'), false)
+  assert.equal(p.session.state().before.length, 1)
+})
