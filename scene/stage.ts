@@ -84,6 +84,8 @@ function boardLights(world: THREE.Scene) {
   hearthLight.position.set(-35, 14, 7)
   const firstFire = hearthLight.position.clone(), firstWindow = new THREE.Vector3(46, 34, 6)
   const blue = new THREE.Color('#a0c9ff')
+  // The measured lamps are deep orange. Icing must stay white and blue candy blue, so most of it is taken out.
+  const candle = new THREE.Color(1, .86, .72)
   const ambient = new THREE.AmbientLight(0, 0)
   const indirect = new THREE.Color()
   world.add(fill, bounce, hearthLight, ambient)
@@ -116,7 +118,7 @@ function boardLights(world: THREE.Scene) {
       return
     }
     // Match the previous diffuse light on the board with one gain for all three sources.
-    const gain = .67 * Math.PI * t
+    const gain = .34 * Math.PI * t
     hearthLight.intensity = 1450 * (1 - t)
     ambient.color.setRGB(0, 0, 0)
     ambient.intensity = gain
@@ -126,12 +128,16 @@ function boardLights(world: THREE.Scene) {
       source.position.fromArray(data.place)
       if (source !== lamps) source.position.add(shift)
       source.color.fromArray(data.color)
+      if (source === lamps) source.color.lerp(candle, .8)
       source.intensity = gain * data.strength * strength
       ambient.color.add(indirect.fromArray(data.all_sides).multiplyScalar(strength))
     }
-    window.position.lerp(firstWindow, 1 - t)
+    // From the measured place it mirrors in the cocoa, so it stands higher and more to the side.
+    window.position.set(outside.x * .42, outside.height * .15, outside.z * .09).lerp(firstWindow, 1 - t)
     window.color.lerp(blue, 1 - t)
-    window.intensity += 2.4 * (1 - t)
+    // The window in the picture is out of focus; its cool edge on the build is wanted stronger than measured.
+    window.color.lerp(blue, .5)
+    window.intensity += 2.4 - 1.1 * t
   }
 }
 

@@ -262,7 +262,7 @@ test('the canvas moves the room smoothly, including a late load and a return to 
   stage.dispose()
 })
 
-test('the studio lights share one gain and follow the room and flame without moving the key', async () => {
+test('fire and lamps share one gain and follow the room and the flame, the window stays cool, the key never moves', async () => {
   const manifest = plan()
   const { room, light } = manifest
   light.lamps.color = [.3, .6, .1]
@@ -292,8 +292,14 @@ test('the studio lights share one gain and follow the room and flame without mov
       const obj = lamp(name), source = light[name]
       const position = new T.Vector3().fromArray(source.place)
       if (name !== 'lamps') position.add(new T.Vector3(at.dx, at.dy, at.dz))
+      if (name === 'window') {
+        // Set by eye: it comes from the side of the painted window and stays cool.
+        assert.ok(obj.position.x > 0 && obj.position.y > 0 && obj.position.z < 0)
+        assert.ok(obj.color.b > obj.color.r)
+        continue
+      }
       assert.deepEqual(obj.position, position)
-      assert.deepEqual(obj.color.toArray(), source.color)
+      if (name === 'fire') assert.deepEqual(obj.color.toArray(), source.color)
       assert.ok(Math.abs(obj.intensity - gain * source.strength * (name === 'fire' ? heat : 1)) < 1e-6)
     }
     assert.deepEqual(key.position.toArray(), [-43, 48, 26])
@@ -315,6 +321,16 @@ test('the studio lights share one gain and follow the room and flame without mov
   const still = fire.intensity
   stage.update(4, 1, true)
   assert.equal(fire.intensity, still)
+  stage.dispose()
+})
+
+test('white icing stays near white in the light of the room', async () => {
+  const stage = stageWithPictures()
+  await new Promise(resolve => setImmediate(resolve))
+  stage.update(0, 1, false)
+  stage.update(3, 1, false)
+  const lamps = stage.world.getObjectByName('lamps') as T.DirectionalLight
+  assert.ok(lamps.color.b / lamps.color.r > .55, 'lamps too orange ' + lamps.color.getHexString())
   stage.dispose()
 })
 
