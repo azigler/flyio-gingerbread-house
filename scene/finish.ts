@@ -86,21 +86,23 @@ const glaze = /* glsl */`
   float finish = recipe.y;
   float relief = 0.;
   vec3 view = normalize(vViewPosition);
-  float rim = pow(1.-abs(dot(normal,view)), 2.);
+  float rim = pow(max(0.,1.-abs(dot(normal,view))), 2.);
+  float pixel = length(fwidth(cm));
   if (recipe.w > .5) {
     vec3 blend = pow(abs(axis),vec3(6.));
     blend /= max(.0001,dot(blend,vec3(1.)));
     float dent = dot(blend,vec3(stamp(cm.zy,recipe.w),stamp(cm.xz,recipe.w),stamp(cm.xy,recipe.w)));
-    diffuseColor.rgb *= 1.-.47*dent;
+    dent = mix(dent, .16, smoothstep(.25, .82, pixel));
+    diffuseColor.rgb *= 1.-.55*dent;
     relief -= .078*dent;
   }
   if (finish < 1.5) {
-    float fleck = crumbs(cm*7.6);
+    float fleck = mix(crumbs(cm*6.),.5,smoothstep(.14,.42,pixel));
     float toast = crumbs(cm*.78);
     float pore = smoothstep(.62,.85,fleck);
-    diffuseColor.rgb *= (.68 + .49*toast + .36*fleck - .59*pore) *
+    diffuseColor.rgb *= (.76 + .30*toast + .22*fleck - .38*pore) *
       mix(vec3(1.), vec3(.54,.33,.22), min(1.,rim + detail.y));
-    relief += .06*(fleck - 1.87*pore) + .053*toast;
+    relief += .021*(fleck - 1.57*pore) + .045*toast;
   } else if (abs(finish-4.) < .4 || finish > 6.5) {
     float sugar = hash(floor(cm.xy*9.)+floor(cm.z*9.)*vec2(7.,13.));
     float glint = smoothstep(.88,.98,sugar);
@@ -112,7 +114,11 @@ const glaze = /* glsl */`
   } else {
     if (detail.x >= 0.) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.,.93,.81), smoothstep(.41,.46,fract(detail.x)));
     if (abs(finish-6.) < .4) metalnessFactor = .48;
-    totalEmissiveRadiance += rim * vec3(.21,.16,.13);
+    if (opacity < 1.) diffuseColor.a = min(.92, .33 + .38*recipe.z + .32*rim);
+    // Broad window reflection on the wet skin, above the fire's smaller pin light.
+    vec3 reflected = reflect(-view, normal);
+    float glint = max(0., dot(reflected, normalize(vec3(.68,.5,.57))));
+    totalEmissiveRadiance += rim * vec3(.21,.16,.13) + vec3(.41,.48,.60)*pow(glint, 20./recipe.x);
     relief += .012*crumbs(cm*2.);
   }
   // Convert height differences to slopes in the tangent plane, including on cutout sides.
@@ -127,6 +133,7 @@ const glaze = /* glsl */`
 
 export function pastry(glass: boolean) {
   const material = new T.MeshStandardMaterial({
+    clippingPlanes: [new T.Plane(new T.Vector3(0, 1, 0), 0)], clipShadows: true,
     vertexColors: true, transparent: glass, opacity: glass ? .74 : 1, depthWrite: !glass,
   })
   material.onBeforeCompile = shader => {

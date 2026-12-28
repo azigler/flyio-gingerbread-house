@@ -48,10 +48,12 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
   const showtime = createShow(stage.board, powder, () => calm.matches, pieces => {
     snow.refresh(pieces)
     contact.redraw(pieces)
-  }, id => show({ id }))
+  }, id => show({ id }), () => THREE.MathUtils.clamp(
+    canvas.height / (2 * stage.halfFovTangent * (framed?.distance ?? 102)), 6, 22))
   stage.board.add(powder.points)
   stage.world.add(cocoa.group)
   renderer.toneMapping = THREE.NeutralToneMapping
+  renderer.localClippingEnabled = true
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap
   renderer.info.autoReset = false
@@ -94,7 +96,6 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
     if (calm.matches) return rotation.to
     return THREE.MathUtils.lerp(rotation.from, rotation.to, ease((at - rotation.at) / rotation.duration))
   }
-
 
   function finishView() {
     if (!pendingView || drag || showtime.busy()) return
@@ -343,7 +344,6 @@ export function createKitchen(canvas: HTMLCanvasElement, manual = false, forceWe
     rotation = { from, to: from + angleDelta(from, frontAngle - sides.indexOf(side) * Math.PI / 2), at: clock, duration: .48 }
     if (old !== side) onSide?.(side)
   }
-
 
   async function picture() {
     await showtime.settled()
