@@ -184,7 +184,13 @@ export class LeafView implements Leaf {
 
   working(on: boolean): void {
     this.busy = on
+    this.table()
     this.row()
+  }
+
+  /** The big book on the table makes room as soon as something stands there. */
+  private table(): void {
+    document.body.toggleAttribute('data-baked', this.busy || this.pieces > 0)
   }
 
   landing(part: string): void {
@@ -195,6 +201,7 @@ export class LeafView implements Leaf {
 
   count(pieces: number): void {
     this.pieces = pieces
+    this.table()
     this.title.textContent = pieces ? this.name || SANTA.yours : SANTA.title
     this.under.textContent = pieces ? SANTA.yoursUnder(pieces) : SANTA.titleUnder
     if (!this.busy) this.row()
