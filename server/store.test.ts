@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { haiku, opus, sol } from '../agent/connectors.ts'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
-import { openHouse } from '../rules/index.ts'
+import { empty } from '../sculpt/index.ts'
 import { Store } from './store.ts'
 
 const day = 86_400_000
@@ -32,7 +32,7 @@ test('private houses expire after 60 days without an owner read or save', t => {
   let now = 0
   const store = new Store(':memory:', () => now)
   t.after(() => store.db.close())
-  const state = openHouse().state()
+  const state = empty()
   const idle = store.create('guest', state)
   const read = store.create('guest', state)
   const edited = store.create('guest', state)
@@ -54,7 +54,8 @@ test('private houses expire after 60 days without an owner read or save', t => {
 })
 
 test('startup gives old houses the migration time only once and clears stale rows', t => {
-  const dir = mkdtempSync(join(tmpdir(), 'bakery-'))
+  mkdirSync('.scratch', { recursive: true })
+  const dir = mkdtempSync(join('.scratch', 'bakery-'))
   t.after(() => rmSync(dir, { recursive: true }))
   const path = join(dir, 'bakery.sqlite')
   const old = new DatabaseSync(path)
@@ -80,4 +81,53 @@ test('startup gives old houses the migration time only once and clears stale row
   const expired = open()
   assert.equal(expired.house('old', 'guest'), undefined)
   expired.db.close()
+})
+
+test('the last eight dollars, down to the last reservation, include calls still running', t => {
+  const store = new Store(':memory:', () => Date.parse('2026-12-27T12:00:00Z'))
+  t.after(() => store.db.close())
+  store.db.exec("INSERT INTO calls VALUES('2026-12-27','openai/gpt-6.2-sol',16000000000)")
+  assert.equal(store.model(), opus)
+  const pay = store.reserve(opus)!
+  assert.equal(store.model(), sol)
+  assert.equal(store.reserve(opus), null)
+  assert.equal(store.db.prepare('SELECT cost FROM calls WHERE model=?').get(opus)?.cost, 250_000_000)
+  pay(0.09)
+  assert.equal(store.db.prepare('SELECT cost FROM calls WHERE model=?').get(opus)?.cost, 90_000_000)
+  store.db.exec("INSERT INTO calls VALUES('2026-12-27','prior',7860000000)")
+  assert.equal(store.model(), sol)
+  const last = store.reserve(sol)!
+  assert.equal(store.model(), null)
+  assert.equal(store.reserve(sol), null)
+  assert.equal(store.reserve(haiku), null)
+  assert.equal(store.recording(100), null)
+  last(0.03)
+  assert.equal(store.model(), null)
+  assert.equal(store.model(true), haiku)
+})
+
+test('the save budget drops the oldest boards first and leaves a full board intact', t => {
+  const store = new Store(':memory:')
+  t.after(() => store.db.close())
+  const saved = store.create('guest', empty())
+  function largeBoard(label: string) {
+    const board = empty().board
+    for (let i = 0; i < 100; i++) board.lines.push({ id: label + i, body: {
+      shape: 'tube', of: 'icing', at: [0, 0, 0], turn: [0, 0, 0],
+      path: Array.from({ length: 80 }, (_, j) => [i / 10, j / 10, 0]),
+    } })
+    return board
+  }
+  saved.state.board = largeBoard('now')
+  saved.state.before = Array.from({ length: 10 }, (_, i) => largeBoard('wish-' + i + '-'))
+  assert.ok(Buffer.byteLength(JSON.stringify(saved.state)) > 400_000)
+  assert.equal(store.save(saved), true)
+  const kept = store.house(saved.id, 'guest')!.state
+  assert.ok(Buffer.byteLength(JSON.stringify(kept)) <= 400_000)
+  assert.ok(kept.before.length > 0 && kept.before.length < 10)
+  assert.equal(kept.before.at(-1)!.lines[0]!.id, 'wish-9-0')
+  assert.deepEqual(kept.board, saved.state.board)
+  saved.state.board.lines = Array(5).fill(saved.state.board.lines).flat()
+  assert.equal(store.save(saved), false)
+  assert.deepEqual(store.house(saved.id, 'guest')!.state, kept)
 })

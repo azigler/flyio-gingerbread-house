@@ -5,6 +5,10 @@ export class Queue {
   waiting: Job[] = []
   closed = false
 
+  busy(house: string) {
+    return [...this.running, ...this.waiting].some(job => job.house === house)
+  }
+
   full(address: string) {
     return this.waiting.length >= 30 || this.waiting.filter(job => job.address === address).length >= 2
   }

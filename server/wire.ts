@@ -1,5 +1,5 @@
 // What goes between the page and the server. Both sides import this file.
-import type { Answer, Order, Side, State } from '../rules/types.ts'
+import type { Op, State2 } from '../sculpt/types.ts'
 
 /** Every request carries the header x-guest: a random id that the page makes once and keeps. */
 export const GUEST_HEADER = 'x-guest'
@@ -9,7 +9,7 @@ export interface HouseReply {
   id: string
   /** The number of the state of the house. It grows with each order that changes the house. */
   rev: number
-  state: State
+  state: State2
   /** False when the money for thinking is gone: the village stays open, building stops. */
   open: boolean
   /** What Santa says when the page opens. */
@@ -22,7 +22,13 @@ export interface HouseReply {
  */
 export interface SayText {
   text: string
-  sees?: Side
+  sees?: State2['sees']
+}
+
+/** POST /api/houses/:id/look once after done.look. A base64 JPEG, without a data URL prefix. */
+export interface LookRequest {
+  rev: number
+  picture: string
 }
 
 export type SayLine =
@@ -30,9 +36,9 @@ export type SayLine =
   | { t: 'heard'; rev: number; text: string; slept?: number }
   /** The next bit of what Santa says. */
   | { t: 'say'; rev: number; text: string }
-  | { t: 'part'; rev: number; order: Order; answer: Answer }
+  | { t: 'part'; rev: number; op: Op }
   /** The last line, always. line: a closing sentence of Santa, about what stayed refused or what went wrong. */
-  | { t: 'done'; rev: number; pieces: number; refused: { id?: string; why: string }[]; line?: string; open: boolean }
+  | { t: 'done'; rev: number; pieces: number; refused: number; line?: string; open: boolean; look: boolean }
 
 /** An error before the first line has a status of 400 or more and this body. */
 export interface Trouble {
@@ -73,7 +79,7 @@ export interface VillagePage {
   next?: string
 }
 
-/** GET /api/village/:id. POST /api/village/:id/report answers {ok: true}. */
+/** GET /api/village/:id. */
 export interface VillageOne extends VillageHouse {
-  state: State
+  state: State2
 }

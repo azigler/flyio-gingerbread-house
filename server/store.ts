@@ -1,15 +1,28 @@
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
-import { haiku, sol } from '../agent/connectors.ts'
+import { haiku, opus, sol, type Model } from '../agent/connectors.ts'
 import type { Exchange } from '../agent/santa.ts'
-import type { State } from '../rules/types.ts'
+import { count, open } from '../sculpt/index.ts'
+import type { State2 } from '../sculpt/types.ts'
 import type { VillageOne, VillagePage } from './wire.ts'
 
 const pacific = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Los_Angeles' })
 const dollar = 1_000_000_000
+const prices = { [opus]: 0.25 * dollar, [sol]: 0.05 * dollar, [haiku]: 0.005 * dollar }
+const remaining = `(SELECT ${24 * dollar} - total(cost) FROM calls)
+  - (SELECT round(total(seconds) * 0.0043 * ${dollar} / 60) FROM audio)`
 const dayMs = 86_400_000
-export type Saved = { id: string; rev: number; state: State; history: Exchange[]; wish: number }
+export type Saved = { id: string; rev: number; state: State2; history: Exchange[]; look?: Model }
 const summary = 'id,name,by,at,pieces'
+
+// Keep the current board intact. Only whole undo steps may be dropped.
+function fit(state: State2) {
+  while (Buffer.byteLength(JSON.stringify(state)) > 400_000) {
+    if (!state.before.length) return
+    state = { ...state, before: state.before.slice(1) }
+  }
+  return state
+}
 
 export class Store {
   db: DatabaseSync
@@ -23,7 +36,6 @@ export class Store {
       CREATE TABLE IF NOT EXISTS houses(id TEXT PRIMARY KEY, guest TEXT, data TEXT, touched INTEGER);
       CREATE TABLE IF NOT EXISTS village(id TEXT UNIQUE, name TEXT, by TEXT, at TEXT, pieces INTEGER,
         state TEXT, ours INTEGER DEFAULT 0, hidden INTEGER DEFAULT 0);
-      CREATE TABLE IF NOT EXISTS reports(id TEXT, address TEXT, PRIMARY KEY(id,address));
       CREATE TABLE IF NOT EXISTS activity(address TEXT, kind TEXT, at INTEGER, day TEXT);
       CREATE INDEX IF NOT EXISTS visitor ON activity(address,kind,at);
       CREATE TABLE IF NOT EXISTS calls(day TEXT, model TEXT, cost INTEGER);
@@ -50,70 +62,80 @@ export class Store {
 
   day() { return pacific.format(this.now()) }
 
-  model(cheap = false) {
-    const day = this.day()
-    const { total, today } = this.db.prepare(`SELECT total(cost) + round((SELECT total(seconds) FROM audio) * 0.0043 * ${dollar} / 60) total,
-      total(cost) FILTER (WHERE day=? AND model=?) today FROM calls`).get(day, sol)!
-    if (Number(total) >= (day < '2027-01-02' ? 16 : 24) * dollar) return null
-    return cheap || Number(today) >= 1.5 * dollar ? haiku : sol
+  model(names = false): Model | null {
+    const left = Number(this.db.prepare(`SELECT ${remaining} AS left`).get()!.left)
+    if (names) return left >= prices[haiku] ? haiku : null
+    if (left >= 8 * dollar) return opus
+    return left >= prices[sol] ? sol : null
   }
 
-  reserve(model: string) {
-    if (this.model(model === haiku) !== model) return null
-    const estimate = model === sol ? 0.03 : 0.005
-    const { lastInsertRowid } = this.db.prepare('INSERT INTO calls VALUES(?,?,?)')
-      .run(this.day(), model, estimate * dollar)
+  reserve(model: Model) {
+    // Check and debit in one SQLite write, even if two kitchens share the jar.
+    const price = prices[model]
+    const row = this.db.prepare(`INSERT INTO calls SELECT ?,?,? WHERE ${remaining} >= ? RETURNING rowid`)
+      .get(this.day(), model, price, model === opus ? 8 * dollar : price)
+    if (!row) return null
     return (cost: number) => {
-      this.db.prepare('UPDATE calls SET cost=? WHERE rowid=?').run(Math.round(cost * dollar), lastInsertRowid)
+      this.db.prepare('UPDATE calls SET cost=? WHERE rowid=?').run(Math.round(cost * dollar), row.rowid!)
     }
   }
 
   // Low-rate Opus may contain much more than the page's 30 seconds.
   recording(bytes: number) {
     const reserve = Math.max(30, bytes / 750)
-    const used = this.db.prepare('SELECT total(seconds) used FROM audio').get()!
-    if (!this.model() || Number(used.used) + reserve > 36_000) return null
-    const { lastInsertRowid } = this.db.prepare('INSERT INTO audio VALUES(?)').run(reserve)
+    const row = this.db.prepare(`INSERT INTO audio SELECT ? WHERE (SELECT total(seconds) FROM audio) + ? <= 36000
+      AND ${remaining} >= ? RETURNING rowid`).get(reserve, reserve, prices[sol] + Math.ceil(reserve * 0.0043 * dollar / 60))
+    if (!row) return null
     return (seconds: number) => {
       if (Number.isFinite(seconds) && seconds >= 0)
-        this.db.prepare('UPDATE audio SET seconds=? WHERE rowid=?').run(seconds, lastInsertRowid)
+        this.db.prepare('UPDATE audio SET seconds=? WHERE rowid=?').run(seconds, row.rowid!)
     }
   }
 
-  admit(address: string, kind: 'turn' | 'house' | 'post' | 'report') {
+  admit(address: string, kind: 'turn' | 'house' | 'post') {
     const now = this.now()
     this.cleanup(now)
     const day = this.day()
     const { hour, today } = this.db.prepare(`SELECT count(*) FILTER (WHERE at>?) hour,
       count(*) FILTER (WHERE day=?) today FROM activity WHERE address=? AND kind=?`).get(now - 3600000, day, address, kind)!
     // A family, an office or a school can share one address. The money has its own limits.
-    const limit = { turn: 60, house: 20, post: 10, report: 20 }[kind]
+    const limit = { turn: 60, house: 20, post: 10 }[kind]
     if (Number(hour) >= limit || (kind === 'turn' && Number(today) >= 300)) return false
     this.db.prepare('INSERT INTO activity VALUES(?,?,?,?)').run(address, kind, now, day)
     return true
   }
 
-  create(guest: string, state: State) {
-    const house: Saved = { id: randomUUID(), rev: 0, state, history: [], wish: state.wishes.at(-1)?.wish ?? 0 }
+  create(guest: string, initial: State2) {
+    const state = fit(initial)
+    if (!state) throw Error('Board too large')
+    const house: Saved = { id: randomUUID(), rev: 0, state, history: [] }
     this.db.prepare('INSERT INTO houses(id,guest,data,touched) VALUES(?,?,?,?)').run(house.id, guest, JSON.stringify(house), this.now())
     return house
   }
 
   house(id: string, guest: string): Saved | undefined {
     const row = this.db.prepare('UPDATE houses SET touched=? WHERE id=? AND guest=? RETURNING data').get(this.now(), id, guest)
-    return row && JSON.parse(String(row.data))
+    if (!row) return
+    const saved = JSON.parse(String(row.data))
+    return { ...saved, state: open(saved.state) }
   }
 
   save(house: Saved) {
+    const state = fit(house.state)
+    if (!state) return false
+    house.state = state
     this.db.prepare('UPDATE houses SET data=?, touched=? WHERE id=?').run(JSON.stringify(house), this.now(), house.id)
+    return true
   }
 
   published(source: string) {
     return !!this.db.prepare('SELECT 1 FROM village WHERE source=?').get(source)
   }
 
-  publish(state: State, name: string, by: string, source: string): VillageOne {
-    const id = randomUUID(), at = new Date(this.now()).toISOString(), pieces = state.pieces.length
+  publish(sourceState: State2, name: string, by: string, source: string): VillageOne {
+    const state = fit({ ...sourceState, before: [] })
+    if (!state) throw Error('Board too large')
+    const id = randomUUID(), at = new Date(this.now()).toISOString(), pieces = count(state.board)
     this.db.prepare('INSERT INTO village(id,name,by,at,pieces,state,source) VALUES(?,?,?,?,?,?,?)')
       .run(id, name, by, at, pieces, JSON.stringify(state), source)
     return { id, name, by, at, pieces, state }
@@ -121,7 +143,7 @@ export class Store {
 
   village(id: string): VillageOne | undefined {
     const row = this.db.prepare(`SELECT ${summary},state FROM village WHERE id=? AND NOT hidden`).get(id)
-    if (row) return { ...row, state: JSON.parse(String(row.state)) } as VillageOne
+    if (row) return { ...row, state: open(JSON.parse(String(row.state))) } as VillageOne
   }
 
   page(after: string | null): VillagePage {
@@ -130,11 +152,5 @@ export class Store {
       ORDER BY rowid DESC LIMIT 21`).all(after, after) as unknown as VillagePage['houses']
     if (houses.length <= 20) return { houses }
     return { houses: houses.slice(0, 20), next: houses[19]!.id }
-  }
-
-  report(id: string, address: string) {
-    this.db.prepare('INSERT OR IGNORE INTO reports VALUES(?,?)').run(id, address)
-    this.db.prepare(`UPDATE village SET hidden=1 WHERE id=? AND NOT ours
-      AND (SELECT count(*) FROM reports WHERE id=?)>=3`).run(id, id)
   }
 }

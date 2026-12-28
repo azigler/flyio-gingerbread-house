@@ -1,8 +1,13 @@
 import { execFileSync } from 'node:child_process'
 import type { Message } from './santa.ts'
 
+export const opus = 'anthropic/claude-opus-5.6'
 export const sol = 'openai/gpt-6.2-sol'
 export const haiku = 'anthropic/claude-haiku-5.5'
+export type Model = typeof opus | typeof sol | typeof haiku
+export class EmptyJar extends Error {}
+class CallTimeout extends Error {}
+
 type Service = 'openrouter' | 'deepgram'
 export type Gateway = (service: Service, body: string | Uint8Array<ArrayBuffer>, signal: AbortSignal, type: string) => Promise<Response>
 
@@ -34,8 +39,9 @@ async function* read(gateway: Gateway, service: Service, body: Parameters<Gatewa
     const settle = reserve()
     if (!settle) return
     const controller = new AbortController()
-    const combined = AbortSignal.any([signal, controller.signal, AbortSignal.timeout(60_000)])
-    const timer = setTimeout(() => controller.abort(), 10_000)
+    const combined = AbortSignal.any([signal, controller.signal])
+    const deadline = setTimeout(() => controller.abort(), 150_000)
+    const timer = setTimeout(() => controller.abort(), 25_000)
     let received = 0
     try {
       combined.throwIfAborted()
@@ -57,9 +63,11 @@ async function* read(gateway: Gateway, service: Service, body: Parameters<Gatewa
       yield { text: decoder.decode(), settle }
       return
     } catch (error) {
-      if (attempt || received || combined.aborted) throw error
+      if (controller.signal.aborted) throw new CallTimeout()
+      if (service !== 'deepgram' || attempt || received || combined.aborted) throw error
     } finally {
       clearTimeout(timer)
+      clearTimeout(deadline)
       controller.abort()
     }
   }
@@ -80,17 +88,18 @@ export async function listen(gateway: Gateway, audio: Uint8Array<ArrayBuffer>, t
   return { text: text.trim(), seconds: data.metadata?.duration }
 }
 
-export async function* complete(gateway: Gateway, model: string, messages: Message[], signal: AbortSignal,
-  reserve: Reserve, max_tokens = 3500) {
+export async function* complete(gateway: Gateway, model: Model, messages: Message[], signal: AbortSignal,
+  reserve: (model: Model) => ReturnType<Reserve>, max_tokens = 9000): AsyncGenerator<string> {
   const body = JSON.stringify({ model, messages, max_tokens, stream: true, stream_options: { include_usage: true },
-    reasoning: model === sol ? { effort: 'low' } : { enabled: false } })
+    reasoning: model === haiku ? { enabled: false } : { effort: 'low' } })
+  signal.throwIfAborted()
+  const settle = reserve(model)
+  if (!settle) throw new EmptyJar()
   let buffer = ''
-  let paid = false
-  let written = 0
-  let last: ((actual: number) => void) | undefined
+  let paid = false, received = false, timedOut = false, written = 0
   try {
-    for await (const { text, settle } of read(gateway, 'openrouter', body, signal, 'application/json', reserve)) {
-      last = settle
+    for await (const { text } of read(gateway, 'openrouter', body, signal, 'application/json', () => settle)) {
+      received = true
       buffer += text
       let end
       while ((end = buffer.indexOf('\n')) >= 0) {
@@ -116,8 +125,15 @@ export async function* complete(gateway: Gateway, model: string, messages: Messa
       }
     }
     throw Error('Incomplete stream')
+  } catch (error) {
+    timedOut = error instanceof CallTimeout
+    if (received || signal.aborted || model !== opus) throw error
   } finally {
-    // Stopped in the middle: what was read and written, well above the real price (0.004 dollars for a usual turn).
-    if (!paid && last && signal.aborted && model === sol) last(0.008 + written * 0.00001)
+    // Without a final bill, estimate the prompt and the JSON written up to Stop.
+    if (!paid && (signal.aborted || (timedOut && received))) {
+      if (model === opus) settle(Math.min(0.25, 0.01 + written * 0.00001))
+      if (model === sol) settle(Math.min(0.05, 0.003 + written * 0.000003))
+    }
   }
+  yield* complete(gateway, sol, messages, signal, reserve, max_tokens)
 }
