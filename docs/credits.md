@@ -24,3 +24,5 @@ Git credits Andrew Zigler and co-author Claude Opus 5.6 for the page artwork (`d
 | `web/public/room/fire-sheet.webp`, `fire.json` | Fireplace loop and measured brightness | Project studio | MIT | Blender Mantaflow simulation in the studio's `fire_sim.py` and `fire_draw.py` |
 
 The studio graded the pictures with Krzysztof Narkowicz's [ACES filmic curve fit](https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/) (CC0 or MIT).
+
+Every sound, its maker, its licence and the proof are in [SOUNDS.md](SOUNDS.md).

@@ -6,7 +6,7 @@ import { store } from './store.ts'
 interface KitchenSound {
   unlock(): Promise<void>
   fire(place: { pan: number; distance: number }): void
-  music(): void
+  music(options?: { on?: boolean; set?: 'gramophone' | 'piano'; once?: boolean }): void
   listening(on: boolean): void
   land(hit: Landing): void
   stop(): void
@@ -23,17 +23,18 @@ const clips = import.meta.glob('./*.mp3', { query: '?url' })
 export function sound(room: HTMLElement, studio = modules['./kitchen-sound.mjs']) {
   if (!studio) return { listening() {}, land() {} }
   const key = 'ginger.sound'
-  let enabled = store.getItem(key) !== 'off'
+  // Quiet until somebody asks for it. A person has to hear it first; then this may become !== 'off'.
+  let enabled = store.getItem(key) === 'on'
   let listening = false
   let started = false
+  let record = false
   let request = 0
   let kitchen: KitchenSound | undefined
   const recordings = ['hearth', 'table', 'carol'].every(name => `./${name}.mp3` in clips)
   const button = make('button', { type: 'button', id: 'sound' })
 
   function label() {
-    button.textContent = enabled ? 'Sound on' : 'Sound off'
-    button.setAttribute('aria-pressed', String(enabled))
+    button.textContent = enabled ? 'Turn the sound off' : 'Turn the sound on'
   }
 
   async function start() {
@@ -48,7 +49,6 @@ export function sound(room: HTMLElement, studio = modules['./kitchen-sound.mjs']
       if (mine !== request) return
       kitchen.listening(listening)
       kitchen.fire({ pan: -.65, distance: 2 })
-      kitchen.music()
     } catch {
       if (mine !== request) return
       started = false
@@ -68,7 +68,7 @@ export function sound(room: HTMLElement, studio = modules['./kitchen-sound.mjs']
     if (enabled) void start()
     else {
       request++
-      started = false
+      started = record = false
       kitchen?.stop()
     }
   })
@@ -82,7 +82,11 @@ export function sound(room: HTMLElement, studio = modules['./kitchen-sound.mjs']
       if (started) kitchen?.listening(on)
     },
     land(hit: Landing) {
-      if (started && !listening) kitchen?.land(hit)
+      if (!started || listening) return
+      // The old record plays once, from the first piece that lands. Then only the fire is left.
+      if (!record) kitchen?.music({ set: 'gramophone', once: true })
+      record = true
+      kitchen?.land(hit)
     },
   }
 }
