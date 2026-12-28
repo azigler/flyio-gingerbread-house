@@ -90,13 +90,15 @@ if (part === 'arrows') {
         const x = times(rect.left, rect.right, start.x, dx)
         const y = times(rect.top, rect.bottom, start.y, dy)
         return {
+          card: document.querySelector('#tour')!.getBoundingClientRect().toJSON(),
+          target: rect.toJSON(),
           start: [start.x, start.y], tip: [tip.x, tip.y],
           hits: Math.hypot(dx, dy) > 20 && Math.max(1, x[0]!, y[0]!) <= Math.min(x[1]!, y[1]!),
           visible: tip.x > 0 && tip.x < innerWidth && tip.y > 0 && tip.y < innerHeight,
         }
       }, selector)
-      assert.ok(points.hits && points.visible, JSON.stringify({ selector, width, height, points }))
       await page.screenshot({ path: join(to, `${width}-${selector.slice(1)}.png`) })
+      assert.ok(points.hits && points.visible, JSON.stringify({ selector, width, height, points }))
     }
     await page.click('#tour .green')
   }
