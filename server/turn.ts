@@ -64,6 +64,7 @@ export async function turn(store: Store, gateway: Gateway, saved: Saved, wish: W
     }
     const messages = prompt(saved.state, saved.history, text, slept, looking ? wish.picture : undefined)
     const stream = complete(gateway, model, messages, signal, chosen => {
+      if (chosen !== model) say('')
       model = chosen
       return store.reserve(chosen, address)
     })

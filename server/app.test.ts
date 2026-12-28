@@ -749,7 +749,7 @@ test('the call ends after 150 seconds even when the first line arrived on time',
 
 for (const busy of [1, 3]) test('a wish waiting behind ' + busy + ' gets a line every 15 seconds', async t => {
   t.mock.timers.enable({ apis: ['setInterval'] })
-  const hold = suspended()
+  const hold = suspended(fakeReply)
   const { call, create, app } = kitchen(hold.gateway)
   t.after(() => app.close())
   const say = async (ip: number) => call(await create() + '/say', { text: 'snow' }, { 'fly-client-ip': '192.0.2.' + ip })

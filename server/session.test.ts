@@ -1,3 +1,4 @@
+import { opus } from '../agent/connectors.ts'
 import { bakery } from './app.ts'
 import { Store } from './store.ts'
 import { fakes } from './fakes.ts'
@@ -73,4 +74,26 @@ for (const silent of [false, true]) test(silent ? 'a silent look reloads repairs
   if (!silent) send({ ...done, look: false })
   await wish
   assert.equal(session.rev, silent ? 1 : 0)
+})
+
+test('the handover gives Sol time to answer after 25 silent seconds from Opus', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const store = new Store(':memory:')
+  const app = bakery(store, async (...args) => {
+    const signal = args[2]
+    await new Promise<void>((resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+      setTimeout(resolve, JSON.parse(String(args[1])).model === opus ? 30_000 : 24_000)
+    })
+    return fakes()(...args)
+  })
+  t.after(() => { app.close(); store.db.close() })
+  const { session } = page((path, init) => app.api(new Request('http://test' + path, init), '127.0.0.1'))
+  const wish = session.say('a snowman')
+  await new Promise(resolve => setImmediate(resolve))
+  t.mock.timers.tick(25_000)
+  await new Promise(resolve => setImmediate(resolve))
+  t.mock.timers.tick(24_000)
+  await wish
+  assert.equal(session.rev, 1)
 })
