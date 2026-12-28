@@ -34,17 +34,22 @@ export function check(body: Body, { makes }: Parts, depth = 0): number | Why {
   return total || 'no_such_part'
 }
 
-function along(path: Vec3[], u: number): Vec3 {
+function along(path: Vec3[], n: number): Vec3[] {
   let length = 0
   const lengths = path.map(([x, y, z], i) => {
     const [a, b, c] = path[i - 1] ?? path[0]!
     return length += Math.hypot(x - a, y - b, z - c)
   })
-  const d = u * length
-  const i = lengths.findIndex(l => l >= d)
-  if (i <= 0) return path[0]!
-  const t = (d - lengths[i - 1]!) / (lengths[i]! - lengths[i - 1]!)
-  return path[i - 1]!.map((v, k) => v + t * (path[i]![k]! - v)) as Vec3
+  let end = 1
+  return Array.from({ length: n }, (_, i) => {
+    if (!i || !length) return path[0]!
+    const d = length * (i / (n - 1))
+    if (!d) return path[0]!
+    while (lengths[end]! < d) end++
+    const start = lengths[end - 1]!
+    const t = (d - start) / (lengths[end]! - start)
+    return path[end - 1]!.map((v, k) => v + t * (path[end]![k]! - v)) as Vec3
+  })
 }
 
 function offset(m: Many, i: number, n: number): [Vec3, number] {
@@ -62,7 +67,6 @@ function offset(m: Many, i: number, n: number): [Vec3, number] {
     return [[(i % w - (w - 1) / 2) * x, (Math.floor(i / (w * d)) - (h - 1) / 2) * y,
       (Math.floor(i / w) % d - (d - 1) / 2) * z], 0]
   }
-  if (m.along) return [along(m.along, u), 0]
   return [m.spots?.[i] ?? [0, 0, 0], 0]
 }
 
@@ -75,8 +79,8 @@ function rock(id: string, i: number) {
 }
 
 // YXZ rotation, then reflect the whole placement in the parent's axes.
-function placement(body: Body, copy: number, id: string) {
-  const { many: m = {}, at, turn, scale = [1, 1, 1] } = body
+function placement(body: Body, m: Many, copy: number, id: string) {
+  const { at, turn, scale = [1, 1, 1] } = body
   const n = repetitions(m)
   const i = copy % n, mirror = Math.floor(copy / n)
   const [[dx, dy, dz], angle] = offset(m, i, n)
@@ -138,26 +142,25 @@ function visible(matrix: number[], [x, y, z]: Vec3, foot: number) {
 export function expand(body: Body, board: Parts): Thing[] {
   if (typeof check(body, board) !== 'number') return []
   const things: Thing[] = []
+  // The stand-alone preview can supply just makes, with no line id.
   const id = board.lines?.find(l => l.body === body)?.id ?? 'piece'
 
   function visit(b: Body, seed: string, parent?: number[], group?: number) {
-    const n = copies(b.many)
-    if ('use' in b) {
-      for (let i = 0; i < n; i++) {
-        const local = placement(b, i, seed)
-        const world = parent ? multiply(parent, local) : local
-        for (const [j, member] of board.makes[b.use]!.entries()) {
-          visit(member, b.use + '.' + j, world, group ?? i)
-        }
-      }
-      return
-    }
-    const { at, turn, scale, many, ...look } = b
-    const [center, foot] = bounds(look)
+    const { at, turn, many = {}, scale, ...shape } = b
+    const n = copies(many)
+    const pattern = many.along ? { ...many, spots: along(many.along, Math.min(n, repetitions(many))) } : many
+    const [center, foot] = 'use' in shape ? [undefined, 0] : bounds(shape)
     for (let i = 0; i < n; i++) {
-      const local = placement(b, i, seed)
+      const local = placement(b, pattern, i, seed)
       const matrix = parent ? multiply(parent, local) : local
-      if (visible(matrix, center, foot)) things.push({ look, matrix, copy: group ?? i })
+      const copy = group ?? i
+      if ('use' in shape) {
+        for (const [j, member] of board.makes[shape.use]!.entries()) {
+          visit(member, shape.use + '.' + j, matrix, copy)
+        }
+      } else if (visible(matrix, center!, foot)) {
+        things.push({ look: shape, matrix, copy })
+      }
     }
   }
 
