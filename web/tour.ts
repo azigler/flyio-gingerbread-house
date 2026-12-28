@@ -26,12 +26,13 @@ export function tour(): { end: () => void } {
     const left = desk && at === 0
     const up = !desk && at === 1
     const book = !desk && at === 2
-    const x = box.left + (left ? 0 : book ? 18 : box.width * .5)
+    const x = box.left + (left ? 0 : book ? 5 : box.width * .5)
     const y = up ? box.top : left ? box.bottom - 72 : box.bottom
     // Aim low on the table, where the board sits. Keep the phone's book arrow beside the controls.
-    const dx = target.left + (book ? 16 : target.width * .5) - x
+    const dx = target.left + (book ? 13 : target.width * .5) - x
     const dy = target.top + target.height * (at === 1 ? .68 : .5) - y
-    const length = Math.min(desk ? 90 : 64, Math.hypot(dx, dy) - 12)
+    const distance = Math.hypot(dx, dy)
+    const length = book ? distance - target.height / 2 - 3 : Math.min(desk ? 90 : 64, distance - 12)
     arrow.style.transform = `translate(${x}px, ${y}px) rotate(${Math.atan2(dy, dx)}rad)`
     shaft.setAttribute('x2', String(length))
     head.setAttribute('transform', `translate(${length} 0)`)
