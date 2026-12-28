@@ -147,7 +147,7 @@ function look(f: Fields): Look | undefined {
     if (Array.isArray(f.holes) && f.holes.length <= LIMITS.points) {
       for (const hole of f.holes) {
         const ring = points<Vec2>(hole, 2, 3)
-        if (!ring || ring.length > left) continue
+        if (!ring || ring.length > left || new Set(ring.map(String)).size < 3) continue
         left -= ring.length
         out.holes ??= []
         out.holes.push(ring)
