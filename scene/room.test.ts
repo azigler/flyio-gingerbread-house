@@ -10,7 +10,13 @@ const plan = () => JSON.parse(file('layers.json').toString()) as typeof import('
 const loop = () => JSON.parse(file('fire.json').toString()) as typeof import('../web/public/room/fire.json')
 
 test('the public room has every pair and a complete flame loop', () => {
-  const { layers } = plan()
+  const { layers, room, light } = plan()
+  assert.deepEqual(room?.moves, ['outside', 'wall', 'flame', 'mantel'])
+  for (const source of [light.fire, light.window, light.lamps]) {
+    assert.equal(source.color.length, 3)
+    assert.equal(source.place.length, 3)
+    assert.ok(source.strength > 0)
+  }
   const fire = loop()
   assert.deepEqual(layers.map(l => l.name), ['outside', 'wall', 'mantel', 'near'])
   for (const name of [...layers.flatMap(l => [l.off, l.on]), fire.sheet]) {

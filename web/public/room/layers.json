@@ -1,6 +1,27 @@
 {
  "unit": "1 = 1 cm, x right, y up, z to the viewer, y 0 = top of the board",
  "use": "Each layer is a standing rectangle (normal +z) with its centre at x, y, z. Draw far to near, without tone mapping (the pictures are finished sRGB), straight alpha. colour = mix(off, on, k), k = brightness from fire.json, best softened: 0.75 + 0.25 * brightness. The flame stands between 'wall' and 'mantel', blended by its alpha. Draw 'near' after the cloth.",
+ "room": {
+  "use": "The room stands elsewhere for a high picture than for a wide one. a = width / height of the 3D picture (the canvas, not the browser window); t = clamp((a - tall.aspect) / (wide.aspect - tall.aspect), 0, 1); t = t*t*(3 - 2*t); add tall + (wide - tall) * t (dx, dy, dz) to x, y, z of every layer in 'moves', the flame too. 'near' stays on the table.",
+  "moves": [
+   "outside",
+   "wall",
+   "flame",
+   "mantel"
+  ],
+  "tall": {
+   "aspect": 0.5873,
+   "dx": 13.0,
+   "dy": 12.0,
+   "dz": -84.0
+  },
+  "wide": {
+   "aspect": 1.25,
+   "dx": -22.0,
+   "dy": 4.0,
+   "dz": 0.0
+  }
+ },
  "drawn_from": {
   "camera": [
    0,
@@ -14,42 +35,42 @@
    "name": "outside",
    "on": "outside-on.webp",
    "off": "outside-off.webp",
-   "x": 130.0,
-   "y": 1.0,
+   "x": 110.0,
+   "y": -6.0,
    "z": -420.0,
-   "width": 280,
-   "height": 222,
+   "width": 300,
+   "height": 236,
    "pixels": [
     288,
-    228
+    226
    ]
   },
   {
    "name": "wall",
    "on": "wall-on.webp",
    "off": "wall-off.webp",
-   "x": 0.0,
-   "y": 7.0,
+   "x": 22.0,
+   "y": -8.0,
    "z": -205.0,
-   "width": 540,
-   "height": 182,
+   "width": 624,
+   "height": 196,
    "pixels": [
     640,
-    216
+    202
    ]
   },
   {
    "name": "mantel",
    "on": "mantel-on.webp",
    "off": "mantel-off.webp",
-   "x": -66.0,
-   "y": 28.0,
+   "x": -52.0,
+   "y": 25.0,
    "z": -172.0,
    "width": 180,
-   "height": 128,
+   "height": 122,
    "pixels": [
     320,
-    228
+    216
    ]
   },
   {
@@ -59,12 +80,89 @@
    "x": 0.0,
    "y": 16.375,
    "z": -42.0,
-   "width": 208,
+   "width": 224,
    "height": 39.25,
    "pixels": [
     480,
-    90
+    84
    ]
   }
- ]
+ ],
+ "light": {
+  "use": "three.js: one DirectionalLight(color, gain * Math.PI * strength) for each, standing at 'place' (for fire and window plus the room's dx, dy, dz) and looking at 0,0,0; the fire's strength times (0.75 + 0.25 * brightness[frame]) of fire.json, like the room; one gain for all, so that the ratios stay the room's.",
+  "words": "'from' = direction from the board to the light, 'color' linear, 'strength' = how bright a white surface is that faces it, in the linear scale of the pictures; 'all_sides' = what comes from everywhere (AmbientLight); 'error' = how far the ball is from one single lamp (0 = not at all).",
+  "note": "Measured with a white ball at (0,0,0) with no table in the scene: the table's far edge would hide the lowest flames from the board itself, not from a thing that stands on it. The fire is lower than the board: where the page's table throws shadows, lift its place to y 10.",
+  "fire": {
+   "place": [
+    -51.5,
+    -21.0,
+    -206.0
+   ],
+   "from": [
+    -0.241,
+    -0.098,
+    -0.965
+   ],
+   "color": [
+    1.0,
+    0.335,
+    0.071
+   ],
+   "strength": 0.284,
+   "all_sides": [
+    0.00104,
+    5e-05,
+    0.0
+   ],
+   "error": 0.027
+  },
+  "window": {
+   "place": [
+    114.2,
+    88.2,
+    -236.0
+   ],
+   "from": [
+    0.413,
+    0.319,
+    -0.853
+   ],
+   "color": [
+    0.232,
+    0.424,
+    1.0
+   ],
+   "strength": 0.0328,
+   "all_sides": [
+    0.000202,
+    0.000295,
+    0.000599
+   ],
+   "error": 0.052
+  },
+  "lamps": {
+   "place": [
+    13.5,
+    118.6,
+    30.0
+   ],
+   "from": [
+    0.109,
+    0.964,
+    0.244
+   ],
+   "color": [
+    1.0,
+    0.612,
+    0.311
+   ],
+   "strength": 0.551,
+   "all_sides": [
+    0.0374,
+    0.018,
+    0.00781
+   ],
+   "error": 0.064
+  }
+ }
 }
