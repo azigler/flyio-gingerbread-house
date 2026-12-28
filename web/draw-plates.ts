@@ -38,7 +38,7 @@ const DRAW: Record<Stuff, () => string> = {
   wafer: () => shadow() + slab(tile, '#e4a959') + [24,32,40,48,56,64].map(n => l(`M${n} 19v48M23 ${n}h46`, '#b07033', 2)).join(''),
   chocolate: () => chocolate('#663724', '#411c13'),
   'white chocolate': () => chocolate('#fff0cf', '#c39861'),
-  icing: () => shadow(34) + ice('M14 61Q46 73 78 59T28 44T70 30Q78 19 49 10', 11),
+  icing: () => shadow(34) + ice('M16 61Q46 70 78 60Q87 52 62 51L33 48Q10 45 28 39L62 35Q76 33 64 23L49 10', 11),
   candy: () => shadow(34) + c(27, 45, 15, GREEN) + c(63, 37, 20, RED) + c(47, 57, 14, '#e5a311') + c(21,39,4, '#fff9') + c(56,29,5,'#fff9') + c(41,51,4,'#fff9'),
   'candy glass': () => shadow() + p('M17 65L23 19L72 7L66 53Z', '#52c8ceaa', 'stroke="#18838e" stroke-width="2"') + l('M26 48L49 17M36 44L53 21', '#fff9', 4),
   gumdrop: () => shadow(36) + drop(GREEN, '#d7feab', 30, 52) + drop(RED, '#ffaaa3', 65, 50) + drop('#e9ad0c', '#fff0a8'),
