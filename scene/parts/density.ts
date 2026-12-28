@@ -58,9 +58,15 @@ function cluster(geometry: THREE.BufferGeometry, min: Vec3, span: Vec3, division
 // Dense houses keep each kind's authored silhouette and colors. Coalesce
 // nearby vertices into a regular grid, then keep one triangle per winding.
 export function reduceGeometry(geometry: THREE.BufferGeometry, triangles: number, size: Vec3) {
+  return reduction(geometry, triangles, size).geometry
+}
+
+// Any budget in [low, high] takes the same branches through the grid search.
+export function reduction(geometry: THREE.BufferGeometry, triangles: number, size: Vec3) {
+  let low = 0, high = Infinity
   geometry.computeBoundingBox()
   const bounds = geometry.boundingBox
-  if (!bounds) return geometry.clone()
+  if (!bounds) return { geometry: geometry.clone(), low, high }
   const min = bounds.min.toArray()
   const extent = bounds.getSize(new THREE.Vector3())
   const span: Vec3 = [extent.x || 1, extent.y || 1, extent.z || 1]
@@ -74,15 +80,17 @@ export function reduceGeometry(geometry: THREE.BufferGeometry, triangles: number
     const resolution = (first + last) >> 1
     const grid = cluster(geometry, min, span, [detail(world[0], resolution), detail(world[1], resolution), detail(world[2], resolution)])
     if (grid.corners.length <= triangles * 3) {
+      low = Math.max(low, grid.corners.length / 3)
       if (grid.corners.length) best = grid
       first = resolution + 1
     } else {
+      high = Math.min(high, grid.corners.length / 3 - 1)
       last = resolution - 1
     }
   }
 
   const result = geometry.clone()
-  if (!best) return result
+  if (!best) return { geometry: result, low, high }
   const position = result.getAttribute('position')
   for (let i = 0; i < position.count; i++) {
     const cell = best.cells[best.clusters[i] ?? 0]
@@ -94,5 +102,5 @@ export function reduceGeometry(geometry: THREE.BufferGeometry, triangles: number
   result.setIndex(best.corners)
   result.computeBoundingBox()
   result.computeBoundingSphere()
-  return result
+  return { geometry: result, low, high }
 }

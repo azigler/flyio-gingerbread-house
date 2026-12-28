@@ -4,7 +4,7 @@ import type { Board, Look, State2, Thing } from '../sculpt/types.ts'
 import { pastry, recipe } from './finish.ts'
 import { legacy } from './legacy.ts'
 import { triangleCount } from './parts/batches.ts'
-import { reduceGeometry } from './parts/density.ts'
+import { reduction } from './parts/density.ts'
 import { type Layer, shape } from './shapes.ts'
 
 type Detail = 'table' | 'village'
@@ -32,6 +32,17 @@ function compact(source: T.BufferGeometry) {
   return result
 }
 
+const reductions = new WeakMap<T.BufferGeometry, ReturnType<typeof reduction>>()
+
+function smaller(source: T.BufferGeometry, share: number) {
+  const saved = reductions.get(source)
+  if (saved && saved.low <= share && share <= saved.high) return saved.geometry
+  const result = reduction(source, share, [1, 1, 1])
+  if (triangleCount(result.geometry) <= share) result.geometry = compact(result.geometry)
+  reductions.set(source, result)
+  return result.geometry
+}
+
 function simplify(layers: Layer[], limit: number) {
   const result: Layer[] = []
   let remaining = layers.reduce((sum, l) => sum + triangleCount(l.geometry), 0)
@@ -42,14 +53,14 @@ function simplify(layers: Layer[], limit: number) {
     const share = Math.min(limit, Math.max(12, Math.floor(limit * Math.max(i ? 0 : .38, cost / remaining))))
     if (share < 8) break
     if (cost > share) {
-      const small = reduceGeometry(geometry, share, [1, 1, 1])
+      const small = smaller(geometry, share)
       if (triangleCount(small) > share) {
         if (i) continue
         geometry.computeBoundingBox()
         const box = geometry.boundingBox!
         geometry = new T.OctahedronGeometry(.5).scale(...box.getSize(new T.Vector3()).toArray())
           .translate(...box.getCenter(new T.Vector3()).toArray())
-      } else geometry = compact(small)
+      } else geometry = small
     }
     result.push({ ...layer, geometry })
     limit -= triangleCount(geometry)
@@ -58,14 +69,13 @@ function simplify(layers: Layer[], limit: number) {
   return result
 }
 
-function template(cache: Cache, look: Look, n: number, limit = Infinity) {
+function template(cache: Cache, look: Look, n: number, limit = Infinity, base?: Template) {
   const key = JSON.stringify([look, n, limit])
   const known = cache.get(key)
   if (known) return known
   let layers: Layer[]
   try {
-    const source = shape(look, n)
-    layers = limit === Infinity ? source : simplify(source, limit)
+    layers = base ? simplify(base.layers, limit) : shape(look, n)
   } catch {
     // A saved shape can predate the reader's checks. Skip only that stamp.
     layers = []
@@ -207,7 +217,12 @@ export function sculpture(board: Board, detail: Detail, budget: number, kitchen:
     const { look, n } = batch[0]!
     const limit = Math.max(12, Math.floor((budget - triangles) / left))
     const resolution = Math.max(6, Math.round(n * ratio / 2) * 2)
-    const chosen = draft.triangles <= limit ? draft : template(cache, look, resolution, limit)
+    let chosen = draft
+    if (draft.triangles > limit) {
+      const base = template(cache, look, resolution)
+      used.add(base)
+      chosen = template(cache, look, resolution, limit, base)
+    }
     used.add(chosen)
     left -= batch.length
     if (!chosen.triangles) continue

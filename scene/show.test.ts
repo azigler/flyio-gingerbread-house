@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as T from 'three'
 import { apply, empty, read } from '../sculpt/index.ts'
-import { model } from './model.ts'
+import { bakery, model, sculpture } from './model.ts'
 import { createPowder } from './powder.ts'
 import { createShow } from './show.ts'
 
@@ -60,4 +60,29 @@ test('waiting adds share a build but appear and land in order, stopping before r
   expected.dispose()
   show.dispose()
   powder.dispose()
+})
+
+test('a changing triangle budget reuses an unchanged reduction and matches a fresh build', () => {
+  const { board } = empty()
+  const result = read('{"shape":"ball","size":10}', board)
+  assert(result.ok && result.op.op === 'add')
+  board.lines.push(result.op)
+  const kitchen = bakery()
+  function draw(budget: number) {
+    const warm = sculpture(board, 'table', budget, kitchen)
+    const stamp = [...kitchen.cache.values()].find(t => t.triangles === warm.triangles)
+    assert(stamp)
+    const other = bakery()
+    const cold = sculpture(board, 'table', budget, other)
+    assert.deepEqual(geometry(warm.group), geometry(cold.group))
+    warm.dispose()
+    cold.dispose()
+    other.dispose()
+    return stamp.layers[0]!.geometry.id
+  }
+  const first = draw(100)
+  assert.equal(draw(101), first)
+  assert.notEqual(draw(112), first)
+  for (const budget of [300, 50, 49, 20, 21, 90, 100]) draw(budget)
+  kitchen.dispose()
 })
