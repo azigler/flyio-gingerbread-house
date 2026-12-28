@@ -741,5 +741,7 @@ test('the call ends after 150 seconds even when the first line arrived on time',
   const end = JSON.parse(new TextDecoder().decode((await reader.read()).value))
   assert.equal(end.line, oven)
   assert.equal(end.pieces, 1)
-  assert.equal(store.db.prepare('SELECT count(*) n FROM calls').get()?.n, 1)
+  const costs = store.db.prepare('SELECT cost FROM calls').all().map(row => Number(row.cost))
+  assert.equal(costs.length, 1)
+  assert.ok(costs[0]! > 0 && costs[0]! < 250_000_000)
 })

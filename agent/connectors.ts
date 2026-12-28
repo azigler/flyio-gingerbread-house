@@ -6,6 +6,7 @@ export const sol = 'openai/gpt-6.2-sol'
 export const haiku = 'anthropic/claude-haiku-5.5'
 export type Model = typeof opus | typeof sol | typeof haiku
 export class EmptyJar extends Error {}
+class CallTimeout extends Error {}
 
 type Service = 'openrouter' | 'deepgram'
 export type Gateway = (service: Service, body: string | Uint8Array<ArrayBuffer>, signal: AbortSignal, type: string) => Promise<Response>
@@ -62,6 +63,7 @@ async function* read(gateway: Gateway, service: Service, body: Parameters<Gatewa
       yield { text: decoder.decode(), settle }
       return
     } catch (error) {
+      if (controller.signal.aborted) throw new CallTimeout()
       if (service !== 'deepgram' || attempt || received || combined.aborted) throw error
     } finally {
       clearTimeout(timer)
@@ -94,7 +96,7 @@ export async function* complete(gateway: Gateway, model: Model, messages: Messag
   const settle = reserve(model)
   if (!settle) throw new EmptyJar()
   let buffer = ''
-  let paid = false, received = false, written = 0
+  let paid = false, received = false, timedOut = false, written = 0
   try {
     for await (const { text } of read(gateway, 'openrouter', body, signal, 'application/json', () => settle)) {
       received = true
@@ -124,11 +126,14 @@ export async function* complete(gateway: Gateway, model: Model, messages: Messag
     }
     throw Error('Incomplete stream')
   } catch (error) {
+    timedOut = error instanceof CallTimeout
     if (received || signal.aborted || model !== opus) throw error
   } finally {
     // Without a final bill, estimate the prompt and the JSON written up to Stop.
-    if (!paid && signal.aborted && model !== haiku)
-      settle(model === opus ? 0.01 + written * 0.00001 : 0.003 + written * 0.000003)
+    if (!paid && (signal.aborted || (timedOut && received))) {
+      if (model === opus) settle(Math.min(0.25, 0.01 + written * 0.00001))
+      if (model === sol) settle(Math.min(0.05, 0.003 + written * 0.000003))
+    }
   }
   yield* complete(gateway, sol, messages, signal, reserve, max_tokens)
 }
