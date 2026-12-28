@@ -128,14 +128,21 @@ function bounds(look: Look): [Vec3, number] {
   return [min.map((v, j) => (v + max[j]!) / 2) as Vec3, min[1]!]
 }
 
+// JS engines can differ in the last bits of sin and cos. Use the same
+// precision for the board edges and the final matrices sent to the scene.
+function rounded(n: number) {
+  return Math.round(n * 1e9) / 1e9 || 0
+}
+
 function visible(matrix: number[], [x, y, z]: Vec3, foot: number) {
   const middle = (k: number) => matrix[12 + k]! + matrix[k]! * x + matrix[k + 4]! * y + matrix[k + 8]! * z
-  const cx = middle(0), cz = middle(2), r = Math.hypot(cx, cz)
-  if (r > LIMITS.radius || middle(1) > LIMITS.height || !matrix.every(Number.isFinite)) return false
-  if (r > LIMITS.board && matrix[13]! + matrix[5]! * foot < 2) {
+  const cx = middle(0), cz = middle(2), r = rounded(Math.hypot(cx, cz))
+  if (r > LIMITS.radius || rounded(middle(1)) > LIMITS.height || !matrix.every(Number.isFinite)) return false
+  if (r > LIMITS.board && rounded(matrix[13]! + matrix[5]! * foot) < 2) {
     matrix[12] = matrix[12]! + cx * (LIMITS.board / r - 1)
     matrix[14] = matrix[14]! + cz * (LIMITS.board / r - 1)
   }
+  for (let i = 0; i < matrix.length; i++) matrix[i] = rounded(matrix[i]!)
   return true
 }
 

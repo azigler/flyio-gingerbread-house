@@ -337,3 +337,14 @@ test('copies outside the world leave. Low feet come inside the board', () => {
   assert.deepEqual(things.map(t => t.matrix.slice(12, 15)), [[28, 0, 0], [32, 2, 0], [0, 68, 0]])
   refuses(empty(), { shape: 'ball', at: [30, 0, 30] }, 'outside')
 })
+
+test('wire damage leaves the state intact and turns have stable precision', () => {
+  const s = place(empty(), { shape: 'ball' })
+  for (const op of [null, { op: 'add' }, { op: 'unknown', id: 'other', body: s.board.lines[0]!.body }]) {
+    const result = apply(s, op as Op, true)
+    assert.equal(result.state, s)
+    assert.ok(!result.answer.ok && result.answer.why === 'unreadable')
+  }
+  const b = body({ shape: 'box', turn: 45 })
+  assert.equal(expand(b, s.board)[0]!.matrix[0], .707106781)
+})
