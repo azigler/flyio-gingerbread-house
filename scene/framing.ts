@@ -115,3 +115,37 @@ export function fitHouse(bounds: HouseBounds, aspect: number, halfFovTangent: nu
   const home = { aim, distance }
   return { home, safeDistance }
 }
+
+// Bound the true silhouette instead of the corners of a sphere's box.
+// Each half-centimetre band needs only two witnesses for a whole turn.
+export function outline(group: import('three').Group) {
+  const bands = new Map<number, number>()
+  group.traverse(mesh => {
+    if (!('geometry' in mesh)) return
+    const p = (mesh.geometry as import('three').BufferGeometry).getAttribute('position')
+    for (let i = 0; i < p.count; i++) {
+      const y = Math.floor(2 * Math.max(0, p.getY(i))) / 2
+      const r2 = p.getX(i) ** 2 + p.getZ(i) ** 2
+      if ((bands.get(y) ?? -1) < r2) bands.set(y, r2)
+    }
+  })
+  return [...bands].flatMap(([y, r2]) => [y, y + .5].map(height =>
+    ({ y: height, radius: Math.sqrt(r2), frontDepth: 0 })))
+}
+
+export function fitSculpture(all: HouseBounds['all'], aspect: number, tangent: number, empty: CameraPose) {
+  const safeDistance = distanceLimit(all, aspect * tangent * .98, tangent * .98)
+  if (!all.length) return { home: empty, safeDistance }
+  const rest = distanceLimit(all, aspect * tangent * .9, tangent * .84)
+  const { sine, cosine } = cameraElevation
+  const hi = sine + cosine / (tangent * .84)
+  const lo = sine - cosine / (tangent * .84)
+  let top = 0, bottom = 0
+  for (const { y, radius } of all) {
+    top = Math.max(top, hi * y + Math.abs(cosine - sine / (tangent * .84)) * radius)
+    bottom = Math.max(bottom, lo * y + (cosine + sine / (tangent * .84)) * radius)
+  }
+  const aim = Math.max(1, (top - bottom) / (hi - lo))
+  const distance = Math.max(42, 23 / aspect, rest(aim))
+  return { home: { aim, distance }, safeDistance }
+}

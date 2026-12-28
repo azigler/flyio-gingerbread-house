@@ -31,6 +31,7 @@ export function recipe(layer: Layer) {
 }
 
 const fields = /* glsl */`
+  varying float elevation;
   varying vec3 cm, axis;
   varying vec4 recipe;
   varying vec2 detail;
@@ -81,6 +82,7 @@ const press = /* glsl */`
 `
 
 const glaze = /* glsl */`
+  if (elevation < 0.) discard;
   float finish = recipe.y;
   float relief = 0.;
   vec3 view = normalize(vViewPosition);
@@ -134,6 +136,7 @@ export function pastry(glass: boolean) {
       attribute vec2 accent;
     ` + shader.vertexShader.replace('#include <begin_vertex>', `
       #include <begin_vertex>
+      elevation = position.y;
       cm = localCm;
       axis = localAxis;
       recipe = surface;
