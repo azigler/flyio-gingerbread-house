@@ -4,6 +4,10 @@ Hold the big red button, tell Santa your wildest idea, and watch him build it in
 
 **Come and bake one: https://gingerbread-bdidx.sprites.app**
 
+[![Watch the film: A smiling ghost in a red bow tie waves from the roof of Baba Yaga's gingerbread hut](docs/film.jpg)](docs/film.mp4)
+
+The film plays back real visits, drawn again frame by frame so that it runs smoothly. Faster stretches show their factor. The voice that makes the wishes is a computer's.
+
 ![A gingerbread octopus in a captain's hat pulls down a leaning lighthouse, on a gingham tablecloth in front of a fireplace](docs/kitchen.jpg)
 
 Ask for a whale carrying a village on its back, or a city hanging upside down from a cloud. If you change your mind once you see it, just say so, with something like "make the roof chocolate" or "put that back". Once you're happy, set it out in the village for everybody to see. You can also bring a neighbor's creation back to your own table and see what you'd do with it.

@@ -18,6 +18,8 @@ Git credits Andrew Zigler and co-author Claude Opus 5.6 for the page artwork (`d
 | `web/dom.ts` | Gumdrop SVG | Project | MIT | [Gumdrop drawing](../web/dom.ts#L22) |
 | `web/leaf.ts` | Handwriting SVG | Project | MIT | [Scribble](../web/leaf.ts#L97) |
 | `web/tour.ts` | Tour arrow SVG | Project | MIT | [Arrow drawing](../web/tour.ts#L23) |
+| `docs/film.mp4` | Real visits drawn again frame by frame | Project | MIT artwork, sound credits below | [Film](film.mp4) |
+| `docs/film.jpg` | Baba Yaga's hut with a ghost on the roof | Project | MIT | [Still](film.jpg) from the [film](film.mp4) |
 | `docs/kitchen.jpg` | Gingerbread castle in the kitchen | Project | MIT | [Kitchen picture](kitchen.jpg) |
 | `docs/village.jpg` | Houses in the snow | Project | MIT | [Village picture](village.jpg) |
 | `web/public/room/*-on.webp`, `*-off.webp`, `layers.json` | Kitchen, window and landscape with and without firelight | Project studio | MIT | Blender geometry and shader nodes in the studio's `room.py`, graded by `grade.py` |
@@ -25,4 +27,11 @@ Git credits Andrew Zigler and co-author Claude Opus 5.6 for the page artwork (`d
 
 The studio graded the pictures with Krzysztof Narkowicz's [ACES filmic curve fit](https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/) (CC0 or MIT).
 
-Every sound, its maker, its licence and the proof are in [SOUNDS.md](SOUNDS.md).
+## Film sound
+
+[SOUNDS.md](SOUNDS.md) lists the makers, licences and source pages for the kitchen sounds used in the film.
+
+- Fire from [Campfire on the Beach](SOUNDS.md#campfire-on-the-beach).
+- Piano from the [Nos Galan (Deck the Halls) score](SOUNDS.md#nos-galan-deck-the-halls-upright-piano) and [VSCO 2 CE upright samples](SOUNDS.md#carolmp3).
+- Pieces land to the sounds of [cracking peanuts](SOUNDS.md#cracking-peanuts), [a falling wood splinter](SOUNDS.md#splinter-of-wood-falls-on-ground), [ringing glass](SOUNDS.md#binging-glass) and [a rustling blanket](SOUNDS.md#marshmallow-blanket).
+- [Deepgram Aura 2](https://developers.deepgram.com/docs/tts-models) generated both wishes, for the hut and the ghost, in the Thalia voice. We claim no open licence for either recording.
