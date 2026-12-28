@@ -761,3 +761,31 @@ for (const busy of [1, 3]) test('a wish waiting behind ' + busy + ' gets a line 
   assert.equal(await beats(first), 0)
   assert.equal(await beats(waiting), 4)
 })
+
+for (const first of ['comments', 'error', 'done']) test('Opus fallback before content: ' + first, async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const models: string[] = []
+  const { call, create, app } = kitchen(async (...args) => {
+    models.push(JSON.parse(String(args[1])).model)
+    if (models.length > 1) return fakes()(...args)
+    if (first === 'error') return new Response('data: {"error":{"message":"busy"}}\n\n')
+    if (first === 'done') return new Response('data: [DONE]\n\n')
+    return new Response(new ReadableStream({
+      start(out) {
+        args[2].addEventListener('abort', () => out.error(Error('timeout')))
+        out.enqueue(new TextEncoder().encode(': keepalive\n\ndata: {"choices":[{"delta":{"content":""}}]}\n\n'))
+      },
+    }))
+  })
+  t.after(() => app.close())
+  const response = await call(await create() + '/say', { text: 'snow' })
+  await new Promise(resolve => setImmediate(resolve))
+  if (first === 'comments') {
+    t.mock.timers.tick(24_999)
+    assert.deepEqual(models, [opus])
+    t.mock.timers.tick(1)
+    await new Promise(resolve => setImmediate(resolve))
+  }
+  assert.deepEqual(models, [opus, sol])
+  assert.equal((await done(response)).rev, 1)
+})

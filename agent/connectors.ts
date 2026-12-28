@@ -42,7 +42,8 @@ async function* read(gateway: Gateway, service: Service, body: Parameters<Gatewa
     const combined = AbortSignal.any([signal, controller.signal])
     const deadline = setTimeout(() => controller.abort(), 150_000)
     const timer = setTimeout(() => controller.abort(), 25_000)
-    let received = 0
+    const answered = () => clearTimeout(timer)
+    let bytes = 0
     try {
       combined.throwIfAborted()
       const response = await gateway(service, body, combined, type)
@@ -54,17 +55,17 @@ async function* read(gateway: Gateway, service: Service, body: Parameters<Gatewa
       for await (const chunk of response.body) {
         combined.throwIfAborted()
         if (!chunk.length) continue
-        clearTimeout(timer)
-        received += chunk.length
-        if (received > 2_000_000) throw Error('Connector overflow')
-        yield { text: decoder.decode(chunk, { stream: true }), settle }
+        if (service === 'deepgram') answered()
+        bytes += chunk.length
+        if (bytes > 2_000_000) throw Error('Connector overflow')
+        yield { text: decoder.decode(chunk, { stream: true }), settle, answered }
       }
-      if (!received) throw Error('No data')
-      yield { text: decoder.decode(), settle }
+      if (!bytes) throw Error('No data')
+      yield { text: decoder.decode(), settle, answered }
       return
     } catch (error) {
       if (controller.signal.aborted) throw new CallTimeout()
-      if (service !== 'deepgram' || attempt || received || combined.aborted) throw error
+      if (service !== 'deepgram' || attempt || bytes || combined.aborted) throw error
     } finally {
       clearTimeout(timer)
       clearTimeout(deadline)
@@ -98,8 +99,7 @@ export async function* complete(gateway: Gateway, model: Model, messages: Messag
   let buffer = ''
   let paid = false, received = false, timedOut = false, written = 0
   try {
-    for await (const { text } of read(gateway, 'openrouter', body, signal, 'application/json', () => settle)) {
-      received = true
+    for await (const { text, answered } of read(gateway, 'openrouter', body, signal, 'application/json', () => settle)) {
       buffer += text
       let end
       while ((end = buffer.indexOf('\n')) >= 0) {
@@ -109,7 +109,10 @@ export async function* complete(gateway: Gateway, model: Model, messages: Messag
         if (!line || line.startsWith(':')) continue
         if (!line.startsWith('data:')) throw Error('Bad stream')
         const data = line.slice(5).trim()
-        if (data === '[DONE]') return // without a cost the reserve stays
+        if (data === '[DONE]') {
+          if (!received) throw Error('No content')
+          return
+        }
         const event = JSON.parse(data)
         const cost = event.usage?.cost
         if (!paid && Number.isFinite(cost) && cost > 0) {
@@ -118,9 +121,12 @@ export async function* complete(gateway: Gateway, model: Model, messages: Messag
         }
         const choice = event.choices?.[0]
         if (event.error || choice?.finish_reason === 'error') throw Error('Model failed')
-        if (choice?.delta?.content) {
-          written += String(choice.delta.content).length
-          yield String(choice.delta.content)
+        const content = choice?.delta?.content
+        if (typeof content === 'string' && content) {
+          if (!received) answered()
+          received = true
+          written += content.length
+          yield content
         }
       }
     }
