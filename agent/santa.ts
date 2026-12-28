@@ -1,3 +1,5 @@
+import type { Piece, State } from '../rules/types.ts'
+import { roundAt, roundBody } from '../rules/geometry.ts'
 import { readFileSync } from 'node:fs'
 import { describe } from '../sculpt/index.ts'
 import type { State2 } from '../sculpt/types.ts'
@@ -32,4 +34,42 @@ export function prompt(state: State2, history: Exchange[], text: string, slept?:
       { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + picture } },
     ] : JSON.stringify({ visitor: text }) },
   ]
+}
+
+// The old round-house reader still uses face coordinates. Free wishes use describe above.
+type V = [number, number, number]
+const tenth = (n: number) => Math.round(n * 10) / 10 + 0
+
+function place(piece: Piece, parent: Piece | undefined) {
+  if (!parent) return [piece.pos[0], -piece.pos[2]].map(tenth)
+  if (roundBody(parent)) return roundAt(parent, piece).map(tenth)
+  const [x, y, z] = piece.pos.map((n, i) => n - parent.pos[i]!) as V
+  // Turn the way back: the conjugate of the parent's quaternion, applied to the way from its foot.
+  const [a, b, c, w] = parent.quat
+  const t: V = [2 * (c * y - b * z), 2 * (a * z - c * x), 2 * (b * x - a * y)]
+  return [x + w * t[0] + (c * t[1] - b * t[2]), y + w * t[1] + (a * t[2] - c * t[0])].map(tenth)
+}
+
+/** The house in the numbers that orders use: at is on the board or on the face of the parent, a row is one line. */
+export function house(state: State): string {
+  const byId = new Map(state.pieces.map(piece => [piece.id, piece]))
+  const rows = Object.groupBy(state.pieces.filter(p => p.row), p => p.row!)
+  const told = new Set<string>()
+  const lines: string[] = []
+  for (const piece of state.pieces) {
+    const id = piece.row ?? piece.id
+    if (told.has(id)) continue
+    told.add(id)
+    const parent = byId.get(piece.on)
+    const members = rows[id]
+    const last = members?.at(-1)
+    const numbers = members?.map(p => Number(p.id.slice(id.length + 1)))
+    // A strip has its own base piece. Only ordinary rows have numbered ids from one.
+    const gaps = !byId.has(id) && numbers?.some((n, i) => n !== i + 1)
+    const many = gaps ? { ids: numbers } : members ? { row_of: members.length } : {}
+    lines.push(JSON.stringify({ id, part: piece.part, on: piece.on, at: place(piece, parent),
+      ...(last ? { to: place(last, byId.get(last.on)) } : {}), size: piece.size.map(tenth), side: piece.side,
+      ...(parent && roundBody(parent) ? { face: piece.face } : {}), ...many, ...(piece.material ? { material: piece.material } : {}) }))
+  }
+  return lines.join('\n')
 }
