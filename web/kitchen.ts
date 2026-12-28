@@ -11,7 +11,6 @@ export class LateKitchen implements Kitchen {
   private canvas: HTMLCanvasElement
   private state: () => State2
   private side: (side: Side) => void
-
   private land: (hit: Landing) => void
 
   constructor(canvas: HTMLCanvasElement, state: () => State2, side: (side: Side) => void, land: (hit: Landing) => void) {
@@ -24,7 +23,8 @@ export class LateKitchen implements Kitchen {
   async light(): Promise<void> {
     let hint: HTMLElement | undefined
     try {
-      // ?kitchen=plain shows the first, simple kitchen, in case a phone cannot draw the real one.
+      if (!window.WebGL2RenderingContext) throw new Error('WebGL 2 is unavailable')
+      // ?kitchen=plain keeps the lighter lighting on a phone.
       const plain = new URLSearchParams(location.search).get('kitchen') === 'plain'
       const { createScene } = plain ? await import('../scene/standin.ts') : await import('../scene/index.ts')
       this.scene = createScene(this.canvas)

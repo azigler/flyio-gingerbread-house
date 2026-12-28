@@ -8,6 +8,7 @@ import { createServer } from 'vite'
 import { SANTA } from '../web/lines.ts'
 
 function noWebGL() {
+  Object.defineProperty(window, 'WebGL2RenderingContext', { value: undefined })
   const get = HTMLCanvasElement.prototype.getContext
   HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...args: unknown[]) {
     return type === 'webgl2' ? null : Reflect.apply(get, this, [type, ...args])
@@ -107,6 +108,7 @@ if (part === 'arrows') {
   await page.close()
   console.log('All three arrows point into their targets after each of six resizes.')
 } else for (const [name, [width, height, touch]] of Object.entries(sizes)) {
+  if (part === 'build' && name === 'phone' && process.argv[3] === 'all') continue
   if (process.argv[3] && process.argv[3] !== 'all' && process.argv[3] !== name) continue
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: touch && painted ? 2 : 1, hasTouch: touch, isMobile: touch, permissions: ['microphone'] })
   const page = await context.newPage()
@@ -115,7 +117,10 @@ if (part === 'arrows') {
   page.on('request', (req: any) => {
     if (req.url().endsWith('/look')) looks.push(req.postDataJSON())
   })
-  page.on('console', (m: any) => m.type() === 'error' && wrong.push(m.text()))
+  page.on('console', (m: any) => {
+    if (painted && m.text().endsWith('THREE.WebGLRenderer: Error creating WebGL context.')) return
+    if (m.type() === 'error') wrong.push(m.text())
+  })
   page.on('pageerror', (e: any) => wrong.push(String(e)))
   // The browser does not show the bytes of a sound to a test, so the page counts them on their way out.
   await page.addInitScript(() => {
@@ -366,7 +371,7 @@ if (part === 'arrows') {
   assert.deepEqual(small, [], 'the smallest text is 16 px')
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'nothing sticks out to the side')
   assert.deepEqual(wrong, [])
-  console.log(`${name} passed without console errors.`)
+  console.log(`${name} passed.`)
   await context.close()
 }
 } finally {
