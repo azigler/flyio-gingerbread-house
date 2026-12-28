@@ -1,5 +1,6 @@
 // The table on the right. The kitchen loads after the leaf, so what happens before that is kept for it.
-import type { Answer, Side, State } from '../rules/types.ts'
+import type { Side } from '../rules/types.ts'
+import type { Op, State2 } from '../sculpt/types.ts'
 import type { Scene } from '../scene/types.ts'
 import { make } from './dom.ts'
 import { store } from './store.ts'
@@ -8,10 +9,10 @@ import type { Kitchen } from './session.ts'
 export class LateKitchen implements Kitchen {
   private scene: Scene | null = null
   private canvas: HTMLCanvasElement
-  private state: () => State
+  private state: () => State2
   private side: (side: Side) => void
 
-  constructor(canvas: HTMLCanvasElement, state: () => State, side: (side: Side) => void) {
+  constructor(canvas: HTMLCanvasElement, state: () => State2, side: (side: Side) => void) {
     this.canvas = canvas
     this.state = state
     this.side = side
@@ -62,11 +63,17 @@ export class LateKitchen implements Kitchen {
     })
   }
 
-  load(state: State): void {
+  load(state: State2): void {
     this.scene?.load(state)
   }
-  play(answer: Answer): void {
-    this.scene?.play(answer)
+  play(op: Op, state: State2): void {
+    this.scene?.play(op, state)
+  }
+  async settled(): Promise<void> {
+    await this.scene?.settled()
+  }
+  async picture(): Promise<string> {
+    return this.scene?.picture() ?? ''
   }
   stop(): void {
     this.scene?.stop()

@@ -29,7 +29,7 @@ const kitchen = new LateKitchen(
     session.sees = side
   },
 )
-session = new Session({ fetch: (path, init) => fetch(path, init), store, kitchen, leaf })
+session = new Session({ fetch: (path, init) => fetch(path, init), hidden: () => document.hidden, store, kitchen, leaf })
 
 // ---- the button
 const ear = new Microphone()
@@ -83,6 +83,7 @@ const hold = new Hold({
     talk.dataset.state = state
     says.textContent = state === 'rest' ? rest : LABEL[state]
     if (state === 'hearing') {
+      session.skipLook()
       levels.length = 0
       intro.end()
       drawWave()
@@ -133,7 +134,10 @@ function releaseAll(): void {
 addEventListener('blur', releaseAll)
 addEventListener('pagehide', releaseAll)
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) releaseAll()
+  if (document.hidden) {
+    session.skipLook()
+    releaseAll()
+  }
 })
 talk.addEventListener('contextmenu', (e) => e.preventDefault())
 // Enter, or the double tap of a screen reader: once to begin, once more to send.
