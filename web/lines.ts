@@ -41,7 +41,7 @@ export const SANTA = {
   deaf: 'Oh dear, I didn’t catch all of that. One of the elves has the big mixer going and it’s awfully loud in here. Would you hold the button down and tell me again, a little closer this time?', // 7
   broke: 'My oven’s gone cold on me, and I’m sorry about that. Your house is safe right where you left it. Let me get the fire going again, and then ask me one more time.', // 8
   flour: 'Well, you’ve all kept me so busy that we’ve gone through every last bag of flour at the North Pole! I can’t bake any new houses for now, but the lights are still on in the village and you’re welcome to wander around as long as you like.', // 9
-  noPicture: 'I’m afraid your browser can’t show you my kitchen table. Tell me what to bake anyway, and I’ll set it out in the village for you to see.',
+  noPicture: 'I’m afraid your browser can’t show you my kitchen table. You can still tell me what to bake.',
 
   // the tour
   tour: [
