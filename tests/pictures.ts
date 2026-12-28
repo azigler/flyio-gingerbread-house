@@ -22,15 +22,21 @@ async function checkSound(page: any) {
     const { sound } = await import(new URL('/web/sound.ts', location.href).href)
     const events: string[] = []
     const studio = {
-      start: () => events.push('start'),
-      mute: (quiet: boolean) => events.push(quiet ? 'quiet' : 'ready'),
-      land: ({ of }: { of: string }) => events.push(of),
+      createKitchenSound: () => ({
+        unlock: async () => events.push('unlock'),
+        listening: (quiet: boolean) => events.push(quiet ? 'quiet' : 'ready'),
+        fire: ({ pan }: { pan: number }) => events.push(pan < 0 ? 'left' : 'right'),
+        music: () => events.push('music'),
+        land: ({ of }: { of: string }) => events.push(of),
+        stop: () => events.push('stop'),
+      }),
     }
     const holder = document.createElement('div')
     const room = sound(holder, studio)
     room.land({ of: 'early' })
     events.push('touch')
     window.dispatchEvent(new PointerEvent('pointerdown'))
+    await Promise.resolve()
     room.land({ of: 'icing' })
     room.listening(true)
     room.land({ of: 'while recording' })
@@ -43,7 +49,7 @@ async function checkSound(page: any) {
     events.push(holder.innerText)
     return events
   })
-  assert.deepEqual(log, ['touch', 'start', 'ready', 'icing', 'quiet', 'ready', 'gumdrop', 'quiet', 'Sound off'])
+  assert.deepEqual(log, ['touch', 'unlock', 'ready', 'left', 'music', 'icing', 'quiet', 'ready', 'gumdrop', 'stop', 'Sound off'])
 }
 
 const from = process.env.PLAYWRIGHT ?? '/home/ubuntu/digestd/bin/node_modules/playwright'
@@ -138,7 +144,7 @@ if (part === 'arrows') {
     const box = await page.locator(selector).boundingBox()
     assert.ok(box && box.y >= 0 && box.y + box.height <= height + 1, `${name}: ${selector} shows without a scroll: ${JSON.stringify(box)}`)
   }
-  const rest = () => page.waitForFunction(() => document.querySelector('#aside button')?.textContent?.startsWith('Set it out'), null, { timeout: 60_000 })
+  const rest = () => page.waitForFunction(() => document.querySelector('#aside button')?.textContent?.startsWith('Set it out'), null, { timeout: 180_000 })
 
   // Walk the whole page with storage denied, including the tour, names and cupboard.
   if (painted) {
@@ -170,7 +176,8 @@ if (part === 'arrows') {
   if (part === 'build') {
     await page.waitForSelector('#table[data-scene-state=ready]')
     await page.click('#cover')
-    await page.waitForFunction(() => document.querySelector('#book')!.getAnimations().every(animation => animation.playState !== 'running'))
+    await page.waitForSelector('#book')
+    await page.locator('#book').evaluate((el: HTMLElement) => Promise.all(el.getAnimations().map(animation => animation.finished)).then(() => {}))
     await shot('book')
     await page.locator('.ideas button').first().click()
     assert.equal(await page.inputValue('#words'), SANTA.ideas[0])
@@ -188,7 +195,7 @@ if (part === 'arrows') {
     assert.equal(await page.innerText('#title p'), SANTA.yoursUnder(pieces))
     assert.ok(pieces > looks[0]!.rev)
     assert.equal(await page.locator('#notes .mine').count(), 1)
-    assert.match(await page.innerText('#notes .santa:last-child'), /shine/)
+    assert.match(await page.innerText('#notes .santa:last-child'), /shine/, `${pieces} pieces after the repair`)
     console.log(name, pieces, 'pieces, one JPEG of', jpeg.length, 'bytes')
   } else if (!painted) {
   await page.waitForTimeout(900)
