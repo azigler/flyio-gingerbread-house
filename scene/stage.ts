@@ -74,11 +74,11 @@ function boardContact() {
   return texture(ctx)
 }
 
-export function createStage(weak = false) {
+export function createStage(weak = false, maxSize = Infinity) {
   const world = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(35, 1, .5, 250)
-  const room = createRoom()
-  world.add(room.room, room.flakes)
+  const room = createRoom(maxSize)
+  world.add(room.room)
 
   const clothMaterial = createClothMaterial()
   const boardWood = wood()
@@ -87,6 +87,9 @@ export function createStage(weak = false) {
     new THREE.PlaneGeometry(408, 289),
     clothMaterial,
   )
+  // Join the same transparent pass as the standing pictures, but keep writing depth.
+  clothMaterial.transparent = true
+  cloth.renderOrder = -2
   cloth.rotation.x = -Math.PI / 2
   cloth.position.set(0, CLOTH_Y, 93)
   world.add(cloth)
@@ -111,7 +114,13 @@ export function createStage(weak = false) {
   const key = new THREE.DirectionalLight('#ffd3aa', 2.55)
   key.position.set(-43, 48, 26)
   key.castShadow = true
-  function setWeak(weak: boolean) {
+  function visibilityChanged() {
+    if (document.hidden) room.pause()
+    else void room.load(weak)
+  }
+  function setWeak(next: boolean) {
+    weak = next
+    visibilityChanged()
     key.shadow.mapSize.setScalar(weak ? 512 : 1024)
     key.shadow.needsUpdate = true
   }
@@ -131,10 +140,16 @@ export function createStage(weak = false) {
   fire.position.set(-35, 14, 7)
   world.add(key, windowLight, roomFill, fire)
 
-  const backEdge = new THREE.Vector3()
+  function project(aspect: number) {
+    const far = camera.position.length() + Math.max(250, room.depth) + 1
+    if (camera.aspect === aspect && camera.far === far) return
+    camera.aspect = aspect
+    camera.far = far
+    camera.updateProjectionMatrix()
+  }
   const halfFovTangent = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
   return {
-    world, camera, board, key, halfFovTangent, setWeak,
+    world, camera, board, key, halfFovTangent, setWeak, visibilityChanged,
     layout(w: number, h: number) {
       const aspect = w / h
       const desk = THREE.MathUtils.smoothstep(w, 530, 1016)
@@ -147,22 +162,16 @@ export function createStage(weak = false) {
       const aim = THREE.MathUtils.lerp(16.5, 23, tallPane) - 2.5 * desk - 2.8 * shortPane
       return { desk, empty: { aim, distance } }
     },
-    frame({ aim, distance }: CameraPose, aspect: number, physicalHeight: number, emptyDistance: number) {
+    frame({ aim, distance }: CameraPose, aspect: number, physicalHeight: number) {
       camera.position.set(0, aim + distance * cameraElevation.sine, distance * cameraElevation.cosine)
-      const far = Math.max(250, distance + 250)
-      if (camera.aspect !== aspect || camera.far !== far) {
-        camera.aspect = aspect
-        camera.far = far
-        camera.updateProjectionMatrix()
-      }
+      project(aspect)
       camera.lookAt(0, aim, 0)
       camera.updateMatrixWorld()
-      backEdge.set(0, CLOTH_Y, -51.5).project(camera)
-      const near = THREE.MathUtils.smoothstep(1 - distance / emptyDistance, .10, .45)
-      room.resize((1 - backEdge.y) / 2, physicalHeight, aspect, 1 + .18 * near)
+      room.pixels.value = physicalHeight
     },
-    update(time: number, extra: number) {
-      room.update(time, extra)
+    update(time: number, extra: number, calm: boolean) {
+      project(camera.aspect)
+      room.update(time, extra, calm)
       fire.intensity = 1450 * (1 + .058 * Math.sin(time * 2.8) + .026 * Math.sin(time * 4.1))
     },
     dispose() {
