@@ -1,5 +1,7 @@
+/// <reference types="vite/client" />
 import { createKitchen } from '../kitchen.ts'
-import { answers } from './fixture.ts'
+import { apply, empty, read } from '../../sculpt/index.ts'
+import build from '../../fixtures/builds/teapot--r2-opus-low.txt?raw'
 
 const canvas = document.querySelector('canvas')!
 const params = new URLSearchParams(location.search)
@@ -8,8 +10,15 @@ const capture = createKitchen(canvas, manual, params.get('weak') === '1')
 const scene = capture.scene
 
 function replay() {
-  scene.load({ v: 1, sees: 'front', wishes: [], pieces: [] })
-  for (const answer of answers) scene.play(answer)
+  let state = empty()
+  scene.load(state)
+  for (const line of build.split('\n')) {
+    const result = read(line, state.board)
+    if (!result.ok) continue
+    const { answer, state: next } = apply(state, result.op, false)
+    if (answer.ok) scene.play(answer.op, next)
+    state = next
+  }
 }
 
 document.getElementById('replay')!.addEventListener('click', replay)
@@ -40,7 +49,7 @@ if (params.has('perf')) {
     const { meanMs, jsMeanMs, p95Ms } = api.frameTime5s
     const fps = meanMs ? (1000 / meanMs).toFixed(1) : '--'
     output.value = [
-      `${api.level}  ·  ${api.partsDrawn}/40 drawn  ·  ${api.partsInAir} in the air`,
+      `${api.level}  ·  ${api.partsDrawn} drawn  ·  ${api.partsInAir} in the air`,
       `${api.calls} draws  ·  ${api.triangles.toLocaleString()} triangles  ·  ${api.pixelRatio.toFixed(2)}×`,
       `${(api.textureBytes / 2 ** 20).toFixed(1)} MiB textures  ·  ${fps} fps`,
       `5 s p95 ${p95Ms.toFixed(1)} ms  ·  JS mean ${jsMeanMs.toFixed(2)} ms`,
