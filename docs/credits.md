@@ -27,9 +27,11 @@ Git credits Andrew Zigler and co-author Claude Opus 5.6 for the page artwork (`d
 
 The studio graded the pictures with Krzysztof Narkowicz's [ACES filmic curve fit](https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/) (CC0 or MIT).
 
+Every sound, its maker, its licence and the proof are in [SOUNDS.md](SOUNDS.md).
+
 ## Film sound
 
-[SOUNDS.md](SOUNDS.md) lists the makers, licences and source pages for the kitchen sounds used in the film.
+The film uses these of the kitchen's sounds, and two voices of its own.
 
 - Fire from [Campfire on the Beach](SOUNDS.md#campfire-on-the-beach).
 - Piano from the [Nos Galan (Deck the Halls) score](SOUNDS.md#nos-galan-deck-the-halls-upright-piano) and [VSCO 2 CE upright samples](SOUNDS.md#carolmp3).
