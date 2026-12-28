@@ -58,6 +58,7 @@ export function createShow(parent: T.Group, powder: ReturnType<typeof createPowd
   contact?: (pieces: Piece[]) => void) {
   const queue: Cue[] = []
   const drops = new Map<string, Drop>()
+  const waiting = new Map<string, Copy[]>()
   const waiters = new Set<() => void>()
   const kitchen = bakery()
   let current = empty(), last = current
@@ -105,12 +106,36 @@ export function createShow(parent: T.Group, powder: ReturnType<typeof createPowd
   function stop(state = last) {
     queue.length = 0
     drops.clear()
+    waiting.clear()
     transition = undefined
     powder.clear()
     next = 0
     place(last = state)
     press()
     finish()
+  }
+
+  function add(id: string, state: State2) {
+    const ready = waiting.get(id)
+    if (ready) {
+      waiting.delete(id)
+      fresh.copies.set(id, ready)
+      return
+    }
+    // Bake a run of new lines together. A replacement needs its own before and after.
+    for (const cue of queue) {
+      const op = cue.op
+      if (op.op !== 'add' || op.id === id || fresh.copies.has(op.id) || waiting.has(op.id)) break
+      waiting.set(op.id, [])
+      state = cue.state
+    }
+    place(state)
+    for (const key of waiting.keys()) {
+      const copies = fresh.copies.get(key)!
+      waiting.set(key, copies)
+      fresh.copies.delete(key)
+      for (const copy of copies) move(copy, 0, 0, 0)
+    }
   }
 
   function begin({ op, state }: Cue, at: number) {
@@ -134,7 +159,8 @@ export function createShow(parent: T.Group, powder: ReturnType<typeof createPowd
       return
     }
     const swap = op.op === 'change' || fresh.copies.has(op.id)
-    place(state)
+    if (swap) place(state)
+    else add(op.id, state)
     const copies = fresh.copies.get(op.id)
     if (!copies?.length) return
     const hit = landing(copies)
@@ -237,7 +263,11 @@ export function createShow(parent: T.Group, powder: ReturnType<typeof createPowd
       for (const id of drops.keys()) for (const copy of fresh.copies.get(id) ?? []) count += copy.count
       return count
     },
-    get count() { return fresh.count + current.board.old.length },
+    get count() {
+      let count = fresh.count + current.board.old.length
+      for (const line of waiting.values()) for (const copy of line) count -= copy.count
+      return count
+    },
     get textureBytes() { return old?.textureBytes ?? 0 },
     find(id: string) {
       const first = fresh.copies.get(id)?.[0]
@@ -248,6 +278,7 @@ export function createShow(parent: T.Group, powder: ReturnType<typeof createPowd
     dispose() {
       queue.length = 0
       drops.clear()
+      waiting.clear()
       transition = undefined
       kitchen.dispose()
       fresh.dispose()
