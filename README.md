@@ -4,7 +4,9 @@ Hold the big red button, tell Santa your wildest idea, and watch him build it in
 
 **Come and bake one: https://gingerbread-bdidx.sprites.app**
 
-[![Watch the film: A smiling ghost in a red bow tie waves from the roof of Baba Yaga's gingerbread hut](docs/film.jpg)](docs/film.mp4)
+![A smiling ghost in a red bow tie waves from the roof of Baba Yaga's gingerbread hut](docs/hut.jpg)
+
+**Watch the film, 39 seconds with sound: https://cdn.zig.computer/gingerbread/santas-gingerbread-house-03aaa3ca.mp4**
 
 The film plays back real visits, drawn again frame by frame so that it runs smoothly. Faster stretches show their factor. The voice that makes the wishes is a computer's.
 

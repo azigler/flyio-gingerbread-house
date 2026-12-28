@@ -18,8 +18,8 @@ Git credits Andrew Zigler and co-author Claude Opus 5.6 for the page artwork (`d
 | `web/dom.ts` | Gumdrop SVG | Project | MIT | [Gumdrop drawing](../web/dom.ts#L22) |
 | `web/leaf.ts` | Handwriting SVG | Project | MIT | [Scribble](../web/leaf.ts#L97) |
 | `web/tour.ts` | Tour arrow SVG | Project | MIT | [Arrow drawing](../web/tour.ts#L23) |
-| `docs/film.mp4` | Real visits drawn again frame by frame | Project | MIT artwork, sound credits below | [Film](film.mp4) |
-| `docs/film.jpg` | Baba Yaga's hut with a ghost on the roof | Project | MIT | [Still](film.jpg) from the [film](film.mp4) |
+| The film | Real visits drawn again frame by frame | Project | MIT artwork, sound credits below | [Film](https://cdn.zig.computer/gingerbread/santas-gingerbread-house-03aaa3ca.mp4) |
+| `docs/hut.jpg` | Baba Yaga's hut with a ghost on the roof | Project | MIT | [Still](hut.jpg) from the film |
 | `docs/kitchen.jpg` | Gingerbread castle in the kitchen | Project | MIT | [Kitchen picture](kitchen.jpg) |
 | `docs/village.jpg` | Houses in the snow | Project | MIT | [Village picture](village.jpg) |
 | `web/public/room/*-on.webp`, `*-off.webp`, `layers.json` | Kitchen, window and landscape with and without firelight | Project studio | MIT | Blender geometry and shader nodes in the studio's `room.py`, graded by `grade.py` |
