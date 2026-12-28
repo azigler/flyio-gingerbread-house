@@ -1,11 +1,49 @@
 // Run in the browser slot: node tests/pictures.ts .scratch [all|phone|tall|desk] [arrows|tour|talk|walk|build]
 // Walk uses the painted fallback. Build sends a typed wish to the fixture bakery with WebGL on.
 import assert from 'node:assert/strict'
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
 import { createServer } from 'vite'
 import { SANTA } from '../web/lines.ts'
+
+function noWebGL() {
+  const get = HTMLCanvasElement.prototype.getContext
+  HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...args: unknown[]) {
+    return type === 'webgl2' ? null : Reflect.apply(get, this, [type, ...args])
+  } as typeof get
+}
+
+async function checkSound(page: any) {
+  if (existsSync('web/kitchen-sound.mjs')) return
+  assert.equal(await page.locator('#sound').count(), 0)
+  const log = await page.evaluate(async () => {
+    const { sound } = await import(new URL('/web/sound.ts', location.href).href)
+    const events: string[] = []
+    const studio = {
+      start: () => events.push('start'),
+      mute: (quiet: boolean) => events.push(quiet ? 'quiet' : 'ready'),
+      land: ({ of }: { of: string }) => events.push(of),
+    }
+    const holder = document.createElement('div')
+    const room = sound(holder, studio)
+    room.land({ of: 'early' })
+    events.push('touch')
+    window.dispatchEvent(new PointerEvent('pointerdown'))
+    room.land({ of: 'icing' })
+    room.listening(true)
+    room.land({ of: 'while recording' })
+    room.listening(false)
+    room.land({ of: 'gumdrop' })
+    holder.querySelector('button')!.click()
+    room.land({ of: 'muted' })
+    holder.replaceChildren()
+    sound(holder, studio)
+    events.push(holder.innerText)
+    return events
+  })
+  assert.deepEqual(log, ['touch', 'start', 'ready', 'icing', 'quiet', 'ready', 'gumdrop', 'quiet', 'Sound off'])
+}
 
 const from = process.env.PLAYWRIGHT ?? '/home/ubuntu/digestd/bin/node_modules/playwright'
 const { chromium } = createRequire(join(from, 'package.json'))(from)
@@ -30,12 +68,7 @@ if (part === 'arrows') {
   const page = await browser.newPage({ reducedMotion: 'reduce' })
   const errors: string[] = []
   page.on('pageerror', (e: Error) => errors.push(e.message))
-  await page.addInitScript(() => {
-    const get = HTMLCanvasElement.prototype.getContext
-    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...args: unknown[]) {
-      return type === 'webgl2' ? null : Reflect.apply(get, this, [type, ...args])
-    } as typeof get
-  })
+  await page.addInitScript(noWebGL)
   await page.goto(home)
   await page.waitForSelector('[data-kitchen]')
   await page.evaluate(() => document.fonts.ready)
@@ -67,6 +100,7 @@ if (part === 'arrows') {
     }
     await page.click('#tour .green')
   }
+  await checkSound(page)
   assert.deepEqual(errors, [])
   await page.close()
   console.log('All three arrows point into their targets after each of six resizes.')
@@ -100,13 +134,12 @@ if (part === 'arrows') {
   const rest = () => page.waitForFunction(() => document.querySelector('#aside button')?.textContent?.startsWith('Set it out'), null, { timeout: 60_000 })
 
   // Walk the whole page with storage denied, including the tour, names and cupboard.
-  if (painted) await page.addInitScript(() => {
-    const get = HTMLCanvasElement.prototype.getContext
-    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...args: unknown[]) {
-      return type === 'webgl2' ? null : Reflect.apply(get, this, [type, ...args])
-    } as typeof get
-    Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('Denied', 'SecurityError') } })
-  })
+  if (painted) {
+    await page.addInitScript(noWebGL)
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('Denied', 'SecurityError') } })
+    })
+  }
   await page.goto(home)
   await page.waitForSelector('[data-kitchen]')
   await page.evaluate(() => {
@@ -130,6 +163,7 @@ if (part === 'arrows') {
   if (part === 'build') {
     await page.waitForSelector('#table[data-scene-state=ready]')
     await page.click('#cover')
+    await page.waitForFunction(() => document.querySelector('#book')!.getAnimations().every(animation => animation.playState !== 'running'))
     await shot('book')
     await page.locator('.ideas button').first().click()
     assert.equal(await page.inputValue('#words'), SANTA.ideas[0])
