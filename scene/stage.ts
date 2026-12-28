@@ -80,13 +80,13 @@ function boardLights(world: THREE.Scene) {
   const fill = new THREE.HemisphereLight('#f6e9e3', '#79534b', .91)
   const bounce = new THREE.DirectionalLight('#ffe5d1', 0)
   bounce.position.set(12, 8, 44)
-  const first = new THREE.PointLight('#ff9e60', 1450, 115, 2)
-  first.position.set(-35, 14, 7)
-  const firstFire = first.position.clone(), firstWindow = new THREE.Vector3(46, 34, 6)
+  const hearthLight = new THREE.PointLight('#ff9e60', 1450, 115, 2)
+  hearthLight.position.set(-35, 14, 7)
+  const firstFire = hearthLight.position.clone(), firstWindow = new THREE.Vector3(46, 34, 6)
   const blue = new THREE.Color('#a0c9ff')
   const ambient = new THREE.AmbientLight(0, 0)
   const indirect = new THREE.Color()
-  world.add(fill, bounce, first, ambient)
+  world.add(fill, bounce, hearthLight, ambient)
 
   function lamp(name: string) {
     const source = new THREE.DirectionalLight(0xffffff, 0)
@@ -94,12 +94,12 @@ function boardLights(world: THREE.Scene) {
     world.add(source)
     return source
   }
-  const window = lamp('window'), lamps = lamp('lamps'), fire = lamp('fire')
+  const sources = { window: lamp('window'), lamps: lamp('lamps'), fire: lamp('fire') }
+  const { window, lamps, fire } = sources
   window.position.copy(firstWindow)
   window.color.copy(blue)
   window.intensity = 2.4
 
-  const sources = { fire, window, lamps }
   const names = ['fire', 'window', 'lamps'] as const
   return (frame: Lighting) => {
     if (!frame) return
@@ -108,15 +108,16 @@ function boardLights(world: THREE.Scene) {
     bounce.intensity = .72 * t
     if (!light) {
       fire.intensity = lamps.intensity = ambient.intensity = 0
-      first.position.set(hearth.x * .5, hearth.height * (.42 + k - .96), hearth.z * .18).lerp(firstFire, 1 - t)
-      first.intensity = THREE.MathUtils.lerp(1450, 2300 * k, t)
+      hearthLight.position.set(hearth.x * .5, hearth.height * (.42 + k - .96), hearth.z * .18).lerp(firstFire, 1 - t)
+      hearthLight.intensity = THREE.MathUtils.lerp(1450, 2300 * k, t)
       window.position.set(outside.x * .36, outside.height * .16, outside.z * .09).lerp(firstWindow, 1 - t)
       window.color.copy(blue)
       window.intensity = 2.4
       return
     }
-    const gain = Math.PI * t
-    first.intensity = 1450 * (1 - t)
+    // Match the previous diffuse light on the board with one gain for all three sources.
+    const gain = .67 * Math.PI * t
+    hearthLight.intensity = 1450 * (1 - t)
     ambient.color.setRGB(0, 0, 0)
     ambient.intensity = gain
     for (const name of names) {

@@ -317,3 +317,24 @@ test('the studio lights share one gain and follow the room and flame without mov
   assert.equal(fire.intensity, still)
   stage.dispose()
 })
+
+test('light from the room keeps the soft key shadow legible on the board', async () => {
+  const stage = stageWithPictures()
+  await new Promise(resolve => setImmediate(resolve))
+  stage.update(0, 1, false)
+  // Diffuse light at the centre of a horizontal board, excluding the unchanged key and fill.
+  // Main contributed .689 from the window and about .12 from the point light.
+  for (const aspect of [390/844, 1, 390/312, 1920/1080]) {
+    stage.frame({ aim: 16, distance: 120 }, aspect, 800)
+    stage.update(3, 1, false)
+    let incident = 0
+    for (const source of stage.world.children) {
+      if (!(source instanceof T.AmbientLight || source instanceof T.DirectionalLight && source.name)) continue
+      const cosine = source instanceof T.AmbientLight ? 1 : Math.max(0, source.position.clone().normalize().y)
+      const { r, g, b } = source.color
+      incident += cosine * source.intensity * (.2126*r + .7152*g + .0722*b)
+    }
+    assert.ok(Math.abs(incident - .81) < .08, 'room light on the board ' + incident)
+  }
+  stage.dispose()
+})
