@@ -59,6 +59,18 @@ h1, h2, h3 { font-family: var(--title); font-weight: 400; line-height: 1.08; tex
 #table:active { cursor: grabbing; }
 [data-kitchen] #table { opacity: 1; }
 
+#sound {
+  position: absolute;
+  top: max(6px, env(safe-area-inset-top));
+  right: max(8px, env(safe-area-inset-right));
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 24px;
+  color: var(--cream);
+  background: rgb(40 18 11 / .78);
+  font-size: 1rem;
+}
+#sound ~ #turn-hint { max-width: calc(100% - 120px); left: calc(50% - 44px); }
 #turn-hint {
   position: absolute;
   top: max(10px, env(safe-area-inset-top));
@@ -231,12 +243,12 @@ h1, h2, h3 { font-family: var(--title); font-weight: 400; line-height: 1.08; tex
   z-index: 6;
   left: 12px;
   right: 12px;
-  bottom: calc(var(--controls, 170px) + 42px);
+  bottom: calc(var(--controls, 170px) + 122px);
   padding: 14px 18px 8px;
   background: url(./paper.svg), linear-gradient(100deg, #f8efd9, var(--paper));
   box-shadow: 0 10px 28px rgb(20 6 2 / .55);
   transform: rotate(.5deg);
-  animation: rise .42s var(--out);
+  animation: dusk .42s var(--out);
 }
 #tour[data-card='1'] { bottom: 10px; }
 .dots { display: flex; gap: 10px; align-items: center; color: var(--ink-soft); font-style: italic; }
@@ -249,7 +261,23 @@ h1, h2, h3 { font-family: var(--title); font-weight: 400; line-height: 1.08; tex
 .green { margin-left: auto; min-height: 46px; padding: 0 20px; border-radius: 23px; font: 1.0625rem var(--title); color: var(--cream); background: var(--green); box-shadow: 0 3px 0 #122a23; }
 .green:hover { background: #2c5749; }
 .green:active { transform: translateY(2px); box-shadow: 0 1px 0 #122a23; }
-.arrow { display: none; }
+.arrow {
+  position: fixed;
+  z-index: 6;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  transform-origin: 0 0;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--red);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 2px var(--cream));
+}
 
 /* ---- the paper slip for setting a house out */
 dialog { width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 20px 22px 14px; border: 0; color: var(--ink); background: url(./paper.svg), linear-gradient(100deg, #f8efd9, var(--paper)); box-shadow: 0 14px 40px rgb(20 6 2 / .6); }
@@ -412,14 +440,14 @@ dialog .wrong { margin-top: 12px; color: var(--red-edge); }
 
   #tour { left: auto; right: 40px; top: 80px; bottom: auto; width: 412px; padding: 20px 26px 14px; }
   #tour[data-card='0'] { left: 478px; right: auto; top: auto; bottom: 66px; }
-  #tour[data-card='1'] { bottom: auto; }
+  #tour[data-card='1'] { top: 32px; bottom: auto; }
   #tour[data-card='2'] { top: auto; bottom: 214px; right: 44px; }
   #tour h2 { font-size: 1.75rem; }
   #tour p { font-size: 1.1875rem; }
-  .arrow { display: block; position: absolute; width: 96px; height: 74px; fill: none; stroke: var(--cream); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 2px 3px rgb(20 6 2 / .7)); }
-  [data-card='0'] .arrow { left: -76px; bottom: 26px; stroke: var(--red); filter: none; }
-  [data-card='1'] .arrow { left: -104px; top: 120px; transform: rotate(-14deg); }
-  [data-card='2'] .arrow { left: 40px; bottom: -80px; transform: rotate(-62deg); }
+  #tour[data-card='1'] + .arrow, #tour[data-card='2'] + .arrow {
+    stroke: var(--cream);
+    filter: drop-shadow(0 2px 3px rgb(20 6 2 / .7));
+  }
 
   #village { background-size: auto; }
   #village > header { flex-direction: row; justify-content: space-between; padding: 24px 40px 0; }

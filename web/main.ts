@@ -7,6 +7,7 @@ import { LateKitchen } from './kitchen.ts'
 import { LeafView } from './leaf.ts'
 import { SANTA } from './lines.ts'
 import { KEYS, Session } from './session.ts'
+import { sound } from './sound.ts'
 import { tour } from './tour.ts'
 
 const talk = need<HTMLButtonElement>('#talk')
@@ -21,6 +22,7 @@ const toVillage = need<HTMLButtonElement>('#to-village')
 const leafEl = need<HTMLElement>('#leaf')
 
 const leaf = new LeafView()
+const room = sound(need('#kitchen'))
 let session: Session
 const kitchen = new LateKitchen(
   need<HTMLCanvasElement>('#table'),
@@ -28,6 +30,7 @@ const kitchen = new LateKitchen(
   (side) => {
     session.sees = side
   },
+  room.land,
 )
 session = new Session({ fetch: (path, init) => fetch(path, init), hidden: () => document.hidden, store, kitchen, leaf })
 
@@ -80,6 +83,7 @@ const hold = new Hold({
     void session.say(sound)
   },
   state: (state) => {
+    room.listening(state !== 'rest')
     talk.dataset.state = state
     says.textContent = state === 'rest' ? rest : LABEL[state]
     if (state === 'hearing') {
