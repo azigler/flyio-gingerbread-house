@@ -4,7 +4,7 @@ import { haiku, opus, sol } from '../agent/connectors.ts'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
-import { openHouse } from '../rules/index.ts'
+import { empty } from '../sculpt/index.ts'
 import { Store } from './store.ts'
 
 const day = 86_400_000
@@ -32,7 +32,7 @@ test('private houses expire after 60 days without an owner read or save', t => {
   let now = 0
   const store = new Store(':memory:', () => now)
   t.after(() => store.db.close())
-  const state = openHouse().state()
+  const state = empty()
   const idle = store.create('guest', state)
   const read = store.create('guest', state)
   const edited = store.create('guest', state)
