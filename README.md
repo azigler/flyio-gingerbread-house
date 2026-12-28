@@ -2,8 +2,6 @@
 
 Hold the big red button, tell Santa your wildest idea, and watch him build it in gingerbread on his kitchen table, one piece at a time.
 
-At your first tap the fire starts to crackle. When the first piece lands, Santa puts on an old record and plays it once. The kitchen goes quiet while you talk. If you'd like it to stay quiet, tap "Turn the sound off" at the top right. The kitchen will remember next time, too.
-
 **Come and bake one: https://gingerbread-bdidx.sprites.app**
 
 ![A smiling ghost in a red bow tie waves from the roof of Baba Yaga's gingerbread hut](docs/hut.jpg)
@@ -17,6 +15,8 @@ The film plays back real visits, drawn again frame by frame so that it runs smoo
 Ask for a whale carrying a village on its back, or a city hanging upside down from a cloud. If you change your mind once you see it, just say so, with something like "make the roof chocolate" or "put that back". Once you're happy, set it out in the village for everybody to see. You can also bring a neighbor's creation back to your own table and see what you'd do with it.
 
 ![The village in the snow: a sleeping dragon wrapped around a castle, a teapot with a cottage inside and the Sydney Opera House, each with a name tag](docs/village.jpg)
+
+At your first tap the fire starts to crackle. When the first piece lands, Santa puts on an old record and plays it once. The kitchen goes quiet while you talk. If you'd like it to stay quiet, tap "Turn the sound off" at the top right. The kitchen will remember next time, too.
 
 It was built for [Hack-mas 2026](https://fly.io/hackmas), Fly.io's holiday hackathon, and it all lives on one [Sprite](https://sprites.dev).
 
