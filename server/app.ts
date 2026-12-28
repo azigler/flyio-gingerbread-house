@@ -213,7 +213,9 @@ export function bakery(store: Store, gateway: Gateway, wake = (): number | undef
         if (queue.running.size >= 3)
           send({ t: 'say', rev: house.rev, text: "Let me find you a spot at the table. I'll be right with you! " })
         req.signal.addEventListener('abort', () => controller.abort(), { once: true })
+        const waiting = setInterval(() => send({ t: 'say', rev: house.rev, text: '' }), 15_000)
         queue.add({ house: house.id, address, controller, async run() {
+          clearInterval(waiting)
           try {
             const current = store.house(house.id, guest)!
             if (signal.aborted) {

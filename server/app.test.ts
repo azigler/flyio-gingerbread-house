@@ -745,3 +745,19 @@ test('the call ends after 150 seconds even when the first line arrived on time',
   assert.equal(costs.length, 1)
   assert.ok(costs[0]! > 0 && costs[0]! < 250_000_000)
 })
+
+for (const busy of [1, 3]) test('a wish waiting behind ' + busy + ' gets a line every 15 seconds', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const hold = suspended()
+  const { call, create, app } = kitchen(hold.gateway)
+  t.after(() => app.close())
+  const say = async (ip: number) => call(await create() + '/say', { text: 'snow' }, { 'fly-client-ip': '192.0.2.' + ip })
+  const first = await say(1)
+  for (let i = 2; i <= busy; i++) await say(i)
+  const waiting = await say(busy === 1 ? 1 : 4)
+  t.mock.timers.tick(60_000)
+  hold.release()
+  const beats = async (r: Response) => (await lines(r)).filter(l => l.t === 'say' && !l.text).length
+  assert.equal(await beats(first), 0)
+  assert.equal(await beats(waiting), 4)
+})

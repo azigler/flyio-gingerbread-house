@@ -332,7 +332,7 @@ export class Session {
       if (!res.body) throw new Error('no body')
       for await (const line of lines(res.body)) {
         alive()
-        started = true
+        if (line.t === 'heard' || line.t === 'part') started = true
         this.last = this.now()
         await this.line(line, note, turn)
         if (line.t === 'done') {
@@ -396,7 +396,7 @@ export class Session {
       for await (const line of lines(reply.body)) {
         if (signal.aborted) return
         await this.line(line, note, turn, paragraph)
-        if (line.t === 'say') paragraph = false
+        if (line.t === 'say' && line.text) paragraph = false
         if (line.t === 'done') return
       }
       await this.fetchHouse()
@@ -416,7 +416,7 @@ export class Session {
         if (line.rev !== this.rev) await this.fetchHouse()
         return
       case 'say':
-        note.says(line.text, paragraph)
+        if (line.text) note.says(line.text, paragraph)
         if (line.rev > this.rev) await this.fetchHouse()
         return
       case 'part':
